@@ -1,12 +1,12 @@
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
+import { corsOriginDelegate } from "./config/cors.js";
 
 let io = null;
 
 export function initSocket(httpServer) {
-  const origin = process.env.CLIENT_URL || "http://localhost:3000";
   io = new Server(httpServer, {
-    cors: { origin, credentials: true },
+    cors: { origin: corsOriginDelegate, credentials: true },
   });
 
   io.use((socket, next) => {

@@ -3,6 +3,7 @@ import { StudyGroup } from "../models/StudyGroup.js";
 import { User } from "../models/User.js";
 import { storeFile } from "../services/storage.service.js";
 import { emitNotificationToUsers } from "../socket.js";
+import { getPrimaryClientUrl } from "../config/cors.js";
 
 function isMember(group, userId) {
   return group.memberRoles?.some((m) => String(m.userId) === String(userId));
@@ -237,7 +238,7 @@ export async function getInviteLink(req, res, next) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     await ensureInviteCode(group);
-    const base = process.env.CLIENT_URL || "http://localhost:3000";
+    const base = getPrimaryClientUrl();
     res.json({
       success: true,
       inviteCode: group.inviteCode,
