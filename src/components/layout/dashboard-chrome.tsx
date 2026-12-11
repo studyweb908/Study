@@ -1,0 +1,66 @@
+"use client";
+
+import Link from "next/link";
+import { BrandEmblem } from "@/components/ui/brand-emblem";
+import { Sidebar } from "@/components/layout/sidebar";
+import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
+import { PageHeaderProvider, usePageHeader } from "@/components/layout/page-header-context";
+import { TopBarActions } from "@/components/layout/top-bar-actions";
+import { AuthGuard } from "@/components/auth/auth-guard";
+import { NotificationProvider } from "@/components/providers/notification-provider";
+import { ThemeProvider } from "@/components/providers/theme-provider";
+import { cn } from "@/lib/utils";
+
+function DashboardTopBar() {
+  const { pageHeader } = usePageHeader();
+
+  return (
+    <header
+      className={cn(
+        "shrink-0 items-center gap-2.5 border-b border-[var(--border)] bg-[var(--background)]/90 px-4 py-2.5 backdrop-blur-xl sm:gap-3 sm:px-6",
+        pageHeader ? "flex" : "flex md:hidden"
+      )}
+    >
+      <Link
+        href="/dashboard"
+        prefetch={false}
+        aria-label="StudyWeb Dashboard"
+        className="flex shrink-0 items-center gap-2 md:hidden"
+      >
+        <BrandEmblem className="h-8 w-8" />
+        {!pageHeader ? (
+          <span className="text-base font-bold tracking-tight text-foreground">
+            StudyWeb
+          </span>
+        ) : null}
+      </Link>
+      <div className="min-w-0 flex-1">{pageHeader}</div>
+      <div className="shrink-0">
+        <TopBarActions />
+      </div>
+    </header>
+  );
+}
+
+export function DashboardChrome({ children }: { children: React.ReactNode }) {
+  return (
+    <AuthGuard>
+      <ThemeProvider>
+        <NotificationProvider>
+          <PageHeaderProvider>
+            <div className="flex h-dvh max-h-dvh w-full overflow-hidden bg-[var(--background)]">
+              <Sidebar />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)]">
+                <DashboardTopBar />
+                <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+                  {children}
+                </main>
+              </div>
+              <MobileBottomNav />
+            </div>
+          </PageHeaderProvider>
+        </NotificationProvider>
+      </ThemeProvider>
+    </AuthGuard>
+  );
+}
