@@ -10,10 +10,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { BellRing, X } from "lucide-react";
+import { BellRing, Sparkles, Volume2, X } from "lucide-react";
 import { io, type Socket } from "socket.io-client";
 import { getToken } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
+import { playCompletionChime } from "@/lib/notification-sound";
 
 export type AppNotification = {
   id: string;
@@ -21,7 +22,17 @@ export type AppNotification = {
   subject: string;
   time: string;
   href?: string;
-  kind?: "default" | "reminder";
+  kind?: "default" | "reminder" | "ai";
+  ctaLabel?: string;
+};
+
+export type NotifyOptions = {
+  action: string;
+  subject: string;
+  href?: string;
+  kind?: "default" | "reminder" | "ai";
+  ctaLabel?: string;
+  playSound?: boolean;
 };
 
 type NotificationContextValue = {
@@ -30,6 +41,7 @@ type NotificationContextValue = {
   dismissNotification: (id: string) => void;
   markAllAsRead: () => void;
   refreshFromProgress: () => Promise<void>;
+  notify: (options: NotifyOptions) => void;
 };
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
@@ -43,7 +55,7 @@ function socketBaseUrl() {
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [toast, setToast] = useState<AppNotification | null>(null);
+  const [toast, setToast] = useState<(AppNotification & { withSound?: boolean }) | null>(null);
   const dismissedIds = useRef<Set<string>>(new Set());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -61,13 +73,37 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setToast(null);
   }, []);
 
-  const showToast = useCallback((payload: AppNotification) => {
-    setToast(payload);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => {
-      setToast((t) => (t?.id === payload.id ? null : t));
-    }, 8000);
-  }, []);
+  const showToast = useCallback(
+    (payload: AppNotification & { withSound?: boolean }) => {
+      setToast(payload);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => {
+        setToast((t) => (t?.id === payload.id ? null : t));
+      }, 6500);
+    },
+    []
+  );
+
+  const notify = useCallback(
+    (options: NotifyOptions) => {
+      const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const item: AppNotification = {
+        id,
+        action: options.action,
+        subject: options.subject,
+        time: new Date().toISOString(),
+        href: options.href,
+        kind: options.kind ?? "default",
+        ctaLabel: options.ctaLabel,
+      };
+      setNotifications((prev) => [item, ...prev].slice(0, 20));
+      showToast({ ...item, withSound: Boolean(options.playSound) });
+      if (options.playSound) {
+        void playCompletionChime();
+      }
+    },
+    [showToast]
+  );
 
   const refreshFromProgress = useCallback(async () => {
     const { progressApi } = await import("@/lib/api");
@@ -150,42 +186,68 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       dismissNotification,
       markAllAsRead,
       refreshFromProgress,
+      notify,
     }),
-    [notifications, unreadCount, dismissNotification, markAllAsRead, refreshFromProgress]
+    [notifications, unreadCount, dismissNotification, markAllAsRead, refreshFromProgress, notify]
   );
+
+  const isAiToast = toast?.kind === "ai";
 
   return (
     <NotificationContext.Provider value={value}>
       {children}
       {toast ? (
-        <div className="pointer-events-none fixed inset-x-0 top-4 z-[100] flex justify-center px-4 sm:justify-end sm:pr-6">
-          <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[#c9a84c]/35 bg-[var(--dropdown-bg)] shadow-2xl shadow-black/40">
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="notification-toast"
+          className="pointer-events-none fixed inset-x-0 bottom-20 z-[100] flex justify-center px-4 sm:bottom-5 sm:justify-end sm:pr-6"
+        >
+          <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--dropdown-bg)] shadow-[0_18px_48px_rgba(20,20,20,0.2)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.55)]">
             <div className="flex items-start gap-3 p-4">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#c9a84c]/20 text-[#e2b96f]">
-                <BellRing className="h-4 w-4" />
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)]">
+                {isAiToast ? (
+                  <Sparkles className="h-4 w-4" />
+                ) : (
+                  <BellRing className="h-4 w-4" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">{toast.action}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{toast.subject}</p>
-                <Link
-                  href={toast.href || "/planner"}
-                  className="mt-2 inline-block text-xs font-medium text-[#e2b96f] hover:underline"
-                  onClick={() => dismissNotification(toast.id)}
-                >
-                  Open planner
-                </Link>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {toast.action}
+                  </p>
+                  {toast.withSound ? (
+                    <Volume2
+                      className="h-3.5 w-3.5 shrink-0 text-muted"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </div>
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                  {toast.subject}
+                </p>
+                {toast.href ? (
+                  <Link
+                    href={toast.href}
+                    className="mt-2 inline-block text-xs font-semibold text-foreground underline underline-offset-4 hover:opacity-80"
+                    onClick={() => setToast(null)}
+                  >
+                    {toast.ctaLabel || (isAiToast ? "View answer" : "Open planner")}
+                  </Link>
+                ) : null}
               </div>
               <button
                 type="button"
-                aria-label="Dismiss reminder"
+                aria-label="Dismiss notification"
                 className="rounded-lg p-1 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                 onClick={() => dismissNotification(toast.id)}
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="h-0.5 w-full bg-[#c9a84c]/25">
-              <div className="toast-progress-bar h-full w-full bg-[#c9a84c]" />
+            <div className="h-0.5 w-full bg-[var(--panel-divider)]">
+              <div className="toast-progress-bar h-full w-full bg-[var(--primary)]" />
             </div>
           </div>
         </div>

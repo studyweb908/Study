@@ -12,6 +12,8 @@ import {
   Mic,
   Send,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,7 +22,14 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { PageShell } from "@/components/layout/page-shell";
 import { TopBar } from "@/components/layout/top-bar";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useNotifications } from "@/components/providers/notification-provider";
 import { aiApi, notesApi, type NoteRecord } from "@/lib/api";
+import {
+  createAiCompletionNotification,
+  getAiSoundEnabled,
+  primeNotificationAudio,
+  setAiSoundEnabled,
+} from "@/lib/notification-sound";
 import { NoteSelect } from "@/components/notes/note-select";
 import {
   WELCOME_MESSAGE,
@@ -38,6 +47,7 @@ const HISTORY_PREVIEW = 5;
 
 export default function AssistantPage() {
   const { user } = useAuth();
+  const { notify } = useNotifications();
   const userId = user?.id || "guest";
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -52,6 +62,7 @@ export default function AssistantPage() {
   const [error, setError] = useState("");
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => getAiSoundEnabled());
 
   const upsertThreads = useCallback(
     (next: ChatThread[]) => {
@@ -165,6 +176,9 @@ export default function AssistantPage() {
   async function onSend(e?: FormEvent) {
     e?.preventDefault();
     if (!input.trim() || pending) return;
+    if (soundEnabled) {
+      primeNotificationAudio();
+    }
     const message = input.trim();
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
@@ -178,6 +192,10 @@ export default function AssistantPage() {
       const withReply = [...withUser, { role: "assistant" as const, content: reply }];
       setMessages(withReply);
       saveActiveThread(withReply, noteId || undefined);
+      notify({
+        ...createAiCompletionNotification(reply),
+        playSound: soundEnabled,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Chat failed");
     } finally {
@@ -239,6 +257,28 @@ export default function AssistantPage() {
                 {selectedNote ? (
                   <span className="hidden text-xs text-muted sm:inline">{selectedNote.fileType}</span>
                 ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground"
+                  aria-label={soundEnabled ? "Mute answer sound" : "Enable answer sound"}
+                  aria-pressed={soundEnabled}
+                  title={soundEnabled ? "Answer sound on" : "Answer sound muted"}
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    setAiSoundEnabled(next);
+                    if (next) primeNotificationAudio();
+                  }}
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <VolumeX className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{soundEnabled ? "Sound on" : "Muted"}</span>
+                </Button>
                 <Button
                   type="button"
                   size="sm"

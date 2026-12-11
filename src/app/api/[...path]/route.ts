@@ -28,7 +28,10 @@ import {
   type DbQuiz,
   type DbUser,
 } from "@/lib/supabase-server";
-import { handleWorkspaceRequest } from "@/lib/workspace-server";
+import {
+  handleWorkspaceRequest,
+  stripPrivatePreferences,
+} from "@/lib/workspace-server";
 
 export const runtime = "nodejs";
 
@@ -473,7 +476,7 @@ function publicUser(u: DbUser): ApiUser {
     avatar: u.avatar || "",
     bio: u.bio || "",
     authProvider: u.authProvider || "local",
-    preferences: u.preferences || {
+    preferences: stripPrivatePreferences(u.preferences) || {
       language: "en",
       theme: "dark",
       aiResponseLength: "balanced",
@@ -950,7 +953,10 @@ async function handleRequest(
           const patch: Parameters<typeof db.updateUser>[1] = {};
           if (body.name) patch.name = body.name;
           if (body.bio !== undefined) patch.bio = body.bio;
-          if (body.preferences) patch.preferences = { ...user.preferences, ...body.preferences };
+          if (body.preferences) {
+            const safeIncoming = stripPrivatePreferences(body.preferences) || {};
+            patch.preferences = { ...user.preferences, ...safeIncoming };
+          }
           if (body.newPassword) {
             if (!user.password || !body.password || !verifyPasswordScrypt(body.password, user.password)) {
               return NextResponse.json(

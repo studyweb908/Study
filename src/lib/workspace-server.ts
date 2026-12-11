@@ -276,7 +276,8 @@ async function saveEnvelope(
   user: DbUser,
   envelope: UserWorkspaceEnvelope
 ): Promise<void> {
-  const currentPrefs = ((user.preferences || {}) as Record<string, unknown>);
+  const latestUser = (await db.findUserById(user.id)) || user;
+  const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
   const nextPrefs = {
     ...currentPrefs,
     _workspaceStore: envelope,

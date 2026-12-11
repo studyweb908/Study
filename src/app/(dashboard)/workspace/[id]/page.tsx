@@ -6,16 +6,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
-  BarChart3,
   CalendarClock,
-  ChevronRight,
   FileText,
   GitBranch,
   HelpCircle,
-  History,
+  Home,
   Layers,
-  LayoutDashboard,
   Loader2,
+  Pencil,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
@@ -26,6 +24,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceFlashcardsSection } from "@/components/workspace/workspace-flashcards-section";
 import { WorkspaceHistorySection } from "@/components/workspace/workspace-history-section";
+import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import { WorkspaceMindMapsSection } from "@/components/workspace/workspace-mindmaps-section";
 import { WorkspaceNotesSection } from "@/components/workspace/workspace-notes-section";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
@@ -33,32 +32,39 @@ import { WorkspacePlannerSection } from "@/components/workspace/workspace-planne
 import { WorkspaceProgressSection } from "@/components/workspace/workspace-progress-section";
 import { WorkspaceQuizzesSection } from "@/components/workspace/workspace-quizzes-section";
 import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
-import { getWorkspaceColor, getWorkspaceIcon } from "@/components/workspace/workspace-theme";
+import { getWorkspaceColor } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
 import type {
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
 } from "@/lib/workspace-types";
+import { cn } from "@/lib/utils";
 
-const WORKSPACE_SECTIONS: {
+const PRIMARY_TABS: {
   id: WorkspaceResourceSection;
   label: string;
-  icon: typeof LayoutDashboard;
+  icon: typeof Home;
 }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "overview", label: "Home", icon: Home },
   { id: "notes", label: "Notes", icon: FileText },
   { id: "summaries", label: "Summaries", icon: Sparkles },
   { id: "quizzes", label: "Quizzes", icon: HelpCircle },
   { id: "flashcards", label: "Flashcards", icon: Layers },
-  { id: "planner", label: "Planner", icon: CalendarClock },
   { id: "mind-maps", label: "Mind Maps", icon: GitBranch },
-  { id: "progress", label: "Progress", icon: BarChart3 },
-  { id: "history", label: "Recent History", icon: History },
+  { id: "planner", label: "Planner", icon: CalendarClock },
 ];
 
-const VALID_SECTIONS = new Set<WorkspaceResourceSection>(
-  WORKSPACE_SECTIONS.map((s) => s.id)
-);
+const VALID_SECTIONS = new Set<WorkspaceResourceSection>([
+  "overview",
+  "notes",
+  "summaries",
+  "quizzes",
+  "flashcards",
+  "planner",
+  "mind-maps",
+  "progress",
+  "history",
+]);
 
 export default function WorkspaceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -79,7 +85,6 @@ export default function WorkspaceDetailPage() {
   const [error, setError] = useState("");
   const [editModalOpen, setEditModalOpen] = useState(false);
 
-  // Cross-section triggers & prefills
   const [notesTrigger, setNotesTrigger] = useState<"new-note" | "upload-material" | null>(null);
   const [summaryPrefillNoteId, setSummaryPrefillNoteId] = useState<string | undefined>();
   const [quizPrefill, setQuizPrefill] = useState<{ noteId?: string; summaryId?: string } | null>(
@@ -198,156 +203,152 @@ export default function WorkspaceDetailPage() {
   }, [data]);
 
   const workspace = data?.workspace;
-  const WorkspaceIcon = getWorkspaceIcon(workspace?.icon);
   const workspaceColor = getWorkspaceColor(workspace?.color);
 
-  return (
-    <PageShell>
+  const topHeader = useMemo(
+    () => (
       <TopBar
         title={workspace?.name || "Workspace"}
-        subtitle={
-          workspace
-            ? `${workspace.subject || "General Study"}${workspace.topic ? ` · ${workspace.topic}` : ""}`
-            : "Personal study workspace"
-        }
+        subtitle={workspace?.subject || "Personal study workspace"}
       />
+    ),
+    [workspace?.name, workspace?.subject]
+  );
 
-      {/* Breadcrumbs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <nav aria-label="Workspace breadcrumb" className="flex min-w-0 items-center gap-1.5">
-          <Link
-            href="/workspace"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Workspace
-          </Link>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
-          <span className="truncate font-semibold text-foreground">
-            {workspace?.name || "Loading..."}
-          </span>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
-          <span className="shrink-0 text-muted">
-            {WORKSPACE_SECTIONS.find((s) => s.id === activeSection)?.label}
-          </span>
-        </nav>
+  return (
+    <PageShell inset header={topHeader}>
+      <div className="mx-auto max-w-6xl space-y-5 pb-8">
+        {/* Clean Back Link + Workspace Title Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/workspace"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All Workspaces
+            </Link>
 
-        {data ? (
-          <div className="hidden items-center gap-2 text-xs sm:flex">
-            <span className="rounded-lg bg-[var(--panel-subtle)] px-2.5 py-1 font-semibold tabular-nums text-foreground">
-              {data.progress.overallProgress}% Mastery
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      {loading ? (
-        <GlassCard className="flex min-h-[340px] flex-col items-center justify-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-muted" />
-          <p className="text-sm text-muted">Loading workspace environment...</p>
-        </GlassCard>
-      ) : error || !data || !workspace ? (
-        <GlassCard className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center">
-          <AlertCircle className="h-8 w-8 text-red-500" />
-          <h2 className="text-base font-semibold text-foreground">
-            {error || "Workspace not found"}
-          </h2>
-          <p className="max-w-sm text-xs text-muted">
-            This workspace may have been deleted or could not be reached right now.
-          </p>
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" onClick={() => void loadWorkspace(false)}>
-              <RefreshCw className="h-3.5 w-3.5" /> Retry
-            </Button>
-            <Button asChild>
-              <Link href="/workspace">Back to Workspaces</Link>
-            </Button>
-          </div>
-        </GlassCard>
-      ) : (
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
-          {/* Desktop Internal Workspace Sidebar */}
-          <aside className="hidden lg:block">
-            <div className="sticky top-4 space-y-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3 shadow-xs">
-              <div className="flex items-center gap-2.5 border-b border-[var(--panel-divider)] pb-3">
+            {workspace ? (
+              <div className="hidden min-w-0 items-center gap-2 sm:flex">
                 <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${workspaceColor.badgeClass}`}
+                  className={cn(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                    workspaceColor.bandClass
+                  )}
                 >
-                  <WorkspaceIcon className="h-4 w-4" />
+                  <WorkspaceIconGlyph icon={workspace.icon} className="h-3.5 w-3.5" />
                 </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-foreground">{workspace.name}</p>
-                  <p className="truncate text-[11px] text-muted">
-                    {workspace.subject || "General Study"}
-                  </p>
-                </div>
+                <span className="truncate text-sm font-semibold text-foreground">
+                  {workspace.name}
+                </span>
+                {workspace.subject ? (
+                  <span className="truncate text-xs text-muted">· {workspace.subject}</span>
+                ) : null}
               </div>
+            ) : null}
+          </div>
 
-              <nav aria-label="Workspace sections" className="space-y-1">
-                {WORKSPACE_SECTIONS.map((sec) => {
-                  const Icon = sec.icon;
-                  const active = activeSection === sec.id;
-                  const count = sectionCounts[sec.id];
-                  return (
-                    <button
-                      key={sec.id}
-                      type="button"
-                      onClick={() => handleNavigate(sec.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
-                        active
-                          ? "bg-foreground text-background shadow-xs"
-                          : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{sec.label}</span>
-                      </span>
-                      {typeof count === "number" ? (
-                        <span
-                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                            active
-                              ? "bg-background/20 text-background"
-                              : "bg-[var(--panel-subtle)] text-muted"
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </nav>
+          {workspace ? (
+            <div className="flex items-center gap-2">
+              {data ? (
+                <span className="hidden text-xs font-medium text-muted tabular-nums sm:inline">
+                  {data.progress.overallProgress}% complete
+                </span>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditModalOpen(true)}
+                className="whitespace-nowrap shrink-0"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                Edit
+              </Button>
             </div>
-          </aside>
+          ) : null}
+        </div>
 
-          {/* Mobile / Tablet Compact Scrollable Section Tabs */}
-          <div className="min-w-0 space-y-4">
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
-              {WORKSPACE_SECTIONS.map((sec) => {
-                const Icon = sec.icon;
-                const active = activeSection === sec.id;
-                const count = sectionCounts[sec.id];
+        {loading ? (
+          <GlassCard className="flex min-h-[320px] flex-col items-center justify-center gap-3">
+            <Loader2 className="h-7 w-7 animate-spin text-muted" />
+            <p className="text-sm text-muted">Loading workspace...</p>
+          </GlassCard>
+        ) : error || !data || !workspace ? (
+          <GlassCard className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-center">
+            <AlertCircle className="h-8 w-8 text-red-500" />
+            <h2 className="text-base font-semibold text-foreground">
+              {error || "Workspace not found"}
+            </h2>
+            <p className="max-w-sm text-xs text-muted">
+              This workspace may have been deleted or could not be reached right now.
+            </p>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" onClick={() => void loadWorkspace(false)}>
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </Button>
+              <Button asChild>
+                <Link href="/workspace">Back to Workspaces</Link>
+              </Button>
+            </div>
+          </GlassCard>
+        ) : (
+          <>
+            {/* Simple Single-Row Horizontal Navigation Tabs (No Double Sidebar) */}
+            <nav
+              aria-label="Workspace tools"
+              className="scrollbar-none -mx-1 flex items-center gap-1.5 overflow-x-auto border-b border-[var(--panel-divider)] px-1 pb-3"
+            >
+              {PRIMARY_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeSection === tab.id;
+                const count = sectionCounts[tab.id];
                 return (
                   <button
-                    key={sec.id}
+                    key={tab.id}
                     type="button"
-                    onClick={() => handleNavigate(sec.id)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => handleNavigate(tab.id)}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition sm:text-sm",
                       active
-                        ? "border-foreground bg-foreground text-background"
-                        : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
-                    }`}
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                        : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                    )}
                   >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{sec.label}</span>
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{tab.label}</span>
                     {typeof count === "number" && count > 0 ? (
-                      <span className="text-[10px] opacity-75">({count})</span>
+                      <span
+                        className={cn(
+                          "text-[11px] font-semibold tabular-nums",
+                          active ? "opacity-85" : "text-muted"
+                        )}
+                      >
+                        {count}
+                      </span>
                     ) : null}
                   </button>
                 );
               })}
-            </div>
+            </nav>
+
+            {/* Secondary banner when viewing optional Progress or History view */}
+            {activeSection === "progress" || activeSection === "history" ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--rail-bg)] px-4 py-2.5 text-xs">
+                <span className="font-medium text-foreground">
+                  Viewing {activeSection === "progress" ? "Detailed Progress" : "Activity History"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate("overview")}
+                  className="font-semibold text-foreground underline underline-offset-4 hover:opacity-80"
+                >
+                  Back to Home
+                </button>
+              </div>
+            ) : null}
 
             {/* Active Workspace Section */}
             <div className="min-w-0">
@@ -448,9 +449,9 @@ export default function WorkspaceDetailPage() {
                 />
               ) : null}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       {workspace ? (
         <WorkspaceCreateModal

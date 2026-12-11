@@ -4,31 +4,26 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
-  Clock,
   FilePlus2,
   FileText,
   GitBranch,
   HelpCircle,
-  History,
   Layers,
-  Pencil,
   Sparkles,
   Upload,
 } from "lucide-react";
-import { ProgressRing } from "@/components/charts/lazy-charts";
 import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
+import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import {
   formatRelativeTime,
   formatShortDate,
   getWorkspaceColor,
-  getWorkspaceIcon,
-  isSafeExternalUrl,
 } from "@/components/workspace/workspace-theme";
 import type {
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
 } from "@/lib/workspace-types";
+import { cn } from "@/lib/utils";
 
 type QuickActionKind =
   | "new-note"
@@ -42,7 +37,6 @@ export function WorkspaceOverviewSection({
   data,
   onNavigate,
   onQuickAction,
-  onEditWorkspace,
   onToggleTaskDone,
 }: {
   data: WorkspaceDetailPayload;
@@ -51,366 +45,322 @@ export function WorkspaceOverviewSection({
   onEditWorkspace: () => void;
   onToggleTaskDone: (taskId: string, done: boolean) => Promise<void>;
 }) {
-  const { workspace, notes, summaries, quizzes, flashcardDecks, plannerTasks, mindMaps, history, progress } =
+  const { workspace, notes, summaries, quizzes, flashcardDecks, plannerTasks, mindMaps, progress } =
     data;
   const color = getWorkspaceColor(workspace.color);
-  const Icon = getWorkspaceIcon(workspace.icon);
-  const hasCover = Boolean(workspace.coverImage && isSafeExternalUrl(workspace.coverImage));
 
-  const todayIso = new Date().toISOString().slice(0, 10);
   const upcomingTasks = plannerTasks
     .filter((t) => t.status !== "Completed")
     .sort((a, b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99"))
-    .slice(0, 5);
+    .slice(0, 4);
 
+  const recentNotes = notes.slice(0, 4);
   const totalFlashcards = flashcardDecks.reduce((sum, d) => sum + d.cards.length, 0);
 
-  const statItems = [
-    {
-      label: "Study Sessions",
-      value: progress.activityCounts.studySessionsCount,
-      sub: "Tracked sessions",
-      section: "progress" as WorkspaceResourceSection,
-    },
-    {
-      label: "Notes & Materials",
-      value: notes.length,
-      sub: `${progress.activityCounts.materialsCount} uploaded`,
-      section: "notes" as WorkspaceResourceSection,
-    },
-    {
-      label: "Summaries",
-      value: summaries.length,
-      sub: "AI & edited",
-      section: "summaries" as WorkspaceResourceSection,
-    },
-    {
-      label: "Quizzes",
-      value: quizzes.length,
-      sub: `${progress.activityCounts.quizAttemptsCount} attempts`,
-      section: "quizzes" as WorkspaceResourceSection,
-    },
-    {
-      label: "Flashcards",
-      value: totalFlashcards,
-      sub: `${flashcardDecks.length} deck${flashcardDecks.length === 1 ? "" : "s"}`,
-      section: "flashcards" as WorkspaceResourceSection,
-    },
-    {
-      label: "Mind Maps",
-      value: mindMaps.length,
-      sub: "Visual concept maps",
-      section: "mind-maps" as WorkspaceResourceSection,
-    },
-  ];
-
-  const quickActions: {
-    id: QuickActionKind;
-    label: string;
-    desc: string;
-    icon: typeof FilePlus2;
-  }[] = [
-    { id: "new-note", label: "Create Note", desc: "Write rich study notes", icon: FilePlus2 },
-    { id: "upload-material", label: "Upload Material", desc: "PDF, DOCX, TXT, Image", icon: Upload },
-    { id: "generate-summary", label: "Generate Summary", desc: "6 AI study formats", icon: Sparkles },
-    { id: "generate-quiz", label: "Generate Quiz", desc: "7 question styles", icon: HelpCircle },
-    { id: "generate-flashcards", label: "Create Flashcards", desc: "3D spaced-repetition", icon: Layers },
-    { id: "generate-mindmap", label: "Create Mind Map", desc: "Interactive concept map", icon: GitBranch },
-  ];
-
   return (
-    <div className="space-y-5">
-      {/* Workspace Hero Banner */}
-      <div className="overflow-hidden rounded-[26px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-sm">
-        <div
-          className={`relative px-5 py-6 sm:px-7 sm:py-7 ${hasCover ? "text-white" : color.bandClass}`}
-          style={
-            hasCover
-              ? {
-                  backgroundImage: `linear-gradient(120deg, rgba(20,20,20,0.78), rgba(20,20,20,0.45)), url("${workspace.coverImage}")`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                }
-              : undefined
-          }
-        >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-start gap-3.5">
+    <div className="space-y-6">
+      {/* Compact Workspace Summary Header */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl",
+              color.bandClass
+            )}
+          >
+            <WorkspaceIconGlyph icon={workspace.icon} className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">
+              {workspace.name}
+            </h1>
+            <p className="mt-0.5 text-xs text-muted">
+              {workspace.subject || "General study"}
+              {workspace.description ? ` · ${workspace.description}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-4 sm:min-w-[200px]">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted">Progress</span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {progress.overallProgress}%
+              </span>
+            </div>
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--rail-bg)]">
               <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border ${
-                  hasCover
-                    ? "border-white/25 bg-black/35 text-white backdrop-blur-md"
-                    : "border-black/10 bg-white/75 text-[#141414]"
-                }`}
-              >
-                <Icon className="h-6 w-6" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium opacity-85">
-                  <span>{workspace.subject || "General Study"}</span>
-                  {workspace.topic ? (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{workspace.topic}</span>
-                    </>
-                  ) : null}
-                  {workspace.archived ? (
-                    <span className="rounded-md bg-black/20 px-2 py-0.5 text-[11px]">Archived</span>
-                  ) : null}
-                </div>
-                <h1 className="mt-1 truncate text-2xl font-bold tracking-tight sm:text-3xl">
-                  {workspace.name}
-                </h1>
-                {workspace.description ? (
-                  <p className="mt-1.5 max-w-2xl text-sm opacity-90">{workspace.description}</p>
-                ) : (
-                  <p className="mt-1.5 text-sm opacity-75">
-                    Add notes, summaries, quizzes, flashcards, tasks, and mind maps inside this workspace.
-                  </p>
-                )}
-              </div>
+                className="h-full rounded-full bg-[var(--primary)] transition-all"
+                style={{ width: `${Math.min(100, Math.max(0, progress.overallProgress))}%` }}
+              />
             </div>
-
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={onEditWorkspace}
-              className="shrink-0 bg-white/85 text-[#141414] hover:bg-white dark:bg-[#1c1b19]/90 dark:text-[#f6f3ef]"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              Edit details
-            </Button>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs opacity-80">
-            <span>Created {formatShortDate(workspace.createdAt)}</span>
-            <span>Updated {formatRelativeTime(workspace.updatedAt)}</span>
-            <span>Last opened {formatRelativeTime(workspace.lastAccessedAt)}</span>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Mastery Ring + Workspace Stats */}
-      <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
-        <GlassCard className="flex flex-col items-center justify-between gap-4">
-          <div className="w-full text-left">
-            <h2 className="text-sm font-semibold text-foreground">Learning Mastery</h2>
-            <p className="text-xs text-muted">
-              Calculated from completed quizzes, planner tasks, and mastered flashcards.
-            </p>
-          </div>
+      {/* Guided 4-Step Study Workflow for Beginners */}
+      <section aria-label="Study steps" className="space-y-3">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Start studying</h2>
+          <p className="text-xs text-muted">
+            Follow these simple steps or jump directly to any tool below.
+          </p>
+        </div>
 
-          <ProgressRing value={progress.overallProgress} />
-
-          <div className="w-full space-y-2 border-t border-[var(--panel-divider)] pt-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Quiz Performance</span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {progress.masteryBreakdown.quizPerformance === null
-                  ? "No attempts"
-                  : `${progress.masteryBreakdown.quizPerformance}%`}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Tasks Completed</span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {progress.masteryBreakdown.taskCompletion === null
-                  ? "No tasks"
-                  : `${progress.masteryBreakdown.taskCompletion}%`}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Flashcards Known</span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {progress.masteryBreakdown.flashcardMastery === null
-                  ? "No cards"
-                  : `${progress.masteryBreakdown.flashcardMastery}%`}
-              </span>
-            </div>
-          </div>
-        </GlassCard>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {statItems.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => onNavigate(item.section)}
-              className="glass-panel group flex min-w-0 flex-col justify-between rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:bg-[var(--panel-hover)]"
-            >
-              <span className="text-xs font-medium text-muted">{item.label}</span>
-              <div className="mt-3 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
-                  {item.value}
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {/* Step 1: Notes */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">01. Add Notes</span>
+                <span className="text-xs text-muted tabular-nums">
+                  {notes.length} saved
                 </span>
-                <ArrowRight className="h-4 w-4 text-muted opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
               </div>
-              <span className="mt-1 truncate text-[11px] text-muted">{item.sub}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+              <h3 className="mt-1.5 text-base font-semibold text-foreground">
+                Write notes or upload study files
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Add class notes, PDFs, or slides here. All AI tools in this workspace use these notes.
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => onQuickAction("new-note")}>
+                <FilePlus2 className="h-3.5 w-3.5" />
+                New Note
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onQuickAction("upload-material")}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload File
+              </Button>
+            </div>
+          </div>
 
-      {/* Quick Actions */}
-      <GlassCard>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">Quick Actions</h2>
-            <p className="text-xs text-muted">
-              Create or generate study resources directly inside {workspace.name}.
-            </p>
+          {/* Step 2: Summaries */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">02. Summarize</span>
+                <span className="text-xs text-muted tabular-nums">
+                  {summaries.length} created
+                </span>
+              </div>
+              <h3 className="mt-1.5 text-base font-semibold text-foreground">
+                Turn long chapters into clear notes
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Generate quick bullet summaries, exam sheets, or key term lists from your notes.
+              </p>
+            </div>
+            <div className="mt-4">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onQuickAction("generate-summary")}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Open Summaries
+              </Button>
+            </div>
+          </div>
+
+          {/* Step 3: Practice */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">03. Practice</span>
+                <span className="text-xs text-muted tabular-nums">
+                  {quizzes.length} quizzes · {totalFlashcards} cards
+                </span>
+              </div>
+              <h3 className="mt-1.5 text-base font-semibold text-foreground">
+                Test yourself with quizzes &amp; flashcards
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Build quick practice quizzes or flip-card decks to check what you remember.
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => onQuickAction("generate-quiz")}>
+                <HelpCircle className="h-3.5 w-3.5" />
+                Quizzes
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onQuickAction("generate-flashcards")}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Flashcards
+              </Button>
+            </div>
+          </div>
+
+          {/* Step 4: Plan & Visualize */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">04. Organize</span>
+                <span className="text-xs text-muted tabular-nums">
+                  {mindMaps.length} maps · {upcomingTasks.length} tasks left
+                </span>
+              </div>
+              <h3 className="mt-1.5 text-base font-semibold text-foreground">
+                Map ideas and plan study sessions
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Connect concepts visually with a mind map or add study tasks to stay on schedule.
+              </p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onQuickAction("generate-mindmap")}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                Mind Maps
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => onNavigate("planner")}>
+                <CalendarClock className="h-3.5 w-3.5" />
+                Study Planner
+              </Button>
+            </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          {quickActions.map((action) => {
-            const ActionIcon = action.icon;
-            return (
-              <button
-                key={action.id}
-                type="button"
-                onClick={() => onQuickAction(action.id)}
-                className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 text-left transition hover:border-[var(--foreground)]/25 hover:bg-[var(--panel-hover)]"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface-solid)] text-foreground shadow-xs">
-                  <ActionIcon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-foreground">{action.label}</p>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">{action.desc}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </GlassCard>
+      </section>
 
-      {/* Upcoming Tasks & Recent History */}
+      {/* Simple 2-Column Overview: Recent Notes & Upcoming Tasks */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <GlassCard className="flex flex-col">
+        {/* Recent Notes */}
+        <section className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 text-foreground" />
-              <h2 className="text-sm font-semibold text-foreground">Upcoming Tasks</h2>
-            </div>
+            <h2 className="text-sm font-semibold text-foreground">Your notes</h2>
             <button
               type="button"
-              onClick={() => onNavigate("planner")}
-              className="text-xs font-medium text-muted hover:text-foreground"
+              onClick={() => onNavigate("notes")}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-foreground"
             >
-              Open Planner
+              See all <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {upcomingTasks.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--panel-border)] px-4 py-8 text-center">
-              <CheckCircle2 className="h-7 w-7 text-muted" />
-              <p className="mt-2 text-sm font-medium text-foreground">No pending tasks</p>
-              <p className="mt-0.5 text-xs text-muted">
-                Schedule study goals in this workspace&apos;s Planner.
+          {recentNotes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--panel-border)] px-4 py-6 text-center">
+              <p className="text-xs text-muted">
+                No notes yet. Add your first note to unlock AI summaries and quizzes.
               </p>
               <Button
-                type="button"
                 size="sm"
                 variant="outline"
                 className="mt-3"
-                onClick={() => onNavigate("planner")}
+                onClick={() => onQuickAction("new-note")}
               >
-                Add a Task
+                <FilePlus2 className="h-3.5 w-3.5" />
+                Add first note
               </Button>
             </div>
           ) : (
-            <ul className="space-y-2">
-              {upcomingTasks.map((task) => {
-                const isOverdue = Boolean(task.dueDate && task.dueDate < todayIso);
-                return (
-                  <li
-                    key={task.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <button
-                        type="button"
-                        aria-label={`Mark "${task.title}" completed`}
-                        onClick={() => void onToggleTaskDone(task.id, true)}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[var(--panel-border)] bg-[var(--surface-solid)] text-transparent transition hover:border-foreground hover:text-foreground"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      </button>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{task.title}</p>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-                          <span className={isOverdue ? "font-semibold text-red-600 dark:text-red-400" : ""}>
-                            {isOverdue ? "Overdue · " : ""}
-                            {task.dueDate ? formatShortDate(task.dueDate) : "No due date"}
-                          </span>
-                          <span>·</span>
-                          <span>{task.priority}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <span className="shrink-0 rounded-md bg-[var(--surface-solid)] px-2 py-0.5 text-[11px] font-medium text-muted">
-                      {task.status}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </GlassCard>
-
-        <GlassCard className="flex flex-col">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-foreground" />
-              <h2 className="text-sm font-semibold text-foreground">Recent Activity</h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate("history")}
-              className="text-xs font-medium text-muted hover:text-foreground"
-            >
-              View All
-            </button>
-          </div>
-
-          {history.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--panel-border)] px-4 py-8 text-center">
-              <Clock className="h-7 w-7 text-muted" />
-              <p className="mt-2 text-sm font-medium text-foreground">No activity recorded yet</p>
-              <p className="mt-0.5 text-xs text-muted">
-                Your notes, summaries, quiz attempts, and reviews will appear here.
-              </p>
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {history.slice(0, 6).map((item) => (
-                <li key={item.id}>
+            <ul className="divide-y divide-[var(--panel-divider)]">
+              {recentNotes.map((note) => (
+                <li key={note.id} className="py-2.5 first:pt-0 last:pb-0">
                   <button
                     type="button"
-                    onClick={() => onNavigate(item.resourceType, item.resourceId)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2.5 text-left transition hover:bg-[var(--panel-hover)]"
+                    onClick={() => onNavigate("notes", note.id)}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left transition hover:bg-[var(--panel-hover)]"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-solid)] text-foreground">
-                        <FileText className="h-3.5 w-3.5" />
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <FileText className="h-4 w-4 shrink-0 text-muted" />
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {note.title}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {item.action}
-                        </p>
-                        <p className="truncate text-xs text-muted">{item.title}</p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 text-[11px] text-muted">
-                      {formatRelativeTime(item.createdAt)}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted">
+                      {formatRelativeTime(note.updatedAt)}
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-        </GlassCard>
+        </section>
+
+        {/* Upcoming Tasks */}
+        <section className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Upcoming tasks</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate("planner")}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-foreground"
+            >
+              Open planner <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {upcomingTasks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--panel-border)] px-4 py-6 text-center">
+              <p className="text-xs text-muted">
+                No pending tasks. Add study goals or deadlines in the Planner tab.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3"
+                onClick={() => onNavigate("planner")}
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                Add a task
+              </Button>
+            </div>
+          ) : (
+            <ul className="divide-y divide-[var(--panel-divider)]">
+              {upcomingTasks.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void onToggleTaskDone(task.id, true)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm text-foreground hover:opacity-80"
+                    title="Mark as completed"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-muted" />
+                    <span className="truncate font-medium">{task.title}</span>
+                  </button>
+                  <span className="shrink-0 text-xs text-muted">
+                    {task.dueDate ? formatShortDate(task.dueDate) : "No due date"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Quiet link to detailed stats/history if user wants deeper view */}
+      <div className="flex flex-wrap items-center justify-end gap-4 text-xs text-muted">
+        <button
+          type="button"
+          onClick={() => onNavigate("progress")}
+          className="hover:text-foreground hover:underline"
+        >
+          View progress breakdown
+        </button>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => onNavigate("history")}
+          className="hover:text-foreground hover:underline"
+        >
+          View activity history
+        </button>
       </div>
     </div>
   );
