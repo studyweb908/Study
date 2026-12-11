@@ -1,15 +1,51 @@
-import mongoose from "mongoose";
+import { getSupabase } from "../config/database.js";
 
-const activitySchema = new mongoose.Schema(
-  {
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    action: { type: String, required: true },
-    subject: { type: String, required: true },
+function toActivity(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    userId: row.user_id,
+    action: row.action,
+    subject: row.subject,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export const Activity = {
+  async findByUser(userId, limit = 50) {
+    const { data, error } = await getSupabase()
+      .from("activities")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []).map(toActivity);
   },
-  { timestamps: true }
-);
 
-export const Activity = mongoose.model("Activity", activitySchema);
+  async create({ userId, action, subject }) {
+    const { data, error } = await getSupabase()
+      .from("activities")
+      .insert({
+        user_id: userId,
+        action,
+        subject,
+      })
+      .select("*")
+      .single();
+    if (error) throw new Error(error.message);
+    return toActivity(data);
+  },
+
+  async deleteByUser(userId) {
+    const { error } = await getSupabase()
+      .from("activities")
+      .delete()
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  },
+};
 
 export async function logActivity(userId, action, subject) {
   await Activity.create({ userId, action, subject });

@@ -35,10 +35,11 @@ function endOfWeek(date = new Date()) {
 
 export async function listTasks(req, res, next) {
   try {
-    let tasks = await PlannerTask.find({
-      userId: req.user.id,
-      dueDate: { $gte: startOfToday(), $lte: endOfToday() },
-    }).sort({ scheduledTime: 1 });
+    let tasks = await PlannerTask.findByUserInRange(
+      req.user.id,
+      startOfToday(),
+      endOfToday()
+    );
 
     if (tasks.length === 0) {
       await PlannerTask.insertMany([
@@ -67,10 +68,11 @@ export async function listTasks(req, res, next) {
           reminderSent: false,
         },
       ]);
-      tasks = await PlannerTask.find({
-        userId: req.user.id,
-        dueDate: { $gte: startOfToday(), $lte: endOfToday() },
-      }).sort({ scheduledTime: 1 });
+      tasks = await PlannerTask.findByUserInRange(
+        req.user.id,
+        startOfToday(),
+        endOfToday()
+      );
     }
 
     res.json({ success: true, tasks });
@@ -84,15 +86,13 @@ export async function listWeekTasks(req, res, next) {
     const weekStart = startOfWeek();
     const weekEnd = endOfWeek();
 
-    await PlannerTask.deleteMany({
-      userId: req.user.id,
-      dueDate: { $lt: weekStart },
-    });
+    await PlannerTask.deleteBefore(req.user.id, weekStart);
 
-    const tasks = await PlannerTask.find({
-      userId: req.user.id,
-      dueDate: { $gte: weekStart, $lte: weekEnd },
-    }).sort({ dueDate: 1, scheduledTime: 1 });
+    const tasks = await PlannerTask.findByUserInRange(
+      req.user.id,
+      weekStart,
+      weekEnd
+    );
 
     res.json({
       success: true,
@@ -139,10 +139,10 @@ export async function updateTask(req, res, next) {
       allowed.reminderSent = false;
     }
 
-    const task = await PlannerTask.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.id },
-      allowed,
-      { new: true }
+    const task = await PlannerTask.updateByIdAndUser(
+      req.params.id,
+      req.user.id,
+      allowed
     );
     if (!task) {
       return res.status(404).json({ success: false, message: "Task not found" });
@@ -155,7 +155,7 @@ export async function updateTask(req, res, next) {
 
 export async function deleteTask(req, res, next) {
   try {
-    await PlannerTask.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
+    await PlannerTask.deleteByIdAndUser(req.params.id, req.user.id);
     res.json({ success: true });
   } catch (err) {
     next(err);

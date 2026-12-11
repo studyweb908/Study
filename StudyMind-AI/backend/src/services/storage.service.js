@@ -35,9 +35,6 @@ export async function storeFile(buffer, originalname, mimetype) {
   const safeName = `${Date.now()}-${originalname.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
   const filePath = path.join(uploadsDir, safeName);
   await fs.writeFile(filePath, buffer);
-  const base =
-    process.env.API_PUBLIC_URL ||
-    process.env.RENDER_EXTERNAL_URL ||
-    `http://localhost:${process.env.PORT || 5000}`;
+  const base = process.env.API_PUBLIC_URL || `http://localhost:${process.env.PORT || 5000}`;
   return { url: `${base}/uploads/${safeName}`, publicId: safeName };
 }

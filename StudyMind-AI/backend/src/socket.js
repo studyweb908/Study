@@ -1,12 +1,13 @@
 import jwt from "jsonwebtoken";
 import { Server } from "socket.io";
-import { corsOriginDelegate } from "./config/cors.js";
+import { getJwtSecret } from "./config/jwt.js";
 
 let io = null;
 
 export function initSocket(httpServer) {
+  const origin = process.env.CLIENT_URL || "http://localhost:3000";
   io = new Server(httpServer, {
-    cors: { origin: corsOriginDelegate, credentials: true },
+    cors: { origin, credentials: true },
   });
 
   io.use((socket, next) => {
@@ -17,7 +18,7 @@ export function initSocket(httpServer) {
       if (!token) {
         return next(new Error("Unauthorized"));
       }
-      const payload = jwt.verify(token, process.env.JWT_SECRET);
+      const payload = jwt.verify(token, getJwtSecret());
       socket.userId = String(payload.id);
       next();
     } catch {

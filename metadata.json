@@ -1,0 +1,7 @@
+{
+  "name": "StudyMind AI",
+  "description": "AI-powered learning assistant for uploading study materials, chatting with AI, and generating quizzes, flashcards, mind maps, and personalised study plans.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

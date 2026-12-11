@@ -3,7 +3,7 @@ import { logActivity } from "../models/Activity.js";
 
 export async function listMindMaps(req, res, next) {
   try {
-    const maps = await MindMap.find({ userId: req.user.id }).sort({ createdAt: -1 });
+    const maps = await MindMap.findByUser(req.user.id);
     res.json({ success: true, maps });
   } catch (err) {
     next(err);
@@ -12,7 +12,7 @@ export async function listMindMaps(req, res, next) {
 
 export async function getMindMap(req, res, next) {
   try {
-    const map = await MindMap.findOne({ _id: req.params.id, userId: req.user.id });
+    const map = await MindMap.findOneByIdAndUser(req.params.id, req.user.id);
     if (!map) {
       return res.status(404).json({ success: false, message: "Mind map not found" });
     }
@@ -44,11 +44,7 @@ export async function updateMindMap(req, res, next) {
     const update = {};
     if (nodes !== undefined) update.nodes = nodes;
     if (title !== undefined) update.title = title;
-    const map = await MindMap.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.id },
-      { $set: update },
-      { new: true }
-    );
+    const map = await MindMap.updateByIdAndUser(req.params.id, req.user.id, update);
     if (!map) {
       return res.status(404).json({ success: false, message: "Mind map not found" });
     }
@@ -60,11 +56,8 @@ export async function updateMindMap(req, res, next) {
 
 export async function deleteMindMap(req, res, next) {
   try {
-    const map = await MindMap.findOneAndDelete({
-      _id: req.params.id,
-      userId: req.user.id,
-    });
-    if (!map) {
+    const deleted = await MindMap.deleteByIdAndUser(req.params.id, req.user.id);
+    if (!deleted) {
       return res.status(404).json({ success: false, message: "Mind map not found" });
     }
     res.json({ success: true });

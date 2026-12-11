@@ -3,7 +3,6 @@ import { StudyGroup } from "../models/StudyGroup.js";
 import { User } from "../models/User.js";
 import { storeFile } from "../services/storage.service.js";
 import { emitNotificationToUsers } from "../socket.js";
-import { getPrimaryClientUrl } from "../config/cors.js";
 
 function isMember(group, userId) {
   return group.memberRoles?.some((m) => String(m.userId) === String(userId));
@@ -25,14 +24,16 @@ function isGroupActive(group) {
   return false;
 }
 
-async function logActivity(group, userName, action, subject) {
-  group.activities.unshift({
-    action,
-    subject,
-    userName,
-    createdAt: new Date(),
-  });
-  group.activities = group.activities.slice(0, 40);
+function prependActivity(activities, userName, action, subject) {
+  return [
+    {
+      action,
+      subject,
+      userName,
+      createdAt: new Date().toISOString(),
+    },
+    ...(activities || []),
+  ].slice(0, 40);
 }
 
 function groupMemberIds(group) {
@@ -44,10 +45,10 @@ function notifyGroup(group, senderId, notification) {
 }
 
 async function hydrateMembers(group) {
-  const ids = group.memberRoles?.map((m) => m.userId) ?? [];
-  const users = await User.find({ _id: { $in: ids } }).select("name email avatar");
+  const ids = (group.memberRoles || []).map((m) => m.userId);
+  const users = await User.findByIds(ids);
   const byId = new Map(users.map((u) => [String(u._id), u]));
-  return (group.memberRoles ?? []).map((m) => {
+  return (group.memberRoles || []).map((m) => {
     const u = byId.get(String(m.userId));
     return {
       userId: String(m.userId),
@@ -106,45 +107,9 @@ async function formatGroupDetail(group) {
   };
 }
 
-async function migrateLegacyMembers(group) {
-  if (group.memberRoles?.length) return;
-  const legacy = group.members || [];
-  if (!legacy.length) return;
-  group.memberRoles = legacy.map((id) => ({
-    userId: id,
-    role: String(id) === String(group.createdBy) ? "admin" : "member",
-  }));
-  await group.save();
-}
-
-async function ensureInviteCode(group) {
-  if (group.inviteCode) return group.inviteCode;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    group.inviteCode = crypto.randomBytes(4).toString("hex").toUpperCase();
-    try {
-      await group.save();
-      return group.inviteCode;
-    } catch (err) {
-      if (err?.code !== 11000) throw err;
-    }
-  }
-  throw new Error("Could not generate invite code");
-}
-
 export async function listGroups(req, res, next) {
   try {
-    const legacy = await StudyGroup.find({
-      $or: [{ memberRoles: { $size: 0 } }, { memberRoles: { $exists: false } }],
-      members: { $exists: true, $ne: [] },
-    });
-    for (const g of legacy) {
-      await migrateLegacyMembers(g);
-    }
-
-    const groups = await StudyGroup.find({
-      "memberRoles.userId": req.user.id,
-    }).sort({ updatedAt: -1 });
-
+    const groups = await StudyGroup.findByMember(req.user.id);
     res.json({
       success: true,
       groups: groups.map((g) => ({
@@ -167,12 +132,7 @@ export async function listGroups(req, res, next) {
 export async function getGroup(req, res, next) {
   try {
     const group = await StudyGroup.findById(req.params.id);
-    if (!group) {
-      return res.status(404).json({ success: false, message: "Group not found" });
-    }
-    await migrateLegacyMembers(group);
-    await ensureInviteCode(group);
-    if (!isMember(group, req.user.id)) {
+    if (!group || !isMember(group, req.user.id)) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     res.json({ success: true, group: await formatGroupDetail(group) });
@@ -185,18 +145,19 @@ export async function createGroup(req, res, next) {
   try {
     const { name, description } = req.body;
     const user = await User.findById(req.user.id);
+    const now = new Date().toISOString();
     const group = await StudyGroup.create({
       name: name?.trim() || "New Study Group",
       description: description?.trim() || "",
       createdBy: req.user.id,
-      memberRoles: [{ userId: req.user.id, role: "admin" }],
+      memberRoles: [{ userId: req.user.id, role: "admin", joinedAt: now }],
       messages: [],
       activities: [
         {
           action: "Created group",
           subject: name || "New Study Group",
           userName: user?.name || "Admin",
-          createdAt: new Date(),
+          createdAt: now,
         },
       ],
     });
@@ -214,7 +175,7 @@ export async function joinGroup(req, res, next) {
     if (!code) {
       return res.status(400).json({ success: false, message: "Invite code required" });
     }
-    const group = await StudyGroup.findOne({ inviteCode: code });
+    const group = await StudyGroup.findByInviteCode(code);
     if (!group) {
       return res.status(404).json({ success: false, message: "Invalid invite code" });
     }
@@ -222,10 +183,18 @@ export async function joinGroup(req, res, next) {
       return res.json({ success: true, group: await formatGroupDetail(group) });
     }
     const user = await User.findById(req.user.id);
-    group.memberRoles.push({ userId: req.user.id, role: "member" });
-    await logActivity(group, user?.name || "Member", "Joined group", group.name);
-    await group.save();
-    res.json({ success: true, group: await formatGroupDetail(group) });
+    const memberRoles = [
+      ...(group.memberRoles || []),
+      { userId: req.user.id, role: "member", joinedAt: new Date().toISOString() },
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Member",
+      "Joined group",
+      group.name
+    );
+    const updated = await StudyGroup.updateById(group._id, { memberRoles, activities });
+    res.json({ success: true, group: await formatGroupDetail(updated) });
   } catch (err) {
     next(err);
   }
@@ -237,8 +206,7 @@ export async function getInviteLink(req, res, next) {
     if (!group || !isMember(group, req.user.id)) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
-    await ensureInviteCode(group);
-    const base = getPrimaryClientUrl();
+    const base = process.env.CLIENT_URL || "http://localhost:3000";
     res.json({
       success: true,
       inviteCode: group.inviteCode,
@@ -261,20 +229,29 @@ export async function postMessage(req, res, next) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     const role = userRole(group, req.user.id);
-    group.messages.push({
-      userId: req.user.id,
-      userName: user?.name || "Student",
-      role,
-      text: text.trim(),
-    });
-    await logActivity(group, user?.name || "Member", "Posted in chat", text.trim().slice(0, 60));
-    await group.save();
+    const messages = [
+      ...(group.messages || []),
+      {
+        userId: req.user.id,
+        userName: user?.name || "Student",
+        role,
+        text: text.trim(),
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Member",
+      "Posted in chat",
+      text.trim().slice(0, 60)
+    );
+    await StudyGroup.updateById(group._id, { messages, activities });
     notifyGroup(group, req.user.id, {
       action: "New group message",
       subject: `${user?.name || "Someone"} in ${group.name}`,
       href: `/groups/${group._id}`,
     });
-    res.json({ success: true, messages: group.messages.slice(-80) });
+    res.json({ success: true, messages: messages.slice(-80) });
   } catch (err) {
     next(err);
   }
@@ -291,21 +268,30 @@ export async function postAnnouncement(req, res, next) {
       return res.status(403).json({ success: false, message: "Admin only" });
     }
     const user = await User.findById(req.user.id);
-    group.announcements.unshift({
-      title: title?.trim() || "Announcement",
-      body: body?.trim() || "",
-      authorId: req.user.id,
-      authorName: user?.name || "Admin",
-      pinned: true,
-    });
-    await logActivity(group, user?.name || "Admin", "Announcement", title || "Update");
-    await group.save();
+    const announcements = [
+      {
+        title: title?.trim() || "Announcement",
+        body: body?.trim() || "",
+        authorId: req.user.id,
+        authorName: user?.name || "Admin",
+        pinned: true,
+        createdAt: new Date().toISOString(),
+      },
+      ...(group.announcements || []),
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Admin",
+      "Announcement",
+      title || "Update"
+    );
+    await StudyGroup.updateById(group._id, { announcements, activities });
     notifyGroup(group, req.user.id, {
       action: "Group announcement",
       subject: title?.trim() || "New announcement",
       href: `/groups/${group._id}`,
     });
-    res.json({ success: true, announcements: group.announcements });
+    res.json({ success: true, announcements });
   } catch (err) {
     next(err);
   }
@@ -323,22 +309,32 @@ export async function uploadGroupFile(req, res, next) {
     const user = await User.findById(req.user.id);
     const stored = await storeFile(req.file.buffer, req.file.originalname, req.file.mimetype);
     const ext = req.file.originalname.split(".").pop()?.toUpperCase() || "FILE";
-    group.files.unshift({
-      name: req.file.originalname,
-      fileType: ext,
-      size: req.file.size,
-      url: stored.url,
-      uploadedBy: req.user.id,
-      uploaderName: user?.name || "Member",
-    });
-    await logActivity(group, user?.name || "Member", "Uploaded file", req.file.originalname);
-    await group.save();
+    const files = [
+      {
+        _id: crypto.randomUUID(),
+        name: req.file.originalname,
+        fileType: ext,
+        size: req.file.size,
+        url: stored.url,
+        uploadedBy: req.user.id,
+        uploaderName: user?.name || "Member",
+        createdAt: new Date().toISOString(),
+      },
+      ...(group.files || []),
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Member",
+      "Uploaded file",
+      req.file.originalname
+    );
+    await StudyGroup.updateById(group._id, { files, activities });
     notifyGroup(group, req.user.id, {
       action: "File shared",
       subject: req.file.originalname,
       href: `/groups/${group._id}`,
     });
-    res.json({ success: true, files: group.files });
+    res.json({ success: true, files });
   } catch (err) {
     next(err);
   }
@@ -352,16 +348,26 @@ export async function createTask(req, res, next) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     const user = await User.findById(req.user.id);
-    group.tasks.unshift({
-      title: title?.trim() || "New task",
-      dueDate: dueDate || "",
-      status: status || "Pending",
-      assignedTo: assignedTo || "",
-      createdBy: req.user.id,
-    });
-    await logActivity(group, user?.name || "Member", "Created task", title || "Task");
-    await group.save();
-    res.json({ success: true, tasks: group.tasks });
+    const tasks = [
+      {
+        _id: crypto.randomUUID(),
+        title: title?.trim() || "New task",
+        dueDate: dueDate || "",
+        status: status || "Pending",
+        assignedTo: assignedTo || "",
+        createdBy: req.user.id,
+        createdAt: new Date().toISOString(),
+      },
+      ...(group.tasks || []),
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Member",
+      "Created task",
+      title || "Task"
+    );
+    await StudyGroup.updateById(group._id, { tasks, activities });
+    res.json({ success: true, tasks });
   } catch (err) {
     next(err);
   }
@@ -373,17 +379,21 @@ export async function updateTask(req, res, next) {
     if (!group || !isMember(group, req.user.id)) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
-    const task = group.tasks.id(req.params.taskId);
-    if (!task) {
+    const tasks = [...(group.tasks || [])];
+    const idx = tasks.findIndex((t) => String(t._id) === String(req.params.taskId));
+    if (idx === -1) {
       return res.status(404).json({ success: false, message: "Task not found" });
     }
     const { title, dueDate, status, assignedTo } = req.body;
-    if (title !== undefined) task.title = title;
-    if (dueDate !== undefined) task.dueDate = dueDate;
-    if (status !== undefined) task.status = status;
-    if (assignedTo !== undefined) task.assignedTo = assignedTo;
-    await group.save();
-    res.json({ success: true, tasks: group.tasks });
+    tasks[idx] = {
+      ...tasks[idx],
+      ...(title !== undefined ? { title } : {}),
+      ...(dueDate !== undefined ? { dueDate } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(assignedTo !== undefined ? { assignedTo } : {}),
+    };
+    await StudyGroup.updateById(group._id, { tasks });
+    res.json({ success: true, tasks });
   } catch (err) {
     next(err);
   }
@@ -397,14 +407,23 @@ export async function addPlannerItem(req, res, next) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     const user = await User.findById(req.user.id);
-    group.plannerItems.unshift({
-      title: title?.trim() || "Study session",
-      topic: topic?.trim() || "",
-      scheduledAt: scheduledAt || "",
-    });
-    await logActivity(group, user?.name || "Member", "Planner update", title || "Session");
-    await group.save();
-    res.json({ success: true, plannerItems: group.plannerItems });
+    const plannerItems = [
+      {
+        title: title?.trim() || "Study session",
+        topic: topic?.trim() || "",
+        scheduledAt: scheduledAt || "",
+        createdAt: new Date().toISOString(),
+      },
+      ...(group.plannerItems || []),
+    ];
+    const activities = prependActivity(
+      group.activities,
+      user?.name || "Member",
+      "Planner update",
+      title || "Session"
+    );
+    await StudyGroup.updateById(group._id, { plannerItems, activities });
+    res.json({ success: true, plannerItems });
   } catch (err) {
     next(err);
   }
@@ -418,20 +437,24 @@ export async function recordQuizScore(req, res, next) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     const user = await User.findById(req.user.id);
-    group.quizScores.unshift({
-      userId: req.user.id,
-      userName: user?.name || "Member",
-      quizTitle: quizTitle || "Group quiz",
-      score: Number(score) || 0,
-    });
-    await logActivity(
-      group,
+    const quizScores = [
+      {
+        userId: req.user.id,
+        userName: user?.name || "Member",
+        quizTitle: quizTitle || "Group quiz",
+        score: Number(score) || 0,
+        createdAt: new Date().toISOString(),
+      },
+      ...(group.quizScores || []),
+    ];
+    const activities = prependActivity(
+      group.activities,
       user?.name || "Member",
       "Quiz completed",
       `${quizTitle || "Quiz"} (${score}%)`
     );
-    await group.save();
-    res.json({ success: true, leaderboard: group.quizScores.slice(0, 10) });
+    await StudyGroup.updateById(group._id, { quizScores, activities });
+    res.json({ success: true, leaderboard: quizScores.slice(0, 10) });
   } catch (err) {
     next(err);
   }
@@ -440,22 +463,18 @@ export async function recordQuizScore(req, res, next) {
 export async function deleteGroup(req, res, next) {
   try {
     const group = await StudyGroup.findById(req.params.id);
-    if (!group) {
-      return res.status(404).json({ success: false, message: "Group not found" });
-    }
-    await migrateLegacyMembers(group);
-    if (!isMember(group, req.user.id)) {
+    if (!group || !isMember(group, req.user.id)) {
       return res.status(404).json({ success: false, message: "Group not found" });
     }
     const role = userRole(group, req.user.id);
     if (role === "admin") {
-      await StudyGroup.findByIdAndDelete(req.params.id);
+      await StudyGroup.deleteById(req.params.id);
       return res.json({ success: true, removed: "group" });
     }
-    group.memberRoles = (group.memberRoles || []).filter(
+    const memberRoles = (group.memberRoles || []).filter(
       (m) => String(m.userId) !== String(req.user.id)
     );
-    await group.save();
+    await StudyGroup.updateById(group._id, { memberRoles });
     res.json({ success: true, removed: "membership" });
   } catch (err) {
     next(err);

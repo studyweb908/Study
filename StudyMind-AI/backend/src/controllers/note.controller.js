@@ -5,7 +5,7 @@ import { logActivity } from "../models/Activity.js";
 
 export async function listNotes(req, res, next) {
   try {
-    const notes = await Note.find({ userId: req.user.id }).sort({ createdAt: -1 });
+    const notes = await Note.findByUser(req.user.id);
     res.json({ success: true, notes });
   } catch (err) {
     next(err);
@@ -43,11 +43,8 @@ export async function uploadNote(req, res, next) {
 
 export async function deleteNote(req, res, next) {
   try {
-    const note = await Note.findOneAndDelete({
-      _id: req.params.id,
-      userId: req.user.id,
-    });
-    if (!note) {
+    const deleted = await Note.deleteByIdAndUser(req.params.id, req.user.id);
+    if (!deleted) {
       return res.status(404).json({ success: false, message: "Note not found" });
     }
     res.json({ success: true });

@@ -66,14 +66,14 @@ function normalizeQuestions(rawQuestions = []) {
 
 async function getNoteContext(userId, noteId) {
   if (!noteId) return "";
-  const note = await Note.findOne({ _id: noteId, userId });
+  const note = await Note.findOneByIdAndUser(noteId, userId);
   if (!note) return "";
   return `Title: ${note.title}\n\n${note.extractedText?.slice(0, 12000) || ""}`;
 }
 
 export async function listQuizzes(req, res, next) {
   try {
-    const quizzes = await Quiz.find({ userId: req.user.id }).sort({ createdAt: -1 });
+    const quizzes = await Quiz.findByUser(req.user.id);
     res.json({ success: true, quizzes });
   } catch (err) {
     next(err);
@@ -82,7 +82,7 @@ export async function listQuizzes(req, res, next) {
 
 export async function getQuiz(req, res, next) {
   try {
-    const quiz = await Quiz.findOne({ _id: req.params.id, userId: req.user.id });
+    const quiz = await Quiz.findOneByIdAndUser(req.params.id, req.user.id);
     if (!quiz) {
       return res.status(404).json({ success: false, message: "Quiz not found" });
     }
@@ -94,7 +94,7 @@ export async function getQuiz(req, res, next) {
 
 export async function regenerateQuiz(req, res, next) {
   try {
-    const quiz = await Quiz.findOne({ _id: req.params.id, userId: req.user.id });
+    const quiz = await Quiz.findOneByIdAndUser(req.params.id, req.user.id);
     if (!quiz) {
       return res.status(404).json({ success: false, message: "Quiz not found" });
     }
@@ -129,12 +129,13 @@ JSON shape:
       });
     }
 
-    quiz.questions = shuffleArray(questions);
-    if (data.title) quiz.title = String(data.title).slice(0, 160);
-    await quiz.save();
-    await logActivity(req.user.id, "Retook quiz with new questions", quiz.title);
+    const updated = await Quiz.updateByIdAndUser(quiz._id, req.user.id, {
+      questions: shuffleArray(questions),
+      ...(data.title ? { title: String(data.title).slice(0, 160) } : {}),
+    });
+    await logActivity(req.user.id, "Retook quiz with new questions", updated.title);
 
-    res.json({ success: true, quiz });
+    res.json({ success: true, quiz: updated });
   } catch (err) {
     next(err);
   }
@@ -147,7 +148,7 @@ export async function submitQuiz(req, res, next) {
       return res.status(400).json({ success: false, message: "Answers must be an array" });
     }
 
-    const quiz = await Quiz.findOne({ _id: req.params.id, userId: req.user.id });
+    const quiz = await Quiz.findOneByIdAndUser(req.params.id, req.user.id);
     if (!quiz) {
       return res.status(404).json({ success: false, message: "Quiz not found" });
     }
@@ -169,8 +170,8 @@ export async function submitQuiz(req, res, next) {
     }
 
     const score = Math.round(earned / Math.max(quiz.questions.length, 1));
-    quiz.attempts.push({ score });
-    await quiz.save();
+    const attempts = [...(quiz.attempts || []), { score, takenAt: new Date().toISOString() }];
+    await Quiz.updateByIdAndUser(quiz._id, req.user.id, { attempts });
     await logActivity(req.user.id, "Completed quiz", `${quiz.title} (${score}%)`);
 
     res.json({ success: true, score, results });
@@ -182,15 +183,13 @@ export async function submitQuiz(req, res, next) {
 export async function recordAttempt(req, res, next) {
   try {
     const { score } = req.body;
-    const quiz = await Quiz.findOneAndUpdate(
-      { _id: req.params.id, userId: req.user.id },
-      { $push: { attempts: { score } } },
-      { new: true }
-    );
+    const quiz = await Quiz.findOneByIdAndUser(req.params.id, req.user.id);
     if (!quiz) {
       return res.status(404).json({ success: false, message: "Quiz not found" });
     }
-    res.json({ success: true, quiz });
+    const attempts = [...(quiz.attempts || []), { score, takenAt: new Date().toISOString() }];
+    const updated = await Quiz.updateByIdAndUser(quiz._id, req.user.id, { attempts });
+    res.json({ success: true, quiz: updated });
   } catch (err) {
     next(err);
   }

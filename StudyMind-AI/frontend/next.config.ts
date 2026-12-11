@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   reactStrictMode: true,
   /** Avoid aggressive link prefetch while a route is still compiling (reduces dev "Failed to fetch"). */
   experimental: {

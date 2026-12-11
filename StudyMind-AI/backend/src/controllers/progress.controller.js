@@ -39,10 +39,10 @@ export async function getProgress(req, res, next) {
   try {
     const userId = req.user.id;
     const [quizzes, notes, flashcardSets, activities] = await Promise.all([
-      Quiz.find({ userId }),
-      Note.find({ userId }),
-      FlashcardSet.find({ userId }),
-      Activity.find({ userId }).sort({ createdAt: -1 }).limit(50),
+      Quiz.findByUser(userId),
+      Note.findByUser(userId),
+      FlashcardSet.findByUser(userId),
+      Activity.findByUser(userId, 50),
     ]);
 
     const attempts = quizzes.flatMap((q) =>
@@ -60,13 +60,15 @@ export async function getProgress(req, res, next) {
       0
     );
 
-    const weakAttempts = quizzes.flatMap((q) =>
-      (q.attempts || []).map((a) => ({
-        quizId: String(q._id),
-        topic: q.title,
-        score: a.score || 0,
-      }))
-    ).filter((x) => x.score > 0 && x.score < 70);
+    const weakAttempts = quizzes
+      .flatMap((q) =>
+        (q.attempts || []).map((a) => ({
+          quizId: String(q._id),
+          topic: q.title,
+          score: a.score || 0,
+        }))
+      )
+      .filter((x) => x.score > 0 && x.score < 70);
 
     const weakestByQuiz = new Map();
     for (const row of weakAttempts) {
@@ -169,7 +171,7 @@ export { logActivity };
 
 export async function clearActivities(req, res, next) {
   try {
-    await Activity.deleteMany({ userId: req.user.id });
+    await Activity.deleteByUser(req.user.id);
     res.json({ success: true });
   } catch (err) {
     next(err);

@@ -53,21 +53,17 @@ export async function processPlannerReminders() {
   const windowStart = new Date(now - LOOKBACK_MS);
   const windowEnd = new Date(now + LOOKAHEAD_MS);
 
-  const candidates = await PlannerTask.find({
-    status: { $in: ["Pending", "In Progress"] },
-    reminderSent: { $ne: true },
-    dueDate: {
-      $gte: new Date(now - 24 * 60 * 60 * 1000),
-      $lte: new Date(now + 24 * 60 * 60 * 1000),
-    },
-  }).limit(200);
+  const candidates = await PlannerTask.findPendingReminders(
+    new Date(now - 24 * 60 * 60 * 1000),
+    new Date(now + 24 * 60 * 60 * 1000),
+    200
+  );
 
   for (const task of candidates) {
     const when = taskDueDateTime(task);
     if (when < windowStart || when > windowEnd) continue;
 
-    task.reminderSent = true;
-    await task.save();
+    await PlannerTask.markReminderSent(task._id);
 
     const timeLabel = formatScheduledTime(task.scheduledTime);
     const statusLabel = task.status === "In Progress" ? "still in progress" : "still pending";

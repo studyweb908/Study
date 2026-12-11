@@ -1,10 +1,25 @@
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { OAuth2Client } from "google-auth-library";
 import { User } from "../models/User.js";
+import { getJwtSecret } from "../config/jwt.js";
+
+function verifyPassword(plain, stored) {
+  if (!stored || !plain) return Promise.resolve(false);
+  if (stored.startsWith("scrypt:")) {
+    const parts = stored.split(":");
+    if (parts.length !== 3) return Promise.resolve(false);
+    const derived = crypto.scryptSync(plain, parts[1], 64);
+    const expected = Buffer.from(parts[2], "hex");
+    if (derived.length !== expected.length) return Promise.resolve(false);
+    return Promise.resolve(crypto.timingSafeEqual(derived, expected));
+  }
+  return bcrypt.compare(plain, stored);
+}
 
 function signToken(user) {
-  return jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
+  return jwt.sign({ id: user._id, email: user.email }, getJwtSecret(), {
     expiresIn: "7d",
   });
 }
@@ -25,7 +40,7 @@ export async function register(req, res, next) {
     if (!name || !email || !password) {
       return res.status(400).json({ success: false, message: "Missing fields" });
     }
-    const exists = await User.findOne({ email });
+    const exists = await User.findByEmail(email);
     if (exists) {
       return res.status(409).json({ success: false, message: "Email already registered" });
     }
@@ -45,11 +60,11 @@ export async function register(req, res, next) {
 export async function login(req, res, next) {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
+    const user = await User.findByEmail(email);
     if (!user?.password) {
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
-    const valid = await bcrypt.compare(password, user.password);
+    const valid = await verifyPassword(password, user.password);
     if (!valid) {
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
@@ -87,16 +102,16 @@ export async function googleAuth(req, res, next) {
       return res.status(400).json({ success: false, message: "Google account email unavailable" });
     }
 
-    let user = await User.findOne({ $or: [{ email }, { googleId }] });
+    let user = await User.findByEmailOrGoogleId(email, googleId);
     if (!user) {
       user = await User.create({ name, email, googleId, avatar });
     } else if (!user.googleId) {
-      user.googleId = googleId;
-      if (avatar) user.avatar = avatar;
-      await user.save();
+      user = await User.updateById(user._id, {
+        googleId,
+        ...(avatar ? { avatar } : {}),
+      });
     } else if (avatar && user.avatar !== avatar) {
-      user.avatar = avatar;
-      await user.save();
+      user = await User.updateById(user._id, { avatar });
     }
 
     const token = signToken(user);
@@ -108,7 +123,7 @@ export async function googleAuth(req, res, next) {
 
 export async function getProfile(req, res, next) {
   try {
-    const user = await User.findById(req.user.id).select("-password");
+    const user = await User.findById(req.user.id);
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
     }
@@ -137,9 +152,10 @@ export async function updateProfile(req, res, next) {
     }
 
     const { name, bio, preferences, password, newPassword } = req.body;
-    if (name) user.name = name;
-    if (bio !== undefined) user.bio = bio;
-    if (preferences) user.preferences = { ...user.preferences, ...preferences };
+    const patch = {};
+    if (name) patch.name = name;
+    if (bio !== undefined) patch.bio = bio;
+    if (preferences) patch.preferences = { ...user.preferences, ...preferences };
     if (newPassword) {
       if (!user.password) {
         return res.status(400).json({
@@ -150,24 +166,25 @@ export async function updateProfile(req, res, next) {
       if (!password) {
         return res.status(400).json({ success: false, message: "Current password required" });
       }
-      const valid = await bcrypt.compare(password, user.password);
+      const valid = await verifyPassword(password, user.password);
       if (!valid) {
         return res.status(401).json({ success: false, message: "Current password incorrect" });
       }
-      user.password = await bcrypt.hash(newPassword, 12);
+      patch.password = await bcrypt.hash(newPassword, 12);
     }
-    await user.save();
+
+    const updated = await User.updateById(user._id, patch);
 
     res.json({
       success: true,
       user: {
-        id: String(user._id),
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar || "",
-        bio: user.bio,
-        preferences: user.preferences,
-        authProvider: user.googleId ? "google" : "local",
+        id: String(updated._id),
+        name: updated.name,
+        email: updated.email,
+        avatar: updated.avatar || "",
+        bio: updated.bio,
+        preferences: updated.preferences,
+        authProvider: updated.googleId ? "google" : "local",
       },
     });
   } catch (err) {
@@ -193,18 +210,17 @@ export async function uploadAvatar(req, res, next) {
 
     const { storeFile } = await import("../services/storage.service.js");
     const stored = await storeFile(req.file.buffer, req.file.originalname, req.file.mimetype);
-    user.avatar = stored.url;
-    await user.save();
+    const updated = await User.updateById(user._id, { avatar: stored.url });
 
     res.json({
       success: true,
       user: {
-        id: String(user._id),
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar || "",
-        bio: user.bio,
-        preferences: user.preferences,
+        id: String(updated._id),
+        name: updated.name,
+        email: updated.email,
+        avatar: updated.avatar || "",
+        bio: updated.bio,
+        preferences: updated.preferences,
         authProvider: "local",
       },
     });

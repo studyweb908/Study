@@ -6,7 +6,6 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import { connectDB } from "./config/database.js";
-import { corsOriginDelegate } from "./config/cors.js";
 import authRoutes from "./routes/auth.routes.js";
 import noteRoutes from "./routes/note.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
@@ -29,7 +28,7 @@ const httpServer = createServer(app);
 const PORT = process.env.PORT || 5000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-app.use(cors({ origin: corsOriginDelegate, credentials: true }));
+app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3000" }));
 app.use(express.json({ limit: "10mb" }));
 app.use("/uploads", express.static(uploadsDir));
 
@@ -47,17 +46,32 @@ app.use("/api/flashcards", flashcardRoutes);
 app.use("/api/planner", plannerRoutes);
 app.use("/api/mind-maps", mindmapRoutes);
 
+app.use((err, _req, res, next) => {
+  if (err?.code === "SUPABASE_NOT_CONFIGURED") {
+    return res.status(503).json({
+      success: false,
+      message: "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+    });
+  }
+  next(err);
+});
+
 app.use(errorHandler);
 
 connectDB()
-  .then(() => {
+  .then((connected) => {
     initSocket(httpServer);
-    startPlannerReminderJob();
-    httpServer.listen(PORT, () => {
+    if (connected) {
+      startPlannerReminderJob();
+    }
+    httpServer.listen(PORT, "0.0.0.0", () => {
       console.log(`Server running on port ${PORT}`);
     });
   })
   .catch((err) => {
-    console.error("Database connection failed:", err.message);
-    process.exit(1);
+    console.warn("Database connection failed, starting anyway:", err.message);
+    initSocket(httpServer);
+    httpServer.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on port ${PORT}`);
+    });
   });

@@ -35,7 +35,8 @@ type NotificationContextValue = {
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
 function socketBaseUrl() {
-  const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+  const api = process.env.NEXT_PUBLIC_API_URL;
+  if (!api || api.startsWith("/")) return null;
   return api.replace(/\/api\/?$/, "");
 }
 
@@ -107,9 +108,12 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const token = getToken();
     if (!token) return;
 
+    const socketUrl = socketBaseUrl();
+    if (!socketUrl) return;
+
     let socket: Socket | null = null;
     try {
-      socket = io(socketBaseUrl(), {
+      socket = io(socketUrl, {
         auth: { token },
         transports: ["websocket", "polling"],
         reconnection: true,

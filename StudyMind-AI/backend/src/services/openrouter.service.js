@@ -1,5 +1,3 @@
-import { getPrimaryClientUrl } from "../config/cors.js";
-
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 function getApiKey() {
@@ -23,7 +21,7 @@ function openRouterHeaders() {
     "Content-Type": "application/json",
   };
   if (process.env.CLIENT_URL) {
-    headers["HTTP-Referer"] = getPrimaryClientUrl();
+    headers["HTTP-Referer"] = process.env.CLIENT_URL;
   }
   headers["X-Title"] = "StudyMind AI";
   return headers;

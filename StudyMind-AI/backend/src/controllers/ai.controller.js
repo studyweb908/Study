@@ -11,7 +11,7 @@ import { transcribeWithGroq } from "../services/stt.service.js";
 
 async function getNoteContext(userId, noteId) {
   if (!noteId) return "";
-  const note = await Note.findOne({ _id: noteId, userId });
+  const note = await Note.findOneByIdAndUser(noteId, userId);
   if (!note) return "";
   return `Title: ${note.title}\n\n${note.extractedText?.slice(0, 12000) || ""}`;
 }
@@ -20,9 +20,7 @@ export async function chat(req, res, next) {
   try {
     const { message, noteId } = req.body;
     const context = await getNoteContext(req.user.id, noteId);
-    const allNotes = await Note.find({ userId: req.user.id })
-      .select("title extractedText")
-      .limit(5);
+    const allNotes = await Note.findByUser(req.user.id, 5);
     const mergedContext =
       context ||
       allNotes
@@ -77,7 +75,7 @@ export async function summarise(req, res, next) {
     let source = text;
     let sourceTitle = "Custom text";
     if (noteId) {
-      const note = await Note.findOne({ _id: noteId, userId: req.user.id });
+      const note = await Note.findOneByIdAndUser(noteId, req.user.id);
       source = note?.extractedText || text;
       sourceTitle = note?.title || sourceTitle;
     }

@@ -1,0 +1,18 @@
+{
+  "name": "studymind-ai",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "StudyMind-AI/frontend",
+    "StudyMind-AI/backend"
+  ],
+  "scripts": {
+    "dev": "npm --prefix StudyMind-AI/frontend run dev",
+    "build": "npm --prefix StudyMind-AI/frontend run build",
+    "start": "npm --prefix StudyMind-AI/frontend run start",
+    "lint": "npm --prefix StudyMind-AI/frontend run lint"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}
