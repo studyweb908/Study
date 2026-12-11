@@ -11,9 +11,7 @@ const nextConfig: NextConfig = {
       "@radix-ui/react-tabs",
     ],
   },
-  devIndicators: {
-    appIsrStatus: false,
-  },
+  devIndicators: false,
   async headers() {
     return [
       {
