@@ -1,1 +1,10 @@
-StudyMind-AI/
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+out/
+uploads/
+*.log
+*.tsbuildinfo
+next-env.d.ts
