@@ -66,7 +66,7 @@ export function TopBarActions() {
           <Button type="button" variant="secondary" size="icon" className="relative h-9 w-9 shrink-0" aria-label="Notifications">
             <Bell className="h-4 w-4" />
             {unreadCount > 0 ? (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-fg)]">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             ) : null}
@@ -120,7 +120,7 @@ export function TopBarActions() {
         <DropdownMenu.Trigger asChild>
           <button
             type="button"
-            className="rounded-full ring-2 ring-transparent transition hover:ring-violet-500/40"
+            className="rounded-full ring-2 ring-transparent transition hover:ring-foreground/25"
             aria-label="Profile and account"
           >
             <UserAvatar name={user?.name} avatar={user?.avatar} />
@@ -132,7 +132,7 @@ export function TopBarActions() {
               <div className="flex items-center gap-2">
                 <p className="text-sm font-medium">{user?.name || "Demo Student"}</p>
                 {isDemoEmail(user?.email) ? (
-                  <span className="rounded bg-[#c9a84c]/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#e2b96f]">
+                  <span className="rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted">
                     Demo
                   </span>
                 ) : null}

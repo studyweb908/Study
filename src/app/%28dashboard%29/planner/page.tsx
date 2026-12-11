@@ -1,0 +1,219 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { TopBar } from "@/components/layout/top-bar";
+import { PageShell } from "@/components/layout/page-shell";
+import { PlannerSubNav } from "@/components/planner/planner-subnav";
+import { PlannerTaskList } from "@/components/planner/planner-task-list";
+import {
+  PlannerAddTaskForm,
+  defaultPlannerAddValues,
+} from "@/components/planner/planner-add-task-form";
+import {
+  PLANNER_PREVIEW_LIMIT,
+  weekDayBuckets,
+} from "@/components/planner/planner-utils";
+import { GlassCard } from "@/components/ui/glass-card";
+import { plannerApi } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { usePlannerTasks } from "@/hooks/use-planner-tasks";
+
+export default function PlannerPage() {
+  const { tasks, weekTasks, error, setError, load, cycleStatus, editTask, deleteTask } =
+    usePlannerTasks();
+  const [draft, setDraft] = useState(defaultPlannerAddValues);
+  const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const doneCount = tasks.filter((t) => t.status === "Done").length;
+  const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
+  const pendingCount = tasks.filter((t) => t.status === "Pending").length;
+
+  const weekDays = useMemo(() => weekDayBuckets(weekTasks), [weekTasks]);
+  const maxWeekCount = Math.max(1, ...weekDays.map((d) => d.count));
+
+  const totalPages = Math.max(1, Math.ceil(tasks.length / PLANNER_PREVIEW_LIMIT));
+
+  useEffect(() => {
+    setPage((p) => Math.min(p, totalPages));
+  }, [totalPages]);
+
+  const pageTasks = useMemo(() => {
+    const start = (page - 1) * PLANNER_PREVIEW_LIMIT;
+    return tasks.slice(start, start + PLANNER_PREVIEW_LIMIT);
+  }, [tasks, page]);
+
+  const todayProgress =
+    tasks.length === 0 ? 0 : Math.round((doneCount / tasks.length) * 100);
+
+  async function addTask() {
+    if (!draft.title.trim() || adding) return;
+    setAdding(true);
+    setError("");
+    try {
+      await plannerApi.create({
+        title: draft.title.trim(),
+        dueDate: draft.dueDate,
+        scheduledTime: draft.scheduledTime,
+      });
+      setDraft(defaultPlannerAddValues());
+      setPage(1);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add task");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  const stats = [
+    { label: "Today", value: tasks.length },
+    { label: "Completed", value: doneCount },
+    { label: "In progress", value: inProgressCount },
+    { label: "Pending", value: pendingCount },
+  ];
+
+  return (
+    <PageShell
+      inset
+      header={
+        <TopBar
+          title="Study Planner"
+          subtitle="Structured daily blocks and weekly workload at a glance"
+        />
+      }
+    >
+      <div className="space-y-4 pb-3 sm:pb-2">
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {stats.map((s) => (
+            <GlassCard key={s.label} className="px-4 py-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                {s.label}
+              </p>
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {s.value}
+              </p>
+            </GlassCard>
+          ))}
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
+          <GlassCard className="min-w-0 p-5 lg:col-span-2">
+            <PlannerSubNav />
+
+            <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">Today&apos;s schedule</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Click a status badge or icon to cycle progress
+                </p>
+              </div>
+              <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                {todayProgress}% complete
+              </span>
+            </div>
+
+            <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                style={{ width: `${todayProgress}%` }}
+              />
+            </div>
+
+            <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
+              <PlannerAddTaskForm
+                className="w-full"
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void addTask()}
+                disabled={adding}
+              />
+            </div>
+
+            <PlannerTaskList
+              tasks={pageTasks}
+              emptyMessage="No tasks scheduled for today. Add one above to get started."
+              onCycleStatus={(t) => void cycleStatus(t)}
+              onEdit={(t, title) => editTask(t, title)}
+              onDelete={(t) => deleteTask(t)}
+            />
+
+            {tasks.length > PLANNER_PREVIEW_LIMIT ? (
+              <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-3.5">
+                <span className="mr-1 font-mono text-xs tabular-nums text-muted">
+                  Page {page} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+          </GlassCard>
+
+          <GlassCard className="min-w-0 p-5">
+            <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
+            <p className="mb-5 mt-0.5 text-xs text-muted">
+              Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
+            </p>
+            <div className="flex h-28 items-end justify-between gap-2 pt-2">
+              {weekDays.map((day) => (
+                <div
+                  key={`${day.weekday}-${day.dateLabel}`}
+                  className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
+                >
+                  <span className="font-mono text-[11px] tabular-nums text-muted">
+                    {day.count > 0 ? day.count : ""}
+                  </span>
+                  <div
+                    className={cn(
+                      "w-full max-w-8 rounded-lg transition-all duration-300",
+                      day.isToday
+                        ? "bg-[var(--primary)] shadow-sm"
+                        : day.isPast
+                          ? "bg-foreground/15"
+                          : "bg-foreground/30"
+                    )}
+                    style={{
+                      height: `${Math.max(8, (day.count / maxWeekCount) * 64)}px`,
+                    }}
+                    title={`${day.weekday}: ${day.count} tasks`}
+                  />
+                  <span
+                    className={cn(
+                      "font-mono text-[10px] font-medium uppercase",
+                      day.isToday ? "text-foreground" : "text-muted"
+                    )}
+                  >
+                    {day.weekday.slice(0, 2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+        </div>
+      </div>
+    </PageShell>
+  );
+}

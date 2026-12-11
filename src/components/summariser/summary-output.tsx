@@ -1,6 +1,5 @@
 import { BookOpen, Lightbulb, ListChecks, Sparkles, Star } from "lucide-react";
 import { ChatMarkdown } from "@/components/chat/chat-markdown";
-import { GlassCard } from "@/components/ui/glass-card";
 
 export type StudySummary = {
   title?: string;
@@ -20,96 +19,111 @@ export function SummaryOutput({ summary, format }: SummaryOutputProps) {
   if (!summary) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 text-center text-sm text-muted">
-        <Sparkles className="mb-3 h-8 w-8 text-[#c9a84c]/60" />
-        <p>Generate a summary to see key points, definitions, and exam tips here.</p>
+        <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+          <Sparkles className="h-5 w-5" />
+        </span>
+        <p className="font-medium text-foreground">Ready to synthesize</p>
+        <p className="mt-1 max-w-xs text-xs text-muted">
+          Generate a summary to view a clean study brief with key points, terms, and exam tips.
+        </p>
       </div>
     );
   }
 
   if (format === "text" && summary.quickOverview && !summary.keyPoints?.length) {
     return (
-      <div className="scrollbar-thin h-full overflow-y-auto p-5">
+      <div className="scrollbar-thin h-full overflow-y-auto p-5 sm:p-6">
         <ChatMarkdown content={summary.quickOverview} />
       </div>
     );
   }
 
   return (
-    <div className="scrollbar-thin h-full space-y-4 overflow-y-auto p-4 md:p-5">
-      <div>
-        <p className="text-xs uppercase tracking-wider text-[#e2b96f]">Topic</p>
-        <h2 className="mt-1 text-lg font-semibold">{summary.title || "Study summary"}</h2>
-      </div>
+    <article className="scrollbar-thin h-full divide-y divide-[var(--panel-divider)] overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+      <header className="pb-4">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Study brief</p>
+        <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
+          {summary.title || "Study summary"}
+        </h2>
+      </header>
 
       {summary.quickOverview ? (
-        <GlassCard className="border-[#c9a84c]/20 bg-violet-500/5 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-            <BookOpen className="h-4 w-4 text-[#e2b96f]" />
-            Quick overview
+        <section className="py-4">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>Quick overview</span>
           </div>
           <p className="text-sm leading-relaxed text-foreground/90">{summary.quickOverview}</p>
-        </GlassCard>
+        </section>
       ) : null}
 
       {summary.keyPoints && summary.keyPoints.length > 0 ? (
-        <GlassCard className="p-4">
-          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-            <ListChecks className="h-4 w-4 text-cyan-300" />
-            Key points for exams
+        <section className="py-4">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <ListChecks className="h-3.5 w-3.5" />
+            <span>Key points</span>
           </div>
-          <ul className="space-y-2">
-            {summary.keyPoints.map((point) => (
-              <li
-                key={point}
-                className="flex gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm text-foreground/90"
-              >
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400" />
+          <ol className="space-y-2.5">
+            {summary.keyPoints.map((point, idx) => (
+              <li key={point} className="flex gap-3 text-sm leading-relaxed text-foreground/90">
+                <span className="mt-0.5 font-mono text-xs font-medium tabular-nums text-muted">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
                 <span>{point}</span>
               </li>
             ))}
-          </ul>
-        </GlassCard>
+          </ol>
+        </section>
       ) : null}
 
       {summary.definitions && summary.definitions.length > 0 ? (
-        <GlassCard className="p-4">
-          <div className="mb-3 text-sm font-medium">Important terms</div>
-          <dl className="space-y-2">
+        <section className="py-4">
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">
+            Key terminology
+          </h3>
+          <dl className="divide-y divide-[var(--panel-divider)]">
             {summary.definitions.map((d) => (
-              <div key={d.term} className="rounded-lg bg-white/5 px-3 py-2">
-                <dt className="text-sm font-medium text-[#f0d08a]">{d.term}</dt>
-                <dd className="mt-1 text-sm text-muted">{d.meaning}</dd>
+              <div key={d.term} className="py-2.5 first:pt-0 last:pb-0">
+                <dt className="text-sm font-semibold text-foreground">{d.term}</dt>
+                <dd className="mt-0.5 text-sm leading-relaxed text-muted">{d.meaning}</dd>
               </div>
             ))}
           </dl>
-        </GlassCard>
+        </section>
       ) : null}
 
       {summary.examTips && summary.examTips.length > 0 ? (
-        <GlassCard className="p-4">
-          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-            <Lightbulb className="h-4 w-4 text-amber-300" />
-            Exam tips
+        <section className="py-4">
+          <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <Lightbulb className="h-3.5 w-3.5" />
+            <span>Exam tips</span>
           </div>
-          <ul className="space-y-2 text-sm text-foreground/90">
+          <ul className="space-y-2 text-sm leading-relaxed text-foreground/90">
             {summary.examTips.map((tip) => (
-              <li key={tip} className="rounded-lg bg-white/5 px-3 py-2">
+              <li
+                key={tip}
+                className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5"
+              >
                 {tip}
               </li>
             ))}
           </ul>
-        </GlassCard>
+        </section>
       ) : null}
 
       {summary.rememberThis ? (
-        <div className="rounded-xl border border-[#c9a84c]/30 bg-gradient-to-r from-violet-600/15 to-indigo-600/10 px-4 py-3">
-          <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-[#f0d08a]">
-            <Star className="h-3.5 w-3.5" />
-            Remember this
+        <section className="pt-4">
+          <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3.5">
+            <div className="mb-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+              <Star className="h-3.5 w-3.5" />
+              <span>Core takeaway</span>
+            </div>
+            <p className="text-sm font-medium leading-relaxed text-foreground">
+              {summary.rememberThis}
+            </p>
           </div>
-          <p className="text-sm font-medium">{summary.rememberThis}</p>
-        </div>
+        </section>
       ) : null}
-    </div>
+    </article>
   );
 }

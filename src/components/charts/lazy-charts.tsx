@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 function ChartSkeleton({ className }: { className?: string }) {
   return (
     <div
-      className={`animate-pulse rounded-xl bg-white/[0.06] ${className ?? "h-48 w-full"}`}
+      className={`animate-pulse rounded-xl bg-[var(--panel-subtle)] ${className ?? "h-48 w-full"}`}
       aria-hidden
     />
   );
@@ -18,7 +18,7 @@ export const MiniSparkline = dynamic(
 
 export const ProgressRing = dynamic(
   () => import("./study-charts").then((m) => m.ProgressRing),
-  { ssr: false, loading: () => <ChartSkeleton className="h-24 w-24 rounded-full" /> }
+  { ssr: false, loading: () => <ChartSkeleton className="h-36 w-36 rounded-full" /> }
 );
 
 export const StudyOverviewDonut = dynamic(
@@ -38,5 +38,5 @@ export const WeeklyStudyBar = dynamic(
 
 export const GroupProgressOverview = dynamic(
   () => import("./study-charts").then((m) => m.GroupProgressOverview),
-  { ssr: false, loading: () => <ChartSkeleton className="h-40 w-full" /> }
+  { ssr: false, loading: () => <ChartSkeleton className="h-44 w-full" /> }
 );

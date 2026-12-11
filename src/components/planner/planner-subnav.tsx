@@ -2,38 +2,56 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 const links = [
-  { label: "Today's plan", href: "/planner", match: (p: string) => p === "/planner" || p === "/planner/today" },
-  { label: "This week", href: "/planner/week", match: (p: string) => p === "/planner/week" },
+  {
+    label: "Today's plan",
+    href: "/planner",
+    match: (p: string) => p === "/planner" || p === "/planner/today",
+  },
+  {
+    label: "This week",
+    href: "/planner/week",
+    match: (p: string) => p === "/planner/week",
+  },
 ];
 
 export function PlannerSubNav() {
   const pathname = usePathname();
 
   return (
-    <nav
-      className="flex flex-wrap gap-2 border-b border-white/10 pb-3"
-      aria-label="Study planner views"
-    >
-      {links.map((link) => {
-        const active = link.match(pathname);
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={cn(
-              "rounded-lg px-4 py-2 text-sm font-medium transition",
-              active
-                ? "bg-gradient-to-r from-[#f0d08a] via-[#c9a84c] to-[#a07830] text-[#1a1408] shadow-md shadow-[#c9a84c]/40"
-                : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
-            )}
-          >
-            {link.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="mb-4 border-b border-[var(--panel-divider)] pb-3.5">
+      <nav
+        className="inline-flex items-center gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 backdrop-blur-xl"
+        aria-label="Study planner views"
+      >
+        {links.map((link) => {
+          const active = link.match(pathname);
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                "relative rounded-xl px-4 py-1.5 text-sm font-medium transition-colors",
+                active
+                  ? "text-[var(--primary-fg)]"
+                  : "text-muted hover:text-foreground"
+              )}
+            >
+              {active ? (
+                <motion.span
+                  layoutId="planner-subnav-indicator"
+                  transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
+                />
+              ) : null}
+              <span className="relative z-10">{link.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
   );
 }

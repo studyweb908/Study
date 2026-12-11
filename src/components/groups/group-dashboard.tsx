@@ -6,25 +6,25 @@ import {
   ArrowUpRight,
   Bot,
   CalendarDays,
+  CheckCircle2,
   ClipboardList,
+  Clock,
   FileText,
+  FolderOpen,
   GitBranch,
   Layers,
   Megaphone,
   Send,
+  Settings2,
   Upload,
   Users,
-  CheckCircle2,
-  Clock,
-  FolderOpen,
-  Settings2,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { GroupProgressOverview, MiniSparkline } from "@/components/charts/lazy-charts";
+import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { groupsApi, type GroupDetail } from "@/lib/api";
 import { buildInviteJoinUrl } from "@/lib/auth-redirect";
 import { cn } from "@/lib/utils";
@@ -39,9 +39,9 @@ function PanelHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/8 px-4 py-3.5">
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3.5">
       <div className="min-w-0">
-        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
         {subtitle ? <p className="text-xs text-muted">{subtitle}</p> : null}
       </div>
       {action}
@@ -53,23 +53,27 @@ function StatCard({
   label,
   value,
   icon: Icon,
-  tint,
 }: {
   label: string;
   value: string | number;
   icon: LucideIcon;
-  tint: string;
 }) {
   return (
-    <div className="glass-panel flex h-[92px] items-center gap-3 rounded-2xl px-4 py-3">
-      <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", tint)}>
-        <Icon className="h-5 w-5 text-white" />
+    <GlassCard className="h-[92px] justify-center px-4 py-3">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
+          <Icon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+            {label}
+          </p>
+          <p className="font-mono text-2xl font-bold tabular-nums leading-tight text-foreground">
+            {value}
+          </p>
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
-        <p className="text-2xl font-bold tabular-nums leading-tight">{value}</p>
-      </div>
-    </div>
+    </GlassCard>
   );
 }
 
@@ -83,9 +87,13 @@ function memberInitials(name: string) {
 }
 
 function taskBadge(status: string) {
-  if (status === "Done") return "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
-  if (status === "In Progress") return "bg-amber-500/20 text-amber-200 border-amber-500/30";
-  return "bg-[#c9a84c]/15 text-[#f0d08a] border-[#c9a84c]/30";
+  if (status === "Done") {
+    return "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300";
+  }
+  if (status === "In Progress") {
+    return "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300";
+  }
+  return "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted";
 }
 
 function taskBadgeLabel(status: string) {
@@ -162,20 +170,22 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   }
 
   async function copyInvite() {
-    const url =
-      inviteUrl ||
-      (group?.inviteCode ? buildInviteJoinUrl(group.inviteCode) : "");
+    const url = inviteUrl || (group?.inviteCode ? buildInviteJoinUrl(group.inviteCode) : "");
     if (!url) {
       setError("Invite link is not ready yet. Refresh the page and try again.");
       return;
     }
     const shareTitle = group?.name ? `Study group: ${group.name}` : "StudyWeb";
-    const shareText = group?.name ? `Join my study group on StudyWeb: ${group.name}` : "Join my study group on StudyWeb";
+    const shareText = group?.name
+      ? `Join my study group on StudyWeb: ${group.name}`
+      : "Join my study group on StudyWeb";
 
     try {
-      const canShare = typeof navigator !== "undefined" && typeof (navigator as any).share === "function";
-      if (canShare) {
-        await (navigator as any).share({ title: shareTitle, text: shareText, url });
+      const nav = navigator as Navigator & {
+        share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
+      };
+      if (typeof nav.share === "function") {
+        await nav.share({ title: shareTitle, text: shareText, url });
         return;
       }
     } catch {}
@@ -189,8 +199,14 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     }
   }
 
-  if (error) return <p className="px-0.5 text-sm text-red-400">{error}</p>;
-  if (!group) return <p className="px-0.5 text-sm text-muted">Loading group...</p>;
+  if (error) {
+    return (
+      <p className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+        {error}
+      </p>
+    );
+  }
+  if (!group) return <p className="px-0.5 text-sm text-muted">Loading group…</p>;
 
   const g = group;
   const groupIsActive = isGroupDetailActive(g);
@@ -203,30 +219,37 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   ];
 
   return (
-    <div className="mx-auto w-full max-w-[1680px] space-y-5 pb-3 px-0 sm:px-1">
+    <div className="mx-auto w-full max-w-[1680px] space-y-5 px-0 pb-3 sm:px-1">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/5 text-muted">
+          <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
             <Settings2 className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight md:text-[1.65rem]">{g.name}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem]">
+                {g.name}
+              </h1>
               {groupIsActive ? (
-                <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
+                <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                   Active
                 </span>
               ) : null}
             </div>
             <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
-              {g.description || "Master concepts together and ace your exams!"}
+              {g.description || "Shared workspace for notes, discussions, and exam prep."}
             </p>
           </div>
         </div>
         <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto">
-          <Button variant="outline" size="sm" className="h-9 flex-1 px-4 sm:flex-initial" onClick={() => void copyInvite()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 flex-1 px-4 sm:flex-initial"
+            onClick={() => void copyInvite()}
+          >
             <Users className="h-4 w-4" />
-            {inviteCopied ? "Copied!" : "Invite members"}
+            {inviteCopied ? "Copied link" : "Invite members"}
           </Button>
           <Button
             size="sm"
@@ -242,91 +265,103 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12 xl:gap-5">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-12">
         <div className="xl:col-span-2">
-          <StatCard label="Members" value={g.stats.members} icon={Users} tint="bg-[#c9a84c]/90" />
+          <StatCard label="Members" value={g.stats.members} icon={Users} />
         </div>
         <div className="xl:col-span-2">
-          <StatCard label="Files shared" value={g.stats.files} icon={FolderOpen} tint="bg-emerald-600/90" />
+          <StatCard label="Files shared" value={g.stats.files} icon={FolderOpen} />
         </div>
         <div className="xl:col-span-2">
-          <StatCard
-            label="Tasks completed"
-            value={g.stats.tasksDone}
-            icon={CheckCircle2}
-            tint="bg-[#a07830]/90"
-          />
+          <StatCard label="Tasks done" value={g.stats.tasksDone} icon={CheckCircle2} />
         </div>
         <div className="xl:col-span-2">
-          <StatCard label="Quizzes taken" value={g.stats.quizzes} icon={ClipboardList} tint="bg-rose-600/90" />
+          <StatCard label="Quizzes" value={g.stats.quizzes} icon={ClipboardList} />
         </div>
-        <div className="glass-panel flex h-[92px] flex-col justify-center rounded-2xl px-4 py-3 sm:col-span-2 xl:col-span-4">
+        <GlassCard className="h-[92px] justify-center px-4 py-3 sm:col-span-2 xl:col-span-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">Group progress</p>
-              <p className="text-2xl font-bold tabular-nums">{g.stats.progress}%</p>
+              <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                Group progress
+              </p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-foreground">
+                {g.stats.progress}%
+              </p>
             </div>
             <MiniSparkline data={sparkData} />
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#c9a84c] to-[#a07830] transition-all"
+              className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
               style={{ width: `${Math.min(100, g.stats.progress)}%` }}
             />
           </div>
-        </div>
+        </GlassCard>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:gap-6">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-9">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
-            <section className="glass-panel flex flex-col rounded-2xl">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <section className="glass-panel flex flex-col overflow-hidden rounded-3xl">
               <PanelHeader title="Group chat" subtitle="Discussions & questions" />
-              <div className="space-y-3 px-4 py-3">
-                {g.messages.map((m, i) => {
-                  const self = m.userId === user?.id;
-                  return (
-                    <div key={`${m.createdAt}-${i}`} className={cn("flex gap-2", self && "flex-row-reverse")}>
+              <div className="flex-1 space-y-3 px-4 py-3">
+                {g.messages.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-muted">
+                    No messages yet. Start the discussion below.
+                  </p>
+                ) : (
+                  g.messages.map((m, i) => {
+                    const self = m.userId === user?.id;
+                    return (
                       <div
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                          self ? "bg-[#c9a84c]/80" : "bg-[#5a9abf]/70"
-                        )}
+                        key={`${m.createdAt}-${i}`}
+                        className={cn("flex gap-2", self && "flex-row-reverse")}
                       >
-                        {memberInitials(m.userName || "?")}
-                      </div>
-                      <div className={cn("max-w-[85%] min-w-0", self && "text-right")}>
                         <div
                           className={cn(
-                            "flex flex-wrap items-center gap-2 text-[11px] text-muted",
-                            self && "justify-end"
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[10px] font-semibold",
+                            self
+                              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                              : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground"
                           )}
                         >
-                          <span className="font-semibold text-foreground/90">{m.userName}</span>
-                          {m.role === "admin" ? (
-                            <span className="rounded-md bg-[#c9a84c]/25 px-1.5 py-0.5 text-[10px] text-[#f0d08a]">
-                              Admin
-                            </span>
-                          ) : null}
-                          <span>{timeAgo(m.createdAt)}</span>
+                          {memberInitials(m.userName || "?")}
                         </div>
-                        <p
-                          className={cn(
-                            "mt-1 inline-block rounded-2xl px-3 py-2 text-sm",
-                            self ? "bg-[#c9a84c]/30 text-left" : "bg-white/[0.06]"
-                          )}
-                        >
-                          {m.text}
-                        </p>
+                        <div className={cn("max-w-[85%] min-w-0", self && "text-right")}>
+                          <div
+                            className={cn(
+                              "flex flex-wrap items-center gap-1.5 text-[11px] text-muted",
+                              self && "justify-end"
+                            )}
+                          >
+                            <span className="font-semibold text-foreground/90">{m.userName}</span>
+                            {m.role === "admin" ? (
+                              <span className="rounded border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 text-[10px] text-muted">
+                                Admin
+                              </span>
+                            ) : null}
+                            <span className="font-mono">{timeAgo(m.createdAt)}</span>
+                          </div>
+                          <p
+                            className={cn(
+                              "mt-1 inline-block rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                              self
+                                ? "bg-[var(--primary)] text-left text-[var(--primary-fg)]"
+                                : "border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                            )}
+                          >
+                            {m.text}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
-              <div className="flex shrink-0 gap-2 border-t border-white/8 p-3">
+              <div className="flex shrink-0 gap-2 border-t border-[var(--panel-divider)] p-3">
                 <Input
                   className="h-10"
-                  placeholder="Type a message..."
+                  placeholder="Write a message…"
                   value={chat}
                   onChange={(e) => setChat(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && void sendChat()}
@@ -337,13 +372,18 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               </div>
             </section>
 
-            <section className="glass-panel flex flex-col rounded-2xl">
+            <section className="glass-panel flex flex-col overflow-hidden rounded-3xl">
               <PanelHeader
                 title="Shared notes"
                 subtitle="PDF, DOCX, PPT, images"
                 action={
                   <>
-                    <Button size="sm" variant="secondary" className="h-8" onClick={() => fileRef.current?.click()}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-8"
+                      onClick={() => fileRef.current?.click()}
+                    >
                       <Upload className="h-3.5 w-3.5" />
                       Upload
                     </Button>
@@ -357,7 +397,9 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                         if (!f) return;
                         void groupsApi.uploadFile(groupId, f).then(({ files }) => {
                           setGroup((prev) =>
-                            prev ? { ...prev, files, stats: { ...prev.stats, files: files.length } } : prev
+                            prev
+                              ? { ...prev, files, stats: { ...prev.stats, files: files.length } }
+                              : prev
                           );
                         });
                         e.target.value = "";
@@ -366,20 +408,24 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   </>
                 }
               />
-              <ul className="space-y-2 px-3 py-2">
+              <ul className="divide-y divide-[var(--panel-divider)] px-4 py-2">
                 {g.files.length === 0 ? (
-                  <li className="px-1 py-4 text-center text-xs text-muted">No files yet. Share notes with the group.</li>
+                  <li className="py-6 text-center text-xs text-muted">
+                    No files yet. Share notes with the group.
+                  </li>
                 ) : (
                   g.files.map((f, i) => (
-                    <li
-                      key={`${f.name}-${i}`}
-                      className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2.5"
-                    >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-500/15">
-                        <FileText className="h-4 w-4 text-red-300" />
+                    <li key={`${f.name}-${i}`} className="flex items-center gap-3 py-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+                        <FileText className="h-4 w-4" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <a href={f.url} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium hover:underline">
+                        <a
+                          href={f.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline"
+                        >
                           {f.name}
                         </a>
                         <p className="truncate text-[11px] text-muted">
@@ -395,45 +441,57 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
 
             <section
               id="group-task-panel"
-              className="glass-panel flex flex-col rounded-2xl"
+              className="glass-panel flex flex-col overflow-hidden rounded-3xl"
             >
               <PanelHeader title="Upcoming tasks" subtitle="Assignments & deadlines" />
-              <ul className="space-y-2 px-3 py-2">
+              <ul className="flex-1 divide-y divide-[var(--panel-divider)] px-4 py-2">
                 {g.tasks.length === 0 ? (
-                  <li className="px-1 py-4 text-center text-xs text-muted">No tasks yet. Create one below.</li>
+                  <li className="py-6 text-center text-xs text-muted">
+                    No tasks yet. Create one below.
+                  </li>
                 ) : (
                   g.tasks.map((t) => (
-                    <li
-                      key={t._id}
-                      className="flex items-start gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2.5"
-                    >
+                    <li key={t._id} className="flex items-start gap-3 py-2.5">
                       <button
                         type="button"
+                        aria-label={`Toggle ${t.title}`}
                         className={cn(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2",
+                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition",
                           t.status === "Done"
-                            ? "border-emerald-400 bg-emerald-500/30"
-                            : "border-white/25 bg-transparent"
+                            ? "border-emerald-500 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                            : "border-[var(--input-border)] bg-transparent"
                         )}
                         onClick={() =>
                           void groupsApi
-                            .updateTask(groupId, t._id, { status: t.status === "Done" ? "Pending" : "Done" })
+                            .updateTask(groupId, t._id, {
+                              status: t.status === "Done" ? "Pending" : "Done",
+                            })
                             .then(({ tasks }) => setGroup((prev) => (prev ? { ...prev, tasks } : prev)))
                         }
                       >
-                        {t.status === "Done" ? <CheckCircle2 className="h-3 w-3 text-emerald-200" /> : null}
+                        {t.status === "Done" ? <CheckCircle2 className="h-3 w-3" /> : null}
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className={cn("text-sm font-medium", t.status === "Done" && "text-muted line-through")}>
+                          <p
+                            className={cn(
+                              "text-sm font-medium text-foreground",
+                              t.status === "Done" && "text-muted line-through"
+                            )}
+                          >
                             {t.title}
                           </p>
-                          <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px]", taskBadge(t.status))}>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                              taskBadge(t.status)
+                            )}
+                          >
                             {taskBadgeLabel(t.status)}
                           </span>
                         </div>
                         {t.dueDate ? (
-                          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                          <p className="mt-1 flex items-center gap-1 font-mono text-[11px] text-muted">
                             <Clock className="h-3 w-3" />
                             {t.dueDate}
                           </p>
@@ -443,19 +501,29 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   ))
                 )}
               </ul>
-              <div className="shrink-0 space-y-2 border-t border-white/8 p-3">
-                <Input placeholder="Task title" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-                <Input placeholder="Due date (e.g. Fri 7 PM)" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+              <div className="shrink-0 space-y-2 border-t border-[var(--panel-divider)] p-3">
+                <Input
+                  placeholder="Task title"
+                  value={taskTitle}
+                  onChange={(e) => setTaskTitle(e.target.value)}
+                />
+                <Input
+                  placeholder="Due date (e.g. Fri 7 PM)"
+                  value={taskDue}
+                  onChange={(e) => setTaskDue(e.target.value)}
+                />
                 <Button
                   size="sm"
                   className="w-full"
                   disabled={!taskTitle.trim()}
                   onClick={() =>
-                    void groupsApi.createTask(groupId, { title: taskTitle, dueDate: taskDue }).then(({ tasks }) => {
-                      setGroup((prev) => (prev ? { ...prev, tasks } : prev));
-                      setTaskTitle("");
-                      setTaskDue("");
-                    })
+                    void groupsApi
+                      .createTask(groupId, { title: taskTitle, dueDate: taskDue })
+                      .then(({ tasks }) => {
+                        setGroup((prev) => (prev ? { ...prev, tasks } : prev));
+                        setTaskTitle("");
+                        setTaskDue("");
+                      })
                   }
                 >
                   Add task
@@ -464,101 +532,108 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             </section>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
             {[
               {
                 href: `/assistant?group=${groupId}`,
                 label: "AI chat on group notes",
                 icon: Bot,
                 btn: "Start chat",
-                iconBg: "bg-emerald-500/20",
-                iconColor: "text-emerald-300",
               },
               {
                 href: `/quizzes?group=${groupId}`,
                 label: "Group quiz",
                 icon: ClipboardList,
                 btn: "Start quiz",
-                iconBg: "bg-[#c9a84c]/20",
-                iconColor: "text-[#e2b96f]",
               },
               {
                 href: `/flashcards?group=${groupId}`,
                 label: "Flashcards",
                 icon: Layers,
-                btn: "View flashcards",
-                iconBg: "bg-amber-500/20",
-                iconColor: "text-amber-200",
+                btn: "Open decks",
               },
               {
                 href: `/mind-maps?group=${groupId}`,
                 label: "Mind maps",
                 icon: GitBranch,
-                btn: "View mind maps",
-                iconBg: "bg-sky-500/20",
-                iconColor: "text-sky-300",
+                btn: "View maps",
               },
             ].map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="glass-panel flex h-[168px] flex-col rounded-2xl p-4 transition hover:border-[#c9a84c]/35"
+                className="glass-panel glass-interactive flex h-[156px] flex-col rounded-3xl p-4"
               >
-                <div className={cn("flex h-11 w-11 items-center justify-center rounded-xl", item.iconBg)}>
-                  <item.icon className={cn("h-6 w-6", item.iconColor)} />
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
+                  <item.icon className="h-5 w-5" />
                 </div>
-                <p className="mt-3 line-clamp-2 text-sm font-semibold leading-snug">{item.label}</p>
-                <span className="mt-auto inline-flex h-8 w-full items-center justify-center rounded-lg border border-[#c9a84c]/25 bg-[#c9a84c]/10 text-xs font-medium text-[#f0d08a]">
-                  {item.btn}
+                <p className="mt-3 line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+                  {item.label}
+                </p>
+                <span className="mt-auto inline-flex items-center justify-between text-xs font-medium text-muted">
+                  <span>{item.btn}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
                 </span>
               </Link>
             ))}
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <section className="glass-panel rounded-2xl p-4 lg:col-span-7">
-              <p className="text-sm font-semibold">Group study planner</p>
-              <p className="text-xs text-muted">Scheduled sessions & topics</p>
-              <ul className="mt-4 space-y-2">
+            <GlassCard className="p-5 lg:col-span-7">
+              <p className="text-sm font-semibold text-foreground">Group study planner</p>
+              <p className="text-xs text-muted">Scheduled sessions &amp; review blocks</p>
+              <ul className="mt-4 divide-y divide-[var(--panel-divider)]">
                 {g.plannerItems.length === 0 ? (
-                  <li className="text-xs text-muted">Add study sessions below.</li>
+                  <li className="py-3 text-xs text-muted">Add upcoming study sessions below.</li>
                 ) : (
                   g.plannerItems.slice(0, 6).map((p, i) => (
                     <li
                       key={i}
-                      className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2.5 text-sm"
+                      className="flex flex-wrap items-center gap-2 py-2.5 text-sm first:pt-0 last:pb-0"
                     >
-                      <CalendarDays className="h-4 w-4 shrink-0 text-[#e2b96f]" />
-                      <span className="font-semibold text-[#f0d08a]">{p.scheduledAt || "TBD"}</span>
+                      <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
+                      <span className="font-mono text-xs font-semibold text-foreground">
+                        {p.scheduledAt || "TBD"}
+                      </span>
                       <span className="text-muted">— {p.title}</span>
                     </li>
                   ))
                 )}
               </ul>
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                <Input placeholder="Session title" value={plannerTitle} onChange={(e) => setPlannerTitle(e.target.value)} />
-                <Input placeholder="When" value={plannerWhen} onChange={(e) => setPlannerWhen(e.target.value)} />
+              <div className="mt-4 flex flex-col gap-2 border-t border-[var(--panel-divider)] pt-4 sm:flex-row">
+                <Input
+                  placeholder="Session title"
+                  value={plannerTitle}
+                  onChange={(e) => setPlannerTitle(e.target.value)}
+                />
+                <Input
+                  placeholder="When"
+                  value={plannerWhen}
+                  onChange={(e) => setPlannerWhen(e.target.value)}
+                />
                 <Button
                   size="sm"
                   className="shrink-0 sm:px-6"
                   disabled={!plannerTitle.trim()}
                   onClick={() =>
-                    void groupsApi.addPlannerItem(groupId, { title: plannerTitle, scheduledAt: plannerWhen }).then(({ plannerItems }) => {
-                      setGroup((prev) => (prev ? { ...prev, plannerItems } : prev));
-                      setPlannerTitle("");
-                      setPlannerWhen("");
-                    })
+                    void groupsApi
+                      .addPlannerItem(groupId, { title: plannerTitle, scheduledAt: plannerWhen })
+                      .then(({ plannerItems }) => {
+                        setGroup((prev) => (prev ? { ...prev, plannerItems } : prev));
+                        setPlannerTitle("");
+                        setPlannerWhen("");
+                      })
                   }
                 >
                   Add
                 </Button>
               </div>
-            </section>
+            </GlassCard>
 
-            <section className="glass-panel rounded-2xl p-4 lg:col-span-5">
-              <p className="text-sm font-semibold">Group progress overview</p>
-              <p className="text-xs text-muted">Tasks, quizzes, notes & members</p>
-              <div className="mt-2">
+            <GlassCard className="p-5 lg:col-span-5">
+              <p className="text-sm font-semibold text-foreground">Group progress overview</p>
+              <p className="text-xs text-muted">Tasks, quizzes, notes &amp; members</p>
+              <div className="mt-3">
                 <GroupProgressOverview
                   progress={g.stats.progress}
                   tasksDone={g.stats.tasksDone}
@@ -568,57 +643,58 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   members={g.stats.members}
                 />
               </div>
-            </section>
+            </GlassCard>
           </div>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4 xl:col-span-3 xl:border-l xl:border-white/8 xl:pl-6">
-          <section className="glass-panel rounded-2xl p-4">
+        <aside className="flex min-w-0 flex-col gap-4 xl:col-span-3">
+          <GlassCard className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold">Members ({g.stats.members})</p>
+              <p className="text-sm font-semibold text-foreground">
+                Members ({g.stats.members})
+              </p>
               {isAdmin ? (
-                <Button variant="ghost" size="sm" className="h-7 text-xs text-[#e2b96f]" onClick={() => void copyInvite()}>
-                  Manage
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => void copyInvite()}
+                >
+                  Invite
                 </Button>
               ) : null}
             </div>
-            <ul className="mt-3 space-y-1">
-              {g.members.map((m, i) => (
-                <li key={m.userId} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.04]">
-                  <div className="relative">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#c9a84c]/80 to-[#8a6420]/80 text-xs font-bold">
-                      {memberInitials(m.name)}
-                    </div>
-                    <span
-                      className={cn(
-                        "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-solid)]",
-                        i % 3 === 0 ? "bg-emerald-400" : "bg-white/25"
-                      )}
-                    />
+            <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
+              {g.members.map((m) => (
+                <li key={m.userId} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-xs font-semibold text-foreground">
+                    {memberInitials(m.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{m.name}</p>
-                    <p className="text-[11px] capitalize text-muted">{m.role === "admin" ? "Group admin" : m.role}</p>
+                    <p className="truncate text-sm font-medium text-foreground">{m.name}</p>
+                    <p className="text-[11px] capitalize text-muted">
+                      {m.role === "admin" ? "Group admin" : m.role}
+                    </p>
                   </div>
                 </li>
               ))}
             </ul>
-          </section>
+          </GlassCard>
 
-          <section className="glass-panel rounded-2xl p-4">
+          <GlassCard className="p-5">
             <div className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4 text-[#e2b96f]" />
-              <p className="text-sm font-semibold">Announcements</p>
+              <Megaphone className="h-4 w-4 text-muted" />
+              <p className="text-sm font-semibold text-foreground">Announcements</p>
             </div>
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
               {g.announcements.length === 0 ? (
-                <li className="text-xs text-muted">No announcements yet.</li>
+                <li className="py-2 text-xs text-muted">No announcements yet.</li>
               ) : (
                 g.announcements.slice(0, 3).map((a, i) => (
-                  <li key={i} className="rounded-xl border border-[#c9a84c]/25 bg-[#c9a84c]/10 p-3">
-                    <p className="text-sm font-semibold">{a.title}</p>
+                  <li key={i} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-sm font-semibold text-foreground">{a.title}</p>
                     <p className="mt-1 text-xs leading-relaxed text-muted">{a.body}</p>
-                    <p className="mt-2 text-[10px] text-muted">
+                    <p className="mt-1.5 font-mono text-[10px] text-muted">
                       {a.authorName} · {timeAgo(a.createdAt)}
                     </p>
                   </li>
@@ -626,35 +702,45 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               )}
             </ul>
             {isAdmin ? (
-              <div className="mt-3 space-y-2 border-t border-white/8 pt-3">
-                <Input placeholder="Title" value={announceTitle} onChange={(e) => setAnnounceTitle(e.target.value)} />
-                <Textarea placeholder="Message" value={announceBody} onChange={(e) => setAnnounceBody(e.target.value)} />
+              <div className="mt-3 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                <Input
+                  placeholder="Title"
+                  value={announceTitle}
+                  onChange={(e) => setAnnounceTitle(e.target.value)}
+                />
+                <Textarea
+                  placeholder="Message"
+                  value={announceBody}
+                  onChange={(e) => setAnnounceBody(e.target.value)}
+                />
                 <Button
                   size="sm"
                   className="w-full"
                   disabled={!announceTitle.trim()}
                   onClick={() =>
-                    void groupsApi.addAnnouncement(groupId, { title: announceTitle, body: announceBody }).then(({ announcements }) => {
-                      setGroup((prev) => (prev ? { ...prev, announcements } : prev));
-                      setAnnounceTitle("");
-                      setAnnounceBody("");
-                    })
+                    void groupsApi
+                      .addAnnouncement(groupId, { title: announceTitle, body: announceBody })
+                      .then(({ announcements }) => {
+                        setGroup((prev) => (prev ? { ...prev, announcements } : prev));
+                        setAnnounceTitle("");
+                        setAnnounceBody("");
+                      })
                   }
                 >
                   Post announcement
                 </Button>
               </div>
             ) : null}
-          </section>
+          </GlassCard>
 
-          <section className="glass-panel flex min-h-[240px] flex-col rounded-2xl p-4">
+          <GlassCard className="min-h-[220px] p-5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold">Activity feed</p>
+              <p className="text-sm font-semibold text-foreground">Activity feed</p>
               {g.activities.length > 5 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllActivity((v) => !v)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-muted transition hover:border-[#c9a84c]/40 hover:bg-white/5 hover:text-[#f0d08a]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                   aria-label={showAllActivity ? "Show less activity" : "View all activity"}
                   title={showAllActivity ? "Show less" : "View all activity"}
                 >
@@ -662,23 +748,25 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                 </button>
               ) : null}
             </div>
-            <ul className="mt-3 space-y-3">
+            <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
               {g.activities.length === 0 ? (
-                <li className="text-xs text-muted">No recent activity.</li>
+                <li className="py-2 text-xs text-muted">No recent activity.</li>
               ) : (
                 (showAllActivity ? g.activities : g.activities.slice(0, 5)).map((a, i) => (
-                  <li key={i} className="border-l-2 border-[#c9a84c]/30 pl-3 text-xs">
+                  <li key={i} className="py-2.5 text-xs first:pt-0 last:pb-0">
                     <p>
-                      <span className="font-semibold text-foreground/95">{a.userName}</span>{" "}
+                      <span className="font-semibold text-foreground">{a.userName}</span>{" "}
                       <span className="text-muted">{a.action}</span>
                     </p>
-                    <p className="text-foreground/80">{a.subject}</p>
-                    <p className="mt-0.5 text-[10px] text-muted">{timeAgo(a.createdAt)}</p>
+                    <p className="mt-0.5 text-foreground/80">{a.subject}</p>
+                    <p className="mt-0.5 font-mono text-[10px] text-muted">
+                      {timeAgo(a.createdAt)}
+                    </p>
                   </li>
                 ))
               )}
             </ul>
-          </section>
+          </GlassCard>
         </aside>
       </div>
     </div>

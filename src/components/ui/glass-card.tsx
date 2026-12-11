@@ -1,26 +1,54 @@
-import type { HTMLAttributes } from "react";
+"use client";
+
+import type { HTMLAttributes, PointerEvent } from "react";
+import { useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 type GlassCardProps = HTMLAttributes<HTMLDivElement> & {
   glow?: boolean;
+  interactive?: boolean;
+  sheen?: boolean;
 };
 
 export function GlassCard({
   className,
   glow,
+  interactive = false,
+  sheen = true,
   children,
+  onPointerMove,
   ...props
 }: GlassCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const handlePointerMove = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      if (sheen && cardRef.current) {
+        const rect = cardRef.current.getBoundingClientRect();
+        cardRef.current.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+        cardRef.current.style.setProperty("--my", `${e.clientY - rect.top}px`);
+      }
+      onPointerMove?.(e);
+    },
+    [onPointerMove, sheen]
+  );
+
   return (
     <div
+      ref={cardRef}
+      onPointerMove={handlePointerMove}
       className={cn(
-        "glass-panel min-w-0 rounded-2xl p-4 sm:p-5",
-        glow && "ring-1 ring-[#c9a84c]/25 shadow-[0_0_40px_-12px_var(--primary-glow)]",
+        "glass-panel relative flex min-w-0 flex-col overflow-hidden rounded-2xl p-4 sm:p-5",
+        interactive && "glass-interactive",
+        glow && "ring-1 ring-[var(--glass-specular)]",
         className
       )}
       {...props}
     >
-      {children}
+      {sheen ? <span aria-hidden="true" className="glass-sheen" /> : null}
+      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
+        {children}
+      </div>
     </div>
   );
 }

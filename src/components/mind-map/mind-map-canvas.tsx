@@ -11,10 +11,10 @@ export type MindMapNode = MindMapRecord["nodes"][number] & {
 };
 
 export const BRANCH_COLORS = [
-  { fill: "#2563EB", stroke: "#0284C7", line: "#0284C7", name: "Physics Blue" },
-  { fill: "#7C3AED", stroke: "#8B5CF6", line: "#8B5CF6", name: "Chemistry Violet" },
-  { fill: "#059669", stroke: "#0D9488", line: "#0D9488", name: "Biology Teal" },
-  { fill: "#D97706", stroke: "#E11D48", line: "#E11D48", name: "Calculus Rose" },
+  { fill: "#334155", stroke: "#475569", line: "#64748b", name: "Mineral Slate" },
+  { fill: "#0f766e", stroke: "#0d9488", line: "#0f766e", name: "Deep Teal" },
+  { fill: "#3f6212", stroke: "#4d7c0f", line: "#4d7c0f", name: "Moss Olive" },
+  { fill: "#9a3412", stroke: "#c2410c", line: "#9a3412", name: "Terracotta Rust" },
 ] as const;
 
 export function buildMindMapTree(nodes: MindMapRecord["nodes"]): MindMapNode | null {
@@ -75,11 +75,27 @@ function shortLabel(text: string, max: number) {
 }
 
 function measure(label: string, role: PlacedNode["role"], compact: boolean) {
-  const maxChars = compact ? (role === "root" ? 12 : 10) : role === "root" ? 28 : role === "branch" ? 18 : 20;
+  const maxChars = compact
+    ? role === "root"
+      ? 12
+      : 10
+    : role === "root"
+      ? 28
+      : role === "branch"
+        ? 18
+        : 20;
   const shown = shortLabel(label, maxChars);
   const charW = compact ? 5.5 : 6.4;
   const pad = compact ? 16 : 28;
-  const minW = compact ? (role === "root" ? 64 : 54) : role === "root" ? 140 : role === "branch" ? 110 : 100;
+  const minW = compact
+    ? role === "root"
+      ? 64
+      : 54
+    : role === "root"
+      ? 140
+      : role === "branch"
+        ? 110
+        : 100;
   const maxW = compact ? 80 : role === "root" ? 220 : 160;
   const w = Math.min(maxW, Math.max(minW, shown.length * charW + pad));
   const h = compact ? (role === "root" ? 26 : 20) : role === "root" ? 44 : 40;
@@ -151,9 +167,7 @@ function computeLayout(root: MindMapNode, compact: boolean): LayoutResult {
     const bm = measure(branch.label, "branch", compact);
     const leafBlockH = Math.max(leaves.length - 1, 0) * leafGap;
     const quadrantMidY =
-      q.vertical === "top"
-        ? pad + 48 + leafBlockH / 2
-        : H - pad - 48 - leafBlockH / 2;
+      q.vertical === "top" ? pad + 48 + leafBlockH / 2 : H - pad - 48 - leafBlockH / 2;
 
     const branchY = quadrantMidY;
 
@@ -237,7 +251,9 @@ export function MindMapCanvas({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [toolbarMsg, setToolbarMsg] = useState("");
   const stageRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(
+    null
+  );
 
   const flashToolbarMsg = useCallback((msg: string) => {
     setToolbarMsg(msg);
@@ -255,7 +271,7 @@ export function MindMapCanvas({
     const text = lines.join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      flashToolbarMsg("Copied");
+      flashToolbarMsg("Copied outline");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -265,7 +281,7 @@ export function MindMapCanvas({
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      flashToolbarMsg("Copied");
+      flashToolbarMsg("Copied outline");
     }
   }, [map, flashToolbarMsg]);
 
@@ -308,7 +324,7 @@ export function MindMapCanvas({
         flashToolbarMsg("Fullscreen");
       } else {
         await document.exitFullscreen();
-        flashToolbarMsg("Exit fullscreen");
+        flashToolbarMsg("Exited fullscreen");
       }
     } catch {
       flashToolbarMsg("Fullscreen unavailable");
@@ -332,7 +348,7 @@ export function MindMapCanvas({
       <div
         ref={stageRef}
         className={cn(
-          "relative min-h-0 overflow-hidden rounded-xl",
+          "relative min-h-0 overflow-hidden rounded-2xl",
           compact ? "h-[140px] bg-transparent" : "flex-1 bg-[var(--canvas-bg)]"
         )}
         onPointerDown={(e) => {
@@ -357,7 +373,7 @@ export function MindMapCanvas({
         }}
       >
         {!compact && !hideToolbar ? (
-          <div className="absolute right-3 top-3 z-30 flex items-center gap-0.5 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] p-0.5 shadow-lg">
+          <div className="glass-panel absolute right-3 top-3 z-30 flex items-center gap-0.5 rounded-xl p-1">
             {[
               {
                 icon: ZoomIn,
@@ -379,32 +395,34 @@ export function MindMapCanvas({
               },
               {
                 icon: Copy,
-                label: "Copy",
+                label: "Copy outline",
                 onClick: () => {
                   void copyOutline();
                 },
               },
-              { icon: Download, label: "Download", onClick: downloadText },
+              { icon: Download, label: "Download text", onClick: downloadText },
             ].map(({ icon: Icon, label, onClick }) => (
               <button
                 key={label}
                 type="button"
                 title={label}
+                aria-label={label}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   onClick();
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="rounded-md p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
               >
                 <Icon className="h-3.5 w-3.5" />
               </button>
             ))}
           </div>
         ) : null}
+
         {!compact && toolbarMsg ? (
-          <div className="pointer-events-none absolute left-3 top-3 z-30 rounded-md border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2 py-1 text-[11px] font-medium text-indigo-600 dark:text-blue-400">
+          <div className="glass-panel pointer-events-none absolute left-3 top-3 z-30 rounded-lg px-2.5 py-1 text-[11px] font-medium text-foreground">
             {toolbarMsg}
           </div>
         ) : null}
@@ -423,7 +441,7 @@ export function MindMapCanvas({
           <svg
             width={width}
             height={height}
-            className="absolute inset-0 pointer-events-none"
+            className="pointer-events-none absolute inset-0"
             role="img"
             aria-label={`Mind map: ${map.title}`}
           >
@@ -452,10 +470,10 @@ export function MindMapCanvas({
                   d={d}
                   fill="none"
                   stroke={color.line}
-                  strokeWidth={compact ? 1.2 : 1.8}
+                  strokeWidth={compact ? 1.2 : 1.75}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity={0.9}
+                  opacity={0.78}
                   markerEnd={`url(#${uid}-arrow-${e.colorIndex})`}
                 />
               );
@@ -466,7 +484,7 @@ export function MindMapCanvas({
             const selected = selectedId === p.id;
             const isRoot = p.role === "root";
             const color = isRoot
-              ? { fill: "#1E1B4B", stroke: "#6366F1" }
+              ? { fill: "#141414", stroke: "#3f3f46" }
               : BRANCH_COLORS[p.colorIndex] ?? BRANCH_COLORS[0];
 
             return (
@@ -483,9 +501,9 @@ export function MindMapCanvas({
                   if (e.key === "Enter" || e.key === " ") onSelect?.(p.id);
                 }}
                 className={cn(
-                  "absolute flex items-center justify-center rounded-lg px-2.5 text-slate-50",
-                  onSelect && !compact ? "cursor-pointer" : "cursor-default",
-                  selected && "ring-1 ring-white/70"
+                  "absolute flex items-center justify-center rounded-xl px-2.5 text-[#f6f3ef] shadow-sm transition",
+                  onSelect && !compact ? "cursor-pointer hover:brightness-110" : "cursor-default",
+                  selected && "ring-2 ring-white/85 shadow-md"
                 )}
                 style={{
                   left: p.x - p.w / 2,
@@ -529,7 +547,11 @@ export function MindMapCardPreview({ map }: { map: MindMapRecord }) {
   };
   return (
     <div className="pointer-events-none select-none">
-      <MindMapCanvas map={{ ...map, nodes: flattenTree(previewRoot) }} compact className="h-[132px]" />
+      <MindMapCanvas
+        map={{ ...map, nodes: flattenTree(previewRoot) }}
+        compact
+        className="h-[132px]"
+      />
     </div>
   );
 }
@@ -555,16 +577,30 @@ export function MindMapOutline({
           className={cn(
             "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition",
             selectedId === root.id
-              ? "border-indigo-600/45 bg-indigo-600/10 dark:border-blue-400/45 dark:bg-blue-500/15"
-              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] hover:bg-[var(--panel-hover)]"
+              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
           )}
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-600/15 text-[10px] font-bold text-indigo-600 dark:bg-blue-500/20 dark:text-blue-400">
+          <span
+            className={cn(
+              "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
+              selectedId === root.id
+                ? "bg-[var(--primary-fg)]/15 text-[var(--primary-fg)]"
+                : "bg-[var(--surface-solid)] text-foreground"
+            )}
+          >
             ●
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-foreground">{root.label}</p>
-            <p className="text-[11px] text-muted">Central topic</p>
+            <p className="truncate text-sm font-medium">{root.label}</p>
+            <p
+              className={cn(
+                "text-[11px]",
+                selectedId === root.id ? "opacity-75" : "text-muted"
+              )}
+            >
+              Central topic
+            </p>
           </div>
         </button>
       </div>
@@ -582,11 +618,13 @@ export function MindMapOutline({
               onClick={() => onSelect?.(branch.id)}
               className={cn(
                 "flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition",
-                selectedId === branch.id ? "bg-indigo-600/10 dark:bg-blue-500/15" : "hover:bg-[var(--panel-hover)]"
+                selectedId === branch.id
+                  ? "bg-[var(--surface-solid)] font-medium text-foreground"
+                  : "hover:bg-[var(--panel-hover)]"
               )}
             >
               <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-[#f6f3ef]"
                 style={{ backgroundColor: color.fill }}
               >
                 {i + 1}
@@ -608,11 +646,14 @@ export function MindMapOutline({
                       className={cn(
                         "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition",
                         selectedId === leaf.id
-                          ? "bg-indigo-600/12 font-medium text-foreground dark:bg-blue-500/20"
+                          ? "bg-[var(--surface-solid)] font-medium text-foreground shadow-xs"
                           : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
                       )}
                     >
-                      <span className="w-7 shrink-0 font-mono font-medium tabular-nums" style={{ color: color.stroke }}>
+                      <span
+                        className="w-7 shrink-0 font-mono font-medium tabular-nums"
+                        style={{ color: color.stroke }}
+                      >
                         {i + 1}.{j + 1}
                       </span>
                       <span className="truncate">{leaf.label}</span>

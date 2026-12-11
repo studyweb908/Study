@@ -34,17 +34,16 @@ export function FlashcardFlipCard({
 
   return (
     <div className={cn("relative w-full min-w-0 select-none", className)}>
-      {/* Subtle stacked-deck depth cues beneath the active card */}
       {total > 1 ? (
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-5 -bottom-3 h-8 rounded-[26px] border border-[var(--panel-border)] bg-[var(--rail-bg)] opacity-70 transition-transform duration-300 sm:inset-x-6"
+            className="pointer-events-none absolute inset-x-5 -bottom-3 h-8 rounded-[26px] border border-[var(--panel-border)] bg-[var(--surface)] opacity-75 backdrop-blur-md transition-transform duration-300 sm:inset-x-6"
           />
           {total > 2 ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 -bottom-5 h-6 rounded-[22px] border border-[var(--panel-border)] bg-[var(--rail-bg)] opacity-40 sm:inset-x-12"
+              className="pointer-events-none absolute inset-x-10 -bottom-5 h-6 rounded-[22px] border border-[var(--panel-border)] bg-[var(--surface)] opacity-45 backdrop-blur-md sm:inset-x-12"
             />
           ) : null}
         </>
@@ -67,20 +66,23 @@ export function FlashcardFlipCard({
           data-flipped={flipped ? "true" : "false"}
           className="flashcard-inner"
         >
-          {/* Front Face — Question */}
           <div
             aria-hidden={flipped}
             className={cn(
-              "flashcard-face flashcard-face-front flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 text-left shadow-[0_14px_38px_-16px_rgba(20,20,20,0.12)] transition-shadow duration-300 group-hover:shadow-[0_22px_48px_-18px_rgba(20,20,20,0.18)] dark:shadow-[0_18px_44px_-16px_rgba(0,0,0,0.55)] sm:p-8",
+              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-[28px] p-5 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:p-8",
               flipped ? "pointer-events-none" : "pointer-events-auto"
             )}
           >
             <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-muted">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-semibold text-foreground">Question</span>
+                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                  Question
+                </span>
                 {deckName ? (
                   <>
-                    <span aria-hidden="true" className="shrink-0">·</span>
+                    <span aria-hidden="true" className="shrink-0">
+                      ·
+                    </span>
                     <span className="truncate">{deckName}</span>
                   </>
                 ) : null}
@@ -108,20 +110,23 @@ export function FlashcardFlipCard({
             </div>
           </div>
 
-          {/* Back Face — Answer */}
           <div
             aria-hidden={!flipped}
             className={cn(
-              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--panel-border)] bg-[#f1ecfe] p-5 text-left shadow-[0_14px_38px_-16px_rgba(20,20,20,0.12)] transition-shadow duration-300 group-hover:shadow-[0_22px_48px_-18px_rgba(20,20,20,0.18)] dark:bg-[#221f2b] dark:shadow-[0_18px_44px_-16px_rgba(0,0,0,0.55)] sm:p-8",
+              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-5 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:p-8",
               flipped ? "pointer-events-auto" : "pointer-events-none"
             )}
           >
             <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-muted">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-semibold text-foreground">Answer</span>
+                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                  Answer
+                </span>
                 {deckName ? (
                   <>
-                    <span aria-hidden="true" className="shrink-0">·</span>
+                    <span aria-hidden="true" className="shrink-0">
+                      ·
+                    </span>
                     <span className="truncate">{deckName}</span>
                   </>
                 ) : null}

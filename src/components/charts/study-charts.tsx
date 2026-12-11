@@ -18,10 +18,12 @@ import {
 } from "recharts";
 
 const tooltipStyle = {
-  background: "var(--surface-solid)",
-  border: "1px solid var(--border)",
+  background: "var(--dropdown-bg)",
+  border: "1px solid var(--dropdown-border)",
   borderRadius: 12,
   fontSize: 12,
+  color: "var(--foreground)",
+  boxShadow: "0 12px 32px rgba(0, 0, 0, 0.14)",
 };
 
 export function MiniSparkline({ data }: { data: number[] }) {
@@ -33,7 +35,7 @@ export function MiniSparkline({ data }: { data: number[] }) {
           <Line
             type="monotone"
             dataKey="v"
-            stroke="#c9a84c"
+            stroke="var(--foreground)"
             strokeWidth={2}
             dot={false}
           />
@@ -57,18 +59,18 @@ export function WeeklyActivityChart({
       <AreaChart data={chartData}>
         <defs>
           <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c9a84c" stopOpacity={0.45} />
-            <stop offset="100%" stopColor="#c9a84c" stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--foreground)" stopOpacity={0.22} />
+            <stop offset="100%" stopColor="var(--foreground)" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} />
+        <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
         <YAxis stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
         <Tooltip contentStyle={tooltipStyle} />
         <Area
           type="monotone"
           dataKey="value"
-          stroke="#e2b96f"
+          stroke="var(--foreground)"
           fill="url(#activityFill)"
           strokeWidth={2}
         />
@@ -91,6 +93,7 @@ export function StudyOverviewDonut({
           outerRadius={78}
           paddingAngle={4}
           dataKey="value"
+          stroke="none"
         >
           {data.map((entry) => (
             <Cell key={entry.name} fill={entry.color} />
@@ -112,12 +115,13 @@ export function WeeklyStudyBar({
     value: item.value,
   }));
   return (
-    <ResponsiveContainer width="100%" minWidth={0} height={160}>
+    <ResponsiveContainer width="100%" minWidth={0} height={220}>
       <BarChart data={chartData}>
         <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} />
+        <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
+        <YAxis stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
         <Tooltip contentStyle={tooltipStyle} />
-        <Bar dataKey="value" fill="#c9a84c" radius={[6, 6, 0, 0]} />
+        <Bar dataKey="value" fill="var(--foreground)" fillOpacity={0.82} radius={[8, 8, 2, 2]} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -138,22 +142,23 @@ export function GroupProgressOverview({
   files: number;
   members: number;
 }) {
-  const taskSlice = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : Math.min(100, tasksDone * 15);
+  const taskSlice =
+    tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : Math.min(100, tasksDone * 15);
   const data = [
-    { name: "Tasks", value: Math.max(taskSlice, 8), color: "#c9a84c" },
-    { name: "Quizzes", value: Math.max(Math.min(quizzes * 12, 100), 8), color: "#e2b96f" },
-    { name: "Notes", value: Math.max(Math.min(files * 8, 100), 8), color: "#b07a2a" },
-    { name: "Active members", value: Math.max(Math.min(members * 10, 100), 8), color: "#f0d08a" },
+    { name: "Tasks", value: Math.max(taskSlice, 8), color: "#334155" },
+    { name: "Quizzes", value: Math.max(Math.min(quizzes * 12, 100), 8), color: "#0f766e" },
+    { name: "Notes", value: Math.max(Math.min(files * 8, 100), 8), color: "#3f6212" },
+    { name: "Active members", value: Math.max(Math.min(members * 10, 100), 8), color: "#9a3412" },
   ];
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:justify-center">
-      <div className="relative h-[200px] w-[200px] shrink-0">
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center">
+      <div className="relative h-[196px] w-[196px] shrink-0">
         <ResponsiveContainer width="100%" minWidth={0} height="100%">
           <PieChart>
             <Pie
               data={data}
-              innerRadius={58}
+              innerRadius={60}
               outerRadius={82}
               paddingAngle={3}
               dataKey="value"
@@ -167,13 +172,15 @@ export function GroupProgressOverview({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-3xl font-bold">{progress}%</span>
-          <span className="text-xs text-muted">Overall progress</span>
+          <span className="font-mono text-3xl font-bold tabular-nums text-foreground">
+            {progress}%
+          </span>
+          <span className="text-[11px] uppercase tracking-[0.1em] text-muted">Overall</span>
         </div>
       </div>
-      <ul className="grid w-full max-w-[200px] gap-2 text-sm sm:w-auto">
+      <ul className="grid w-full max-w-[200px] gap-2.5 text-sm sm:w-auto">
         {data.map((d) => (
-          <li key={d.name} className="flex items-center gap-2">
+          <li key={d.name} className="flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d.color }} />
             <span className="text-muted">{d.name}</span>
           </li>
@@ -183,32 +190,35 @@ export function GroupProgressOverview({
   );
 }
 
-export function ProgressRing({ value }: { value: number }) {
+export function ProgressRing({ value, label = "Overall" }: { value: number; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, value));
   const data = [
-    { name: "done", value },
-    { name: "rest", value: 100 - value },
+    { name: "done", value: clamped },
+    { name: "rest", value: 100 - clamped },
   ];
   return (
-    <div className="relative h-40 w-40 sm:h-44 sm:w-44">
+    <div className="relative h-36 w-36 sm:h-40 sm:w-40">
       <ResponsiveContainer width="100%" minWidth={0} height="100%">
         <PieChart>
           <Pie
             data={data}
-            innerRadius={58}
-            outerRadius={74}
+            innerRadius={54}
+            outerRadius={68}
             startAngle={90}
             endAngle={-270}
             dataKey="value"
             stroke="none"
           >
-            <Cell fill="#c9a84c" />
+            <Cell fill="var(--foreground)" />
             <Cell fill="var(--panel-border)" />
           </Pie>
         </PieChart>
       </ResponsiveContainer>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold sm:text-3xl">{value}%</span>
-        <span className="text-xs text-muted">Overall</span>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-mono text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
+          {clamped}%
+        </span>
+        <span className="text-[11px] uppercase tracking-[0.1em] text-muted">{label}</span>
       </div>
     </div>
   );

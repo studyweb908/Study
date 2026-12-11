@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Settings } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -21,6 +22,7 @@ const railNavItems = mainNav.filter((item) => item.href !== "/settings");
 export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
+  const prefersReduced = useReducedMotion();
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
 
@@ -174,6 +176,10 @@ export function Sidebar() {
     };
   }, [clearTimers, collapseNow, expandNow, scheduleCollapse, scheduleExpand]);
 
+  const indicatorTransition = prefersReduced
+    ? { duration: 0 }
+    : { type: "spring" as const, stiffness: 460, damping: 36, mass: 0.85 };
+
   return (
     <div
       ref={anchorRef}
@@ -207,28 +213,37 @@ export function Sidebar() {
           }
         }}
         className={cn(
-          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] border border-[var(--panel-border)] bg-[var(--rail-bg)] px-3 py-3.5",
-          "transition-[width,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] px-3 py-3.5",
+          "transition-[width,background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
           isExpanded
-            ? "w-[248px] shadow-[0_18px_48px_rgba(20,20,20,0.14)] dark:shadow-[0_20px_54px_rgba(0,0,0,0.52)]"
-            : "w-[74px] shadow-none"
+            ? "glass-rail-expanded w-[248px] text-[#f6f3ef]"
+            : "glass-rail w-[74px] text-foreground"
         )}
       >
-        {/* Top brand lockup */}
         <div className="shrink-0 pb-2">
           <Link
             href="/dashboard"
             prefetch={false}
             aria-label="StudyWeb Home"
             title={isExpanded ? undefined : "StudyWeb"}
-            className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className={cn(
+              "group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
+              isExpanded
+                ? "hover:bg-white/10 focus-visible:ring-white/60"
+                : "hover:bg-[var(--panel-hover)] focus-visible:ring-[var(--primary)]"
+            )}
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center">
-              <BrandEmblem className="h-9 w-9 transition-transform duration-150 group-hover/brand:scale-105" />
+              <BrandEmblem
+                className={cn(
+                  "h-9 w-9 transition-transform duration-150 group-hover/brand:scale-105",
+                  isExpanded && "invert brightness-110 contrast-125"
+                )}
+              />
             </span>
             <span
               className={cn(
-                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-foreground",
+                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-[#f6f3ef]",
                 "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
                 isExpanded
                   ? "translate-x-0 opacity-100"
@@ -240,7 +255,6 @@ export function Sidebar() {
           </Link>
         </div>
 
-        {/* Main navigation items */}
         <nav
           className="scrollbar-none my-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto py-1"
           aria-label="Main navigation"
@@ -258,12 +272,28 @@ export function Sidebar() {
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-                  active
-                    ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
-                    : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                  "group/item relative z-10 flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
+                  isExpanded
+                    ? active
+                      ? "text-[#141414] focus-visible:ring-white/70"
+                      : "text-white/78 hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
+                    : active
+                      ? "text-[var(--primary-fg)] focus-visible:ring-[var(--primary)]"
+                      : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:ring-[var(--primary)]"
                 )}
               >
+                {active ? (
+                  <motion.span
+                    layoutId="sidebar-active-indicator"
+                    transition={indicatorTransition}
+                    className={cn(
+                      "absolute inset-0 -z-10 rounded-2xl transition-colors duration-200",
+                      isExpanded
+                        ? "bg-[#f6f3ef] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+                        : "bg-[var(--primary)] shadow-sm"
+                    )}
+                  />
+                ) : null}
                 <span className="flex h-10 w-12 shrink-0 items-center justify-center">
                   <Icon
                     className={cn(
@@ -290,8 +320,12 @@ export function Sidebar() {
           })}
         </nav>
 
-        {/* Bottom settings & profile */}
-        <div className="shrink-0 space-y-1 border-t border-[var(--panel-divider)] pt-2.5">
+        <div
+          className={cn(
+            "shrink-0 space-y-1 border-t pt-2.5 transition-colors duration-200",
+            isExpanded ? "border-white/12" : "border-[var(--panel-divider)]"
+          )}
+        >
           <Link
             href="/settings"
             prefetch={false}
@@ -299,12 +333,28 @@ export function Sidebar() {
             title={isExpanded ? undefined : "Settings"}
             aria-current={settingsActive ? "page" : undefined}
             className={cn(
-              "group/item flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-              settingsActive
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
-                : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground"
+              "group/item relative z-10 flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
+              isExpanded
+                ? settingsActive
+                  ? "text-[#141414] focus-visible:ring-white/70"
+                  : "text-white/78 hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
+                : settingsActive
+                  ? "text-[var(--primary-fg)] focus-visible:ring-[var(--primary)]"
+                  : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:ring-[var(--primary)]"
             )}
           >
+            {settingsActive ? (
+              <motion.span
+                layoutId="sidebar-active-indicator"
+                transition={indicatorTransition}
+                className={cn(
+                  "absolute inset-0 -z-10 rounded-2xl transition-colors duration-200",
+                  isExpanded
+                    ? "bg-[#f6f3ef] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+                    : "bg-[var(--primary)] shadow-sm"
+                )}
+              />
+            ) : null}
             <span className="flex h-10 w-12 shrink-0 items-center justify-center">
               <Settings
                 className={cn(
@@ -333,7 +383,12 @@ export function Sidebar() {
             prefetch={false}
             aria-label="Profile settings"
             title={isExpanded ? undefined : user?.name || "Demo Student"}
-            className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className={cn(
+              "group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
+              isExpanded
+                ? "hover:bg-white/10 focus-visible:ring-white/60"
+                : "hover:bg-[var(--panel-hover)] focus-visible:ring-[var(--primary)]"
+            )}
           >
             <span className="flex h-11 w-12 shrink-0 items-center justify-center">
               <UserAvatar
@@ -352,10 +407,10 @@ export function Sidebar() {
                   : "pointer-events-none -translate-x-2 opacity-0"
               )}
             >
-              <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
+              <span className="truncate text-[13px] font-semibold leading-tight text-[#f6f3ef]">
                 {user?.name || "Demo Student"}
               </span>
-              <span className="truncate text-[11px] leading-tight text-muted">
+              <span className="truncate text-[11px] leading-tight text-white/60">
                 Profile &amp; account
               </span>
             </span>

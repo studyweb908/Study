@@ -37,13 +37,13 @@ export function ChatMarkdown({ content }: ChatMarkdownProps) {
             const inline = !className;
             if (inline) {
               return (
-                <code className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[13px] text-[#f0d08a]">
+                <code className="rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[13px] text-foreground">
                   {children}
                 </code>
               );
             }
             return (
-              <code className="block overflow-x-auto rounded-xl bg-black/40 p-3 font-mono text-[13px] text-violet-100">
+              <code className="block overflow-x-auto rounded-xl border border-[var(--panel-border)] bg-[var(--canvas-bg)] p-3 font-mono text-[13px] text-foreground">
                 {children}
               </code>
             );
@@ -52,7 +52,7 @@ export function ChatMarkdown({ content }: ChatMarkdownProps) {
           a: ({ href, children }) => (
             <a
               href={href}
-              className="text-[#e2b96f] underline underline-offset-2 hover:text-[#f0d08a]"
+              className="font-medium text-foreground underline underline-offset-4 hover:opacity-75"
               target="_blank"
               rel="noreferrer"
             >
