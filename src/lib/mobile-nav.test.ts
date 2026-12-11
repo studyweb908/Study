@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LayoutDashboard, FileText, MessageSquare, CalendarDays, ClipboardList, Settings } from "lucide-react";
+import { LayoutDashboard, FolderKanban, MessageSquare, CalendarDays, ClipboardList, Settings } from "lucide-react";
 import type { NavItem } from "./navigation";
 import {
   getMobileOverflowItems,
@@ -11,7 +11,7 @@ import {
 
 const sampleNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "My Notes", href: "/notes", icon: FileText },
+  { label: "Workspace", href: "/workspace", icon: FolderKanban },
   { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
   { label: "Quizzes", href: "/quizzes", icon: ClipboardList },
   { label: "Study Planner", href: "/planner", icon: CalendarDays },
@@ -24,7 +24,7 @@ test("getMobilePrimaryItems returns the 4 primary tabs with concise labels", () 
     primary.map((i) => ({ href: i.href, label: i.label })),
     [
       { href: "/dashboard", label: "Home" },
-      { href: "/notes", label: "Notes" },
+      { href: "/workspace", label: "Workspace" },
       { href: "/assistant", label: "AI Chat" },
       { href: "/planner", label: "Planner" },
     ]

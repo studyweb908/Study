@@ -526,6 +526,26 @@ export const supabaseDb = {
     return mapNote(data as Record<string, unknown>);
   },
 
+  async updateNote(
+    id: string,
+    userId: string,
+    patch: { title?: string; extractedText?: string; pageCount?: number }
+  ): Promise<(NoteRecord & { userId: string }) | null> {
+    const row: Record<string, unknown> = {};
+    if (patch.title !== undefined) row.title = patch.title;
+    if (patch.extractedText !== undefined) row.extracted_text = patch.extractedText;
+    if (patch.pageCount !== undefined) row.page_count = patch.pageCount;
+    const { data, error } = await getSupabaseClient()
+      .from("notes")
+      .update(row)
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error) throwSupabaseError(error);
+    return data ? mapNote(data as Record<string, unknown>) : null;
+  },
+
   async deleteNote(id: string, userId: string): Promise<void> {
     const { error } = await getSupabaseClient()
       .from("notes")
@@ -599,6 +619,15 @@ export const supabaseDb = {
     return data ? mapQuiz(data as Record<string, unknown>) : null;
   },
 
+  async deleteQuiz(id: string, userId: string): Promise<void> {
+    const { error } = await getSupabaseClient()
+      .from("quizzes")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (error) throwSupabaseError(error);
+  },
+
   async listFlashcardSets(userId: string): Promise<DbFlashcardSet[]> {
     const { data, error } = await getSupabaseClient()
       .from("flashcard_sets")
@@ -638,6 +667,34 @@ export const supabaseDb = {
       .single();
     if (error) throwSupabaseError(error);
     return mapFlashcardSet(data as Record<string, unknown>);
+  },
+
+  async updateFlashcardSet(
+    id: string,
+    userId: string,
+    patch: { name?: string; cards?: FlashcardSetRecord["cards"] }
+  ): Promise<DbFlashcardSet | null> {
+    const row: Record<string, unknown> = {};
+    if (patch.name !== undefined) row.name = patch.name;
+    if (patch.cards !== undefined) row.cards = patch.cards;
+    const { data, error } = await getSupabaseClient()
+      .from("flashcard_sets")
+      .update(row)
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error) throwSupabaseError(error);
+    return data ? mapFlashcardSet(data as Record<string, unknown>) : null;
+  },
+
+  async deleteFlashcardSet(id: string, userId: string): Promise<void> {
+    const { error } = await getSupabaseClient()
+      .from("flashcard_sets")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (error) throwSupabaseError(error);
   },
 
   async listMindMaps(userId: string): Promise<DbMindMap[]> {

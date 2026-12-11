@@ -2,14 +2,14 @@ import type { NavItem } from "@/lib/navigation";
 
 export const MOBILE_PRIMARY_ROUTES = [
   "/dashboard",
-  "/notes",
+  "/workspace",
   "/assistant",
   "/planner",
 ] as const;
 
 export const MOBILE_PRIMARY_LABELS: Record<string, string> = {
   "/dashboard": "Home",
-  "/notes": "Notes",
+  "/workspace": "Workspace",
   "/assistant": "AI Chat",
   "/planner": "Planner",
 };

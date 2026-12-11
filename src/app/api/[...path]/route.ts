@@ -28,6 +28,7 @@ import {
   type DbQuiz,
   type DbUser,
 } from "@/lib/supabase-server";
+import { handleWorkspaceRequest } from "@/lib/workspace-server";
 
 export const runtime = "nodejs";
 
@@ -134,6 +135,14 @@ const memoryDb: typeof supabaseDb = {
     getMem().notes.set(note._id, note);
     return note;
   },
+  async updateNote(id, userId, patch) {
+    const note = getMem().notes.get(id);
+    if (!note || note.userId !== userId) return null;
+    if (patch.title !== undefined) note.title = patch.title;
+    if (patch.extractedText !== undefined) note.extractedText = patch.extractedText;
+    if (patch.pageCount !== undefined) note.pageCount = patch.pageCount;
+    return note;
+  },
   async deleteNote(id, userId) {
     const note = getMem().notes.get(id);
     if (note && note.userId === userId) getMem().notes.delete(id);
@@ -169,6 +178,10 @@ const memoryDb: typeof supabaseDb = {
     if (patch.title !== undefined) q.title = patch.title;
     return q;
   },
+  async deleteQuiz(id, userId) {
+    const q = getMem().quizzes.get(id);
+    if (q && q.userId === userId) getMem().quizzes.delete(id);
+  },
   async listFlashcardSets(userId) {
     return [...getMem().flashcards.values()]
       .filter((f) => f.userId === userId)
@@ -189,6 +202,17 @@ const memoryDb: typeof supabaseDb = {
     };
     getMem().flashcards.set(set._id, set);
     return set;
+  },
+  async updateFlashcardSet(id, userId, patch) {
+    const s = getMem().flashcards.get(id);
+    if (!s || s.userId !== userId) return null;
+    if (patch.name !== undefined) s.name = patch.name;
+    if (patch.cards !== undefined) s.cards = patch.cards;
+    return s;
+  },
+  async deleteFlashcardSet(id, userId) {
+    const s = getMem().flashcards.get(id);
+    if (s && s.userId === userId) getMem().flashcards.delete(id);
   },
   async listMindMaps(userId) {
     return [...getMem().mindMaps.values()].filter((m) => m.userId === userId);
@@ -944,6 +968,11 @@ async function handleRequest(
 
     // ---- DEMO / AUTHENTICATED ROUTES ----
     const user = await getAuthUser(req, db);
+
+    // ---- WORKSPACES ----
+    if (resource === "workspaces") {
+      return handleWorkspaceRequest(req, segments, db, user);
+    }
 
     // ---- NOTES ----
     if (resource === "notes") {

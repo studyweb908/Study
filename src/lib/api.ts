@@ -1,3 +1,26 @@
+import type {
+  QuizQuestionType,
+  SummaryFormat,
+  WorkspaceCardSummary,
+  WorkspaceColorKey,
+  WorkspaceDashboardOverview,
+  WorkspaceDetailPayload,
+  WorkspaceFlashcardDeck,
+  WorkspaceFlashcardItem,
+  WorkspaceIconKey,
+  WorkspaceMindMapNode,
+  WorkspaceMindMapRecord,
+  WorkspaceNoteRecord,
+  WorkspacePlannerTask,
+  WorkspaceQuizAttempt,
+  WorkspaceQuizQuestion,
+  WorkspaceQuizRecord,
+  WorkspaceRecord,
+  WorkspaceSummaryRecord,
+  WorkspaceTaskPriority,
+  WorkspaceTaskStatus,
+} from "@/lib/workspace-types";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 export type ApiUser = {
@@ -409,5 +432,313 @@ export const groupsApi = {
     api<{ leaderboard: GroupDetail["leaderboard"] }>(`/groups/${id}/quiz-scores`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+};
+
+export const workspacesApi = {
+  list: (params?: {
+    search?: string;
+    archived?: "active" | "archived" | "all";
+    subject?: string;
+    sort?: "modified" | "created" | "alpha";
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.archived) qs.set("archived", params.archived);
+    if (params?.subject) qs.set("subject", params.subject);
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return api<{
+      overview: WorkspaceDashboardOverview;
+      workspaces: WorkspaceCardSummary[];
+      subjects: string[];
+    }>(`/workspaces${suffix}`);
+  },
+  get: (id: string) => api<WorkspaceDetailPayload>(`/workspaces/${id}`),
+  create: (input: {
+    name: string;
+    subject?: string;
+    topic?: string;
+    description?: string;
+    icon?: WorkspaceIconKey;
+    color?: WorkspaceColorKey;
+    coverImage?: string;
+    file?: File | null;
+    materialText?: string;
+    existingNoteIds?: string[];
+  }) => {
+    if (input.file) {
+      const form = new FormData();
+      form.append("name", input.name);
+      if (input.subject) form.append("subject", input.subject);
+      if (input.topic) form.append("topic", input.topic);
+      if (input.description) form.append("description", input.description);
+      if (input.icon) form.append("icon", input.icon);
+      if (input.color) form.append("color", input.color);
+      if (input.coverImage) form.append("coverImage", input.coverImage);
+      if (input.materialText) form.append("materialText", input.materialText);
+      if (input.existingNoteIds?.length) {
+        form.append("existingNoteIds", JSON.stringify(input.existingNoteIds));
+      }
+      form.append("file", input.file);
+      return api<{ workspace: WorkspaceRecord }>("/workspaces", {
+        method: "POST",
+        body: form,
+      });
+    }
+    return api<{ workspace: WorkspaceRecord }>("/workspaces", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  update: (
+    id: string,
+    patch: Partial<{
+      name: string;
+      subject: string;
+      topic: string;
+      description: string;
+      icon: WorkspaceIconKey;
+      color: WorkspaceColorKey;
+      coverImage: string;
+      archived: boolean;
+    }>
+  ) =>
+    api<{ workspace: WorkspaceRecord; card: WorkspaceCardSummary }>(`/workspaces/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  duplicate: (id: string) =>
+    api<{ workspace: WorkspaceRecord; card: WorkspaceCardSummary }>(
+      `/workspaces/${id}/duplicate`,
+      { method: "POST" }
+    ),
+  remove: (id: string) =>
+    api<{ success: boolean }>(`/workspaces/${id}`, { method: "DELETE" }),
+
+  // Notes & Materials
+  createNote: (
+    workspaceId: string,
+    body: { title: string; content?: string; tags?: string[]; pinned?: boolean; favorite?: boolean }
+  ) =>
+    api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  uploadMaterial: (workspaceId: string, file: File, title?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (title) form.append("title", title);
+    return api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes/upload`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  updateNote: (
+    workspaceId: string,
+    noteId: string,
+    patch: {
+      title?: string;
+      content?: string;
+      pinned?: boolean;
+      favorite?: boolean;
+      tags?: string[];
+      recordHistory?: boolean;
+    }
+  ) =>
+    api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes/${noteId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  deleteNote: (workspaceId: string, noteId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/notes/${noteId}`, {
+      method: "DELETE",
+    }),
+
+  // Summaries
+  generateSummary: (
+    workspaceId: string,
+    body: { noteIds?: string[]; customText?: string; format: SummaryFormat; title?: string }
+  ) =>
+    api<{ summary: WorkspaceSummaryRecord }>(`/workspaces/${workspaceId}/summaries/generate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateSummary: (
+    workspaceId: string,
+    summaryId: string,
+    patch: { title?: string; content?: string; format?: SummaryFormat }
+  ) =>
+    api<{ summary: WorkspaceSummaryRecord }>(`/workspaces/${workspaceId}/summaries/${summaryId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  deleteSummary: (workspaceId: string, summaryId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/summaries/${summaryId}`, {
+      method: "DELETE",
+    }),
+
+  // Quizzes
+  generateQuiz: (
+    workspaceId: string,
+    body: {
+      noteIds?: string[];
+      summaryId?: string;
+      customText?: string;
+      difficulty?: "Easy" | "Medium" | "Hard";
+      questionTypes?: QuizQuestionType[];
+      questionCount?: number;
+      title?: string;
+    }
+  ) =>
+    api<{ quiz: WorkspaceQuizRecord }>(`/workspaces/${workspaceId}/quizzes/generate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  createQuiz: (
+    workspaceId: string,
+    body: {
+      title: string;
+      difficulty?: "Easy" | "Medium" | "Hard";
+      questions: Partial<WorkspaceQuizQuestion>[];
+    }
+  ) =>
+    api<{ quiz: WorkspaceQuizRecord }>(`/workspaces/${workspaceId}/quizzes`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  submitQuizAttempt: (workspaceId: string, quizId: string, answers: string[]) =>
+    api<{ attempt: WorkspaceQuizAttempt }>(
+      `/workspaces/${workspaceId}/quizzes/${quizId}/attempt`,
+      {
+        method: "POST",
+        body: JSON.stringify({ answers }),
+      }
+    ),
+  deleteQuiz: (workspaceId: string, quizId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/quizzes/${quizId}`, {
+      method: "DELETE",
+    }),
+
+  // Flashcards
+  generateFlashcards: (
+    workspaceId: string,
+    body: {
+      noteIds?: string[];
+      summaryId?: string;
+      customText?: string;
+      name?: string;
+      cardCount?: number;
+    }
+  ) =>
+    api<{ deck: WorkspaceFlashcardDeck }>(`/workspaces/${workspaceId}/flashcards/generate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  createFlashcardDeck: (
+    workspaceId: string,
+    body: {
+      name: string;
+      subject?: string;
+      cards: { question: string; answer: string; difficulty?: "easy" | "medium" | "hard" }[];
+    }
+  ) =>
+    api<{ deck: WorkspaceFlashcardDeck }>(`/workspaces/${workspaceId}/flashcards`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateFlashcardDeck: (
+    workspaceId: string,
+    deckId: string,
+    patch: { name?: string; subject?: string; cards?: WorkspaceFlashcardItem[] }
+  ) =>
+    api<{ deck: WorkspaceFlashcardDeck }>(`/workspaces/${workspaceId}/flashcards/${deckId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  reviewFlashcard: (
+    workspaceId: string,
+    deckId: string,
+    cardId: string,
+    rating: "known" | "difficult"
+  ) =>
+    api<{ deck: WorkspaceFlashcardDeck }>(
+      `/workspaces/${workspaceId}/flashcards/${deckId}/review`,
+      {
+        method: "POST",
+        body: JSON.stringify({ cardId, rating }),
+      }
+    ),
+  deleteFlashcardDeck: (workspaceId: string, deckId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/flashcards/${deckId}`, {
+      method: "DELETE",
+    }),
+
+  // Planner
+  createTask: (
+    workspaceId: string,
+    body: {
+      title: string;
+      description?: string;
+      dueDate?: string;
+      scheduledTime?: string;
+      priority?: WorkspaceTaskPriority;
+      status?: WorkspaceTaskStatus;
+    }
+  ) =>
+    api<{ task: WorkspacePlannerTask }>(`/workspaces/${workspaceId}/planner`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateTask: (
+    workspaceId: string,
+    taskId: string,
+    patch: Partial<{
+      title: string;
+      description: string;
+      status: WorkspaceTaskStatus;
+      priority: WorkspaceTaskPriority;
+      dueDate: string;
+      scheduledTime: string;
+    }>
+  ) =>
+    api<{ task: WorkspacePlannerTask }>(`/workspaces/${workspaceId}/planner/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  deleteTask: (workspaceId: string, taskId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/planner/${taskId}`, {
+      method: "DELETE",
+    }),
+
+  // Mind Maps
+  generateMindMap: (
+    workspaceId: string,
+    body: { noteIds?: string[]; summaryId?: string; customText?: string; title?: string }
+  ) =>
+    api<{ map: WorkspaceMindMapRecord }>(`/workspaces/${workspaceId}/mind-maps/generate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  createMindMap: (
+    workspaceId: string,
+    body: { title: string; rootLabel?: string; nodes?: WorkspaceMindMapNode[] }
+  ) =>
+    api<{ map: WorkspaceMindMapRecord }>(`/workspaces/${workspaceId}/mind-maps`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateMindMap: (
+    workspaceId: string,
+    mapId: string,
+    patch: { title?: string; nodes?: WorkspaceMindMapNode[] }
+  ) =>
+    api<{ map: WorkspaceMindMapRecord }>(`/workspaces/${workspaceId}/mind-maps/${mapId}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+  deleteMindMap: (workspaceId: string, mapId: string) =>
+    api<{ success: boolean }>(`/workspaces/${workspaceId}/mind-maps/${mapId}`, {
+      method: "DELETE",
     }),
 };
