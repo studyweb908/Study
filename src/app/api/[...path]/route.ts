@@ -692,6 +692,12 @@ async function buildProgress(db: typeof supabaseDb, userId: string): Promise<Pro
       subject: a.subject,
       time: a.time,
     })),
+    activityDates: [
+      ...activities.map((a) => a.time),
+      ...notes.map((n) => n.createdAt),
+      ...attempts.map((a) => a.takenAt),
+      ...flashcardSets.map((f) => f.createdAt),
+    ].filter(Boolean),
     weakTopicDetails,
     trends: {
       studyHours: noteTrend,

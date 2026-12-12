@@ -180,6 +180,7 @@ export type ProgressPayload = {
     overallProgress: number;
   };
   recentActivity: { id?: string; action: string; subject: string; time: string }[];
+  activityDates?: string[];
   weakTopicDetails: { quizId: string; topic: string; score: number }[];
   trends: {
     studyHours: { day: string; value: number }[];

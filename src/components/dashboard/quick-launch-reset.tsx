@@ -1,0 +1,261 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  FileText,
+  FolderKanban,
+  HelpCircle,
+  History,
+  Layers,
+  Mic,
+  RotateCcw,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import { GlassCard } from "@/components/ui/glass-card";
+import { Button } from "@/components/ui/button";
+
+type QuickLaunchItem = {
+  title: string;
+  description: string;
+  href: string;
+  icon: typeof Sparkles;
+};
+
+const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
+  {
+    title: "AI Assistant",
+    description: "Notes-aware study chat",
+    href: "/assistant",
+    icon: Sparkles,
+  },
+  {
+    title: "Voice Tutor",
+    description: "Spoken study practice",
+    href: "/voice-tutor",
+    icon: Mic,
+  },
+  {
+    title: "Workspaces",
+    description: "Courses & study decks",
+    href: "/workspace",
+    icon: FolderKanban,
+  },
+  {
+    title: "Smart Notes",
+    description: "PDFs, slides & docs",
+    href: "/notes",
+    icon: FileText,
+  },
+  {
+    title: "Flashcards",
+    description: "Active recall review",
+    href: "/flashcards",
+    icon: Layers,
+  },
+  {
+    title: "Quizzes",
+    description: "Practice & mastery",
+    href: "/quizzes",
+    icon: HelpCircle,
+  },
+];
+
+function formatRelativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 0) return "Recently";
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+type QuickLaunchResetProps = {
+  recentActivity: { id?: string; action: string; subject: string; time: string }[];
+  onResetRecent: () => Promise<void>;
+  onResetView: () => void;
+};
+
+export function QuickLaunchReset({
+  recentActivity,
+  onResetRecent,
+  onResetView,
+}: QuickLaunchResetProps) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  async function handleConfirmReset() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      await onResetRecent();
+      onResetView();
+      setConfirmingReset(false);
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label="Quick launch and recent activity reset"
+      className="grid gap-4 lg:grid-cols-12"
+      data-testid="quick-launch-reset-section"
+    >
+      <GlassCard className="p-5 sm:p-6 lg:col-span-7">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+              <Zap className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Quick Launch</h2>
+              <p className="text-xs text-muted">
+                Jump directly into any study workflow
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/summariser"
+            prefetch={false}
+            className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Summariser
+          </Link>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {QUICK_LAUNCH_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch={false}
+                className="group flex flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3.5 transition-colors hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Icon className="h-4 w-4 text-foreground/80" />
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                </div>
+                <div className="mt-3">
+                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                  <p className="mt-0.5 line-clamp-1 text-xs text-muted">
+                    {item.description}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </GlassCard>
+
+      <GlassCard className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-5">
+        <div>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+                <History className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">
+                  Recent &amp; Reset
+                </h2>
+                <p className="text-xs text-muted">
+                  Latest sessions and history controls
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/activity"
+              prefetch={false}
+              className="whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground"
+            >
+              All activity
+            </Link>
+          </div>
+
+          {recentActivity.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted">
+              No recent activity recorded. Launch a study tool to start logging sessions.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--panel-divider)]">
+              {recentActivity.slice(0, 4).map((item, idx) => (
+                <li
+                  key={item.id ?? `${item.action}-${idx}`}
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{item.action}</p>
+                    <p className="truncate text-muted">{item.subject}</p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                    {formatRelativeTime(item.time)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3.5">
+          {confirmingReset ? (
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="text-xs text-muted">Clear recent activity log?</span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={resetting}
+                  onClick={() => setConfirmingReset(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  disabled={resetting}
+                  onClick={() => void handleConfirmReset()}
+                >
+                  {resetting ? "Resetting..." : "Confirm reset"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onResetView}
+                className="text-xs font-medium text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              >
+                Reset calendar to today
+              </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={recentActivity.length === 0}
+                onClick={() => setConfirmingReset(true)}
+                className="whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset recent
+              </Button>
+            </>
+          )}
+        </div>
+      </GlassCard>
+    </section>
+  );
+}
