@@ -52,8 +52,8 @@ function JoinForm() {
   }, [authLoading, userId, inviteCodeParam, joinWithCode]);
 
   return (
-    <GlassCard className="mx-auto max-w-md">
-      <h1 className="text-lg font-semibold">Join study group</h1>
+    <GlassCard className="mx-auto w-full max-w-md p-6">
+      <h1 className="text-lg font-semibold text-foreground">Join study group</h1>
       <p className="mt-1 text-sm text-muted">
         {params.get("code")
           ? "Confirm the invite code below or wait while we add you to the group."
@@ -65,15 +65,18 @@ function JoinForm() {
         onChange={(e) => setCode(e.target.value.toUpperCase())}
         placeholder="INVITE CODE"
       />
-      {error ? <p className="mt-2 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       <Button
         className="mt-4 w-full"
         disabled={loading || !code.trim()}
         onClick={() => void joinWithCode(code)}
       >
-        {loading ? "Joining..." : "Join group"}
+        {loading ? "Joining…" : "Join group"}
       </Button>
-      <Link href="/groups" className="mt-4 block text-center text-sm text-[#e2b96f] hover:underline">
+      <Link
+        href="/groups"
+        className="mt-4 block text-center text-sm font-medium text-muted underline-offset-4 transition hover:text-foreground hover:underline"
+      >
         Back to groups
       </Link>
     </GlassCard>
@@ -82,10 +85,18 @@ function JoinForm() {
 
 export default function JoinGroupPage() {
   return (
-    <Suspense fallback={<PageShell inset><p className="text-sm text-muted">Loading...</p></PageShell>}>
+    <Suspense
+      fallback={
+        <PageShell inset>
+          <p className="text-sm text-muted">Loading…</p>
+        </PageShell>
+      }
+    >
       <PageShell
         inset
-        header={<TopBar title="Join group" subtitle="Enter an invite code from your study group" />}
+        header={
+          <TopBar title="Join group" subtitle="Enter an invite code from your study group" />
+        }
       >
         <div className="flex justify-center py-2 sm:py-4">
           <JoinForm />

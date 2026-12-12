@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
   Bot,
@@ -44,6 +45,12 @@ import {
 import { cn } from "@/lib/utils";
 
 const HISTORY_PREVIEW = 5;
+
+const STARTER_PROMPTS = [
+  "Walk me through the core concepts step by step",
+  "Quiz me with 3 short exam questions on this topic",
+  "Explain the trickiest part using a simple analogy",
+];
 
 export default function AssistantPage() {
   const { user } = useAuth();
@@ -147,6 +154,7 @@ export default function AssistantPage() {
     setInput("");
     setError("");
     setShowAllHistory(false);
+    setMobileHistoryOpen(false);
   }
 
   function openThread(thread: ChatThread) {
@@ -173,13 +181,12 @@ export default function AssistantPage() {
     }
   }
 
-  async function onSend(e?: FormEvent) {
-    e?.preventDefault();
-    if (!input.trim() || pending) return;
+  async function sendMessage(text: string) {
+    const message = text.trim();
+    if (!message || pending) return;
     if (soundEnabled) {
       primeNotificationAudio();
     }
-    const message = input.trim();
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
     const withUser = [...messages, { role: "user" as const, content: message }];
@@ -203,6 +210,11 @@ export default function AssistantPage() {
     }
   }
 
+  async function onSend(e?: FormEvent) {
+    e?.preventDefault();
+    await sendMessage(input);
+  }
+
   function onNoteChange(nextId: string) {
     setNoteId(nextId);
     if (activeId) {
@@ -214,31 +226,39 @@ export default function AssistantPage() {
 
   const visibleThreads = showAllHistory ? threads : threads.slice(0, HISTORY_PREVIEW);
   const selectedNote = notes.find((n) => n._id === noteId);
+  const isFreshConversation = messages.length <= 1;
 
   return (
     <PageShell
       scrollBody={false}
       bodyClassName="p-2 sm:px-5 sm:py-3"
-      header={<TopBar title="AI Assistant" subtitle="Chat with your uploaded study materials" />}
+      header={<TopBar title="AI Assistant" subtitle="Study conversations grounded in your notes" />}
     >
-      <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-solid)]/30">
-        {error ? <p className="shrink-0 px-4 pt-2 text-sm text-red-400">{error}</p> : null}
+      <div className="glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-3xl">
+        {error ? (
+          <div className="shrink-0 border-b border-red-500/20 bg-red-500/8 px-4 py-2 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_280px] xl:grid-cols-[1fr_300px]">
-          <div className="flex min-h-0 min-w-0 flex-col bg-[var(--surface-solid)]/20 lg:border-r lg:border-[var(--panel-border)]">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--panel-border)] px-3 py-2.5 sm:px-5 sm:py-3">
+        <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
+          <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:px-5 sm:py-3">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#c9a84c]/25 text-[#f0d08a]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <FileText className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                     Note context
                   </p>
                   {notes.length === 0 ? (
                     <p className="truncate text-sm text-muted">
                       No notes yet —{" "}
-                      <Link href="/notes" className="text-[#e2b96f] hover:underline">
+                      <Link
+                        href="/notes"
+                        className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                      >
                         upload materials
                       </Link>
                     </p>
@@ -247,15 +267,17 @@ export default function AssistantPage() {
                       notes={notes}
                       value={noteId}
                       onChange={onNoteChange}
-                      placeholder="Select"
-                      className="mt-0.5"
+                      placeholder="General study mode"
+                      className="mt-0.5 max-w-sm"
                     />
                   )}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {selectedNote ? (
-                  <span className="hidden text-xs text-muted sm:inline">{selectedNote.fileType}</span>
+                  <span className="hidden rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 py-1 font-mono text-[11px] uppercase text-muted sm:inline">
+                    {selectedNote.fileType}
+                  </span>
                 ) : null}
                 <Button
                   type="button"
@@ -277,7 +299,7 @@ export default function AssistantPage() {
                   ) : (
                     <VolumeX className="h-3.5 w-3.5" />
                   )}
-                  <span className="hidden sm:inline">{soundEnabled ? "Sound on" : "Muted"}</span>
+                  <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
                 </Button>
                 <Button
                   type="button"
@@ -288,7 +310,7 @@ export default function AssistantPage() {
                   aria-expanded={mobileHistoryOpen}
                 >
                   <History className="h-3.5 w-3.5" />
-                  <span>Chats</span>
+                  <span>Threads</span>
                 </Button>
                 <Button
                   type="button"
@@ -303,77 +325,90 @@ export default function AssistantPage() {
               </div>
             </div>
 
-            {mobileHistoryOpen ? (
-              <div className="border-b border-[var(--panel-border)] bg-[var(--surface-solid)]/90 p-3 lg:hidden">
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    Recent conversations
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setMobileHistoryOpen(false)}
-                    aria-label="Close chat history"
-                    className="rounded-lg p-1 text-muted hover:text-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <ul className="max-h-48 space-y-1 overflow-y-auto">
-                  {threads.map((t) => (
-                    <li key={t.id} className="flex items-center gap-1">
+            <AnimatePresence initial={false}>
+              {mobileHistoryOpen ? (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/85 backdrop-blur-xl lg:hidden"
+                >
+                  <div className="p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                        Recent threads
+                      </p>
                       <button
                         type="button"
-                        onClick={() => openThread(t)}
-                        className={cn(
-                          "min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
-                          t.id === activeId
-                            ? "bg-[#c9a84c]/20 font-medium text-[var(--accent-text-strong)]"
-                            : "hover:bg-[var(--panel-hover)]"
-                        )}
+                        onClick={() => setMobileHistoryOpen(false)}
+                        aria-label="Close chat history"
+                        className="rounded-lg p-1 text-muted hover:text-foreground"
                       >
-                        <p className="truncate">{t.title}</p>
+                        <X className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => deleteThread(t.id, e)}
-                        className="shrink-0 rounded-lg p-1.5 text-muted hover:text-red-400"
-                        aria-label="Delete conversation"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+                    </div>
+                    <ul className="max-h-48 space-y-1 overflow-y-auto">
+                      {threads.map((t) => (
+                        <li key={t.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openThread(t)}
+                            className={cn(
+                              "min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
+                              t.id === activeId
+                                ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)]"
+                                : "text-foreground/85 hover:bg-[var(--panel-hover)]"
+                            )}
+                          >
+                            <p className="truncate">{t.title}</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => deleteThread(t.id, e)}
+                            className="shrink-0 rounded-lg p-1.5 text-muted hover:text-red-500"
+                            aria-label="Delete conversation"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
 
             <div
               ref={scrollRef}
-              className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4 sm:space-y-6 sm:px-5 sm:py-5"
+              className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-6"
             >
               {messages.map((m, i) => (
-                <div
+                <motion.div
                   key={`${activeId}-${m.role}-${i}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                   className={cn(
-                    "flex gap-2.5 sm:gap-3",
+                    "flex gap-2.5 sm:gap-3.5",
                     m.role === "user" ? "justify-end" : "justify-start"
                   )}
                 >
                   {m.role === "assistant" ? (
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#c9a84c] to-[#8a6420]">
-                      <Bot className="h-4 w-4 text-white" />
+                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm">
+                      <Bot className="h-4 w-4" />
                     </div>
                   ) : null}
                   <div
                     className={cn(
-                      "min-w-0 max-w-[82%] sm:max-w-[min(100%,720px)]",
+                      "min-w-0 max-w-[84%] sm:max-w-[min(100%,720px)]",
                       m.role === "user"
-                        ? "rounded-2xl rounded-tr-md bg-[#c9a84c]/90 px-3.5 py-2.5 text-sm text-[#1a1408] font-medium shadow-md sm:px-4 sm:py-3"
-                        : "flex-1 pt-0.5"
+                        ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
+                        : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 backdrop-blur-md"
                     )}
                   >
                     {m.role === "user" ? (
-                      <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                      <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
                     ) : (
                       <ChatMarkdown content={m.content} />
                     )}
@@ -381,27 +416,48 @@ export default function AssistantPage() {
                   {m.role === "user" ? (
                     <UserAvatar name={user?.name} avatar={user?.avatar} size="sm" className="mt-0.5" />
                   ) : null}
-                </div>
+                </motion.div>
               ))}
+
+              {isFreshConversation && !pending ? (
+                <div className="mx-auto max-w-2xl pt-2">
+                  <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Suggested starting points
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {STARTER_PROMPTS.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => void sendMessage(prompt)}
+                        className="glass-interactive rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 text-left text-xs leading-relaxed text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               {pending ? (
                 <div className="flex items-center gap-3 text-sm text-muted">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#c9a84c]/30">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#e2b96f]" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-foreground" />
                   </div>
-                  StudyWeb is thinking...
+                  <span>Composing response…</span>
                 </div>
               ) : null}
             </div>
 
-            <div className="shrink-0 border-t border-[var(--panel-border)] bg-[var(--surface-solid)]/40 p-2.5 sm:p-3 md:p-4">
+            <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2.5 sm:p-3.5">
               <form
-                className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1.5 pl-3 sm:gap-2 sm:p-2 sm:pl-3"
+                className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-2xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1.5 pl-3.5 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:p-2 sm:pl-4"
                 onSubmit={onSend}
               >
                 <textarea
                   ref={textareaRef}
                   rows={1}
-                  placeholder="Message StudyWeb..."
+                  placeholder="Ask a question about your notes or any topic…"
                   value={input}
                   onChange={(e) => {
                     setInput(e.target.value);
@@ -413,23 +469,25 @@ export default function AssistantPage() {
                       void onSend();
                     }
                   }}
-                  className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent py-2.5 text-sm outline-none placeholder:text-muted"
+                  className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted"
                 />
                 <Button
                   size="icon"
                   variant="ghost"
-                  type="button"
+                  asChild
                   className="shrink-0"
-                  aria-label="Voice input"
+                  title="Switch to Voice Tutor"
                 >
-                  <Mic className="h-4 w-4" />
+                  <Link href="/voice-tutor" aria-label="Open Voice Tutor">
+                    <Mic className="h-4 w-4" />
+                  </Link>
                 </Button>
                 <Button
                   size="icon"
                   type="submit"
                   disabled={pending || !input.trim()}
                   className="shrink-0"
-                  aria-label="Send"
+                  aria-label="Send message"
                 >
                   <Send className="h-4 w-4" />
                 </Button>
@@ -437,19 +495,21 @@ export default function AssistantPage() {
             </div>
           </div>
 
-          <aside className="hidden min-h-0 flex-col bg-[var(--surface-solid)]/30 lg:flex">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-              <h2 className="text-sm font-semibold">Chat history</h2>
-              <div className="flex items-center gap-1">
+          <aside className="hidden min-h-0 flex-col bg-[var(--panel-subtle)]/55 lg:flex">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                Threads
+              </h2>
+              <div className="flex items-center gap-1.5">
                 {threads.length > HISTORY_PREVIEW ? (
                   <button
                     type="button"
                     onClick={() => setShowAllHistory((v) => !v)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-muted transition hover:border-[#c9a84c]/40 hover:bg-white/5 hover:text-[#f0d08a]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                     aria-label={showAllHistory ? "Show recent chats" : "View all chats"}
                     title={showAllHistory ? "Show recent" : "View all"}
                   >
-                    <ArrowUpRight className={cn("h-4 w-4", showAllHistory && "rotate-90")} />
+                    <ArrowUpRight className={cn("h-4 w-4 transition-transform", showAllHistory && "rotate-90")} />
                   </button>
                 ) : null}
                 <Button
@@ -464,44 +524,54 @@ export default function AssistantPage() {
                 </Button>
               </div>
             </div>
-            <ul className="scrollbar-thin flex-1 space-y-1 overflow-y-auto p-2">
+            <ul className="scrollbar-thin flex-1 space-y-1 overflow-y-auto p-2.5">
               {visibleThreads.length === 0 ? (
                 <li className="px-2 py-4 text-sm text-muted">No conversations yet.</li>
               ) : (
-                visibleThreads.map((t) => (
-                  <li key={t.id}>
-                    <div
-                      className={cn(
-                        "group flex items-start gap-1 rounded-xl transition",
-                        t.id === activeId
-                          ? "bg-[#c9a84c]/20 ring-1 ring-violet-500/30"
-                          : "hover:bg-white/[0.06]"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => openThread(t)}
-                        className="min-w-0 flex-1 px-3 py-2.5 text-left"
-                      >
-                        <p className="line-clamp-2 text-sm font-medium leading-snug">{t.title}</p>
-                        <p className="mt-1 text-[11px] text-muted">{formatThreadTime(t.updatedAt)}</p>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => deleteThread(t.id, e)}
-                        className="mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/15 hover:text-red-300 group-hover:opacity-100"
-                        aria-label="Delete conversation"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))
+                visibleThreads.map((t) => {
+                  const isActive = t.id === activeId;
+                  return (
+                    <li key={t.id} className="relative">
+                      <div className="group relative flex items-start gap-1 rounded-xl">
+                        {isActive ? (
+                          <motion.span
+                            layoutId="assistant-active-thread"
+                            transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
+                            className="pointer-events-none absolute inset-0 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 shadow-sm"
+                          />
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => openThread(t)}
+                          className={cn(
+                            "relative z-10 min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition-colors",
+                            isActive
+                              ? "text-foreground"
+                              : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                          )}
+                        >
+                          <p className="line-clamp-2 text-sm font-medium leading-snug">{t.title}</p>
+                          <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
+                            {formatThreadTime(t.updatedAt)}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => deleteThread(t.id, e)}
+                          className="relative z-10 mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/12 hover:text-red-500 group-hover:opacity-100"
+                          aria-label="Delete conversation"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })
               )}
             </ul>
             {showAllHistory && threads.length > HISTORY_PREVIEW ? (
-              <p className="shrink-0 border-t border-white/10 px-4 py-2 text-center text-[11px] text-muted">
-                Showing all {threads.length} conversations
+              <p className="shrink-0 border-t border-[var(--panel-divider)] px-4 py-2 text-center font-mono text-[11px] tabular-nums text-muted">
+                {threads.length} conversations
               </p>
             ) : null}
           </aside>

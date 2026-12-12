@@ -69,7 +69,7 @@ export default function PlannerPage() {
 
   const stats = [
     { label: "Today", value: tasks.length },
-    { label: "Done", value: doneCount },
+    { label: "Completed", value: doneCount },
     { label: "In progress", value: inProgressCount },
     { label: "Pending", value: pendingCount },
   ];
@@ -78,39 +78,56 @@ export default function PlannerPage() {
     <PageShell
       inset
       header={
-        <TopBar title="Study Planner" subtitle="Daily tasks and your week at a glance" />
+        <TopBar
+          title="Study Planner"
+          subtitle="Structured daily blocks and weekly workload at a glance"
+        />
       }
     >
-      <div className="space-y-4 pb-2">
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      <div className="space-y-4 pb-3 sm:pb-2">
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {stats.map((s) => (
-            <div
-              key={s.label}
-              className="glass-panel rounded-xl px-3 py-2.5 sm:px-4 sm:py-3"
-            >
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+            <GlassCard key={s.label} className="px-4 py-3.5">
+              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                 {s.label}
               </p>
-              <p className="mt-0.5 text-xl font-semibold tabular-nums sm:text-2xl">
+              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
                 {s.value}
               </p>
-            </div>
+            </GlassCard>
           ))}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <GlassCard className="min-w-0 lg:col-span-2">
+        <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
+          <GlassCard className="min-w-0 p-5 lg:col-span-2">
             <PlannerSubNav />
-            <div className="mb-3">
-              <h2 className="text-sm font-medium">Today&apos;s plan</h2>
-              <p className="mt-0.5 text-xs text-muted">
-                {todayProgress}% complete · tap status to update
-              </p>
+
+            <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">Today&apos;s schedule</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Click a status badge or icon to cycle progress
+                </p>
+              </div>
+              <span className="font-mono text-xs font-medium tabular-nums text-foreground">
+                {todayProgress}% complete
+              </span>
             </div>
 
-            <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
+            <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                style={{ width: `${todayProgress}%` }}
+              />
+            </div>
+
+            <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
               <PlannerAddTaskForm
                 className="w-full"
                 value={draft}
@@ -122,23 +139,23 @@ export default function PlannerPage() {
 
             <PlannerTaskList
               tasks={pageTasks}
-              emptyMessage="No tasks for today. Add one above to get started."
+              emptyMessage="No tasks scheduled for today. Add one above to get started."
               onCycleStatus={(t) => void cycleStatus(t)}
               onEdit={(t, title) => editTask(t, title)}
               onDelete={(t) => deleteTask(t)}
             />
 
             {tasks.length > PLANNER_PREVIEW_LIMIT ? (
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <span className="mr-1 text-xs text-muted">
-                  Page {page} of {totalPages}
+              <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-3.5">
+                <span className="mr-1 font-mono text-xs tabular-nums text-muted">
+                  Page {page} / {totalPages}
                 </span>
                 <button
                   type="button"
                   aria-label="Previous page"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -147,7 +164,7 @@ export default function PlannerPage() {
                   aria-label="Next page"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -155,35 +172,38 @@ export default function PlannerPage() {
             ) : null}
           </GlassCard>
 
-          <GlassCard className="min-w-0">
-            <h2 className="text-sm font-medium">This week</h2>
-            <p className="mt-0.5 mb-4 text-xs text-muted">
-              Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"} · resets each new week
+          <GlassCard className="min-w-0 p-5">
+            <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
+            <p className="mb-5 mt-0.5 text-xs text-muted">
+              Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
             </p>
-            <div className="flex items-end justify-between gap-1.5">
+            <div className="flex h-28 items-end justify-between gap-2 pt-2">
               {weekDays.map((day) => (
                 <div
                   key={`${day.weekday}-${day.dateLabel}`}
                   className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
                 >
-                  <span className="text-[11px] tabular-nums text-muted">
+                  <span className="font-mono text-[11px] tabular-nums text-muted">
                     {day.count > 0 ? day.count : ""}
                   </span>
                   <div
                     className={cn(
-                      "w-full max-w-9 rounded-md bg-[#c9a84c]/20 transition-all",
-                      day.isPast && "bg-[#c9a84c]/10 opacity-50",
-                      day.isToday && "bg-[#c9a84c]/45 opacity-100 ring-1 ring-[#e2b96f]/35"
+                      "w-full max-w-8 rounded-lg transition-all duration-300",
+                      day.isToday
+                        ? "bg-[var(--primary)] shadow-sm"
+                        : day.isPast
+                          ? "bg-foreground/15"
+                          : "bg-foreground/30"
                     )}
                     style={{
-                      height: `${Math.max(6, (day.count / maxWeekCount) * 56)}px`,
+                      height: `${Math.max(8, (day.count / maxWeekCount) * 64)}px`,
                     }}
                     title={`${day.weekday}: ${day.count} tasks`}
                   />
                   <span
                     className={cn(
-                      "text-[10px] font-medium",
-                      day.isToday ? "text-[#e2b96f]" : "text-muted"
+                      "font-mono text-[10px] font-medium uppercase",
+                      day.isToday ? "text-foreground" : "text-muted"
                     )}
                   >
                     {day.weekday.slice(0, 2)}

@@ -2,14 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Users } from "lucide-react";
+import { Loader2, Plus, Users } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GroupListSection } from "@/components/groups/group-list-card";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { groupsApi, type StudyGroupRecord } from "@/lib/api";
+
+type GroupFilter = "all" | "active" | "quiet";
 
 function sortGroups(groups: StudyGroupRecord[]) {
   return [...groups].sort((a, b) => {
@@ -25,6 +28,7 @@ function sortGroups(groups: StudyGroupRecord[]) {
 export default function GroupsPage() {
   const router = useRouter();
   const [groups, setGroups] = useState<StudyGroupRecord[]>([]);
+  const [filter, setFilter] = useState<GroupFilter>("all");
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
@@ -58,8 +62,6 @@ export default function GroupsPage() {
   }
 
   async function removeGroup(group: StudyGroupRecord) {
-    const label = group.role === "admin" ? "Delete this group for everyone?" : "Leave this group?";
-    if (!window.confirm(label)) return;
     setDeletingId(group._id);
     setError("");
     try {
@@ -75,80 +77,124 @@ export default function GroupsPage() {
   return (
     <PageShell
       inset
-      header={<TopBar title="Study Groups" subtitle="Create groups and collaborate with classmates" />}
+      header={
+        <TopBar
+          title="Study Groups"
+          subtitle="Shared notes, collaborative tasks, and peer accountability"
+        />
+      }
     >
-      <div className="mx-auto w-full max-w-6xl space-y-6 pb-2">
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      <div className="mx-auto w-full max-w-6xl space-y-5 pb-3 sm:pb-2">
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
 
-        <GlassCard className="p-4 sm:p-5">
-          <div className="mb-4 flex items-start gap-3 border-b border-[var(--panel-divider)] pb-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#c9a84c]/20">
-              <Plus className="h-5 w-5 text-accent" />
+        <GlassCard className="p-5">
+          <div className="mb-4 flex items-center gap-3 border-b border-[var(--panel-divider)] pb-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
+              <Plus className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold">New study group</h2>
+              <h2 className="text-sm font-semibold text-foreground">Start a study group</h2>
               <p className="mt-0.5 text-xs text-muted">
-                Name your group and add a short description for members.
+                Give your workspace a name and a short focus summary for classmates.
               </p>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-xs font-medium text-muted">Group name</label>
               <Input
-                placeholder="e.g. CS101 Midterm Squad"
+                placeholder="e.g. Organic Chemistry Midterm Cohort"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void createGroup()}
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-muted">Description (optional)</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted">
+                Description (optional)
+              </label>
               <Textarea
                 className="min-h-[72px]"
-                placeholder="What you are studying together"
+                placeholder="Topics, exam dates, or weekly cadence"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
               />
             </div>
           </div>
+
           <div className="mt-4 flex justify-end">
             <Button onClick={() => void createGroup()} disabled={creating || !name.trim()}>
-              {creating ? "Creating…" : "Create group"}
+              {creating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creating…
+                </>
+              ) : (
+                "Create group"
+              )}
             </Button>
           </div>
         </GlassCard>
 
         {groups.length === 0 ? (
-          <GlassCard className="flex flex-col items-center px-6 py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#c9a84c]/15">
-              <Users className="h-6 w-6 text-accent" />
+          <GlassCard className="px-6 py-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+              <Users className="h-6 w-6" />
             </div>
-            <p className="mt-3 text-sm font-medium">No groups yet</p>
-            <p className="mt-1 max-w-sm text-xs text-muted">
-              Create a group above to share notes, tasks, and quizzes with classmates.
+            <p className="mt-3 text-sm font-medium text-foreground">No study groups yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+              Create your first group above to share notes, tasks, and quizzes with classmates.
             </p>
           </GlassCard>
         ) : (
-          <>
-            <GroupListSection
-              title="Active groups"
-              subtitle="Recent activity, open tasks, or chat in the last 7 days"
-              groups={activeGroups}
-              onDelete={(g) => void removeGroup(g)}
-              deletingId={deletingId}
-              emptyMessage="No active groups right now. Open a group or add tasks to see it here."
+          <div className="space-y-5">
+            <SlidingTabs<GroupFilter>
+              layoutId="groups-filter-pill"
+              value={filter}
+              onChange={setFilter}
+              size="sm"
+              ariaLabel="Filter study groups"
+              items={[
+                { value: "all", label: "All groups", count: groups.length },
+                { value: "active", label: "Active", count: activeGroups.length },
+                { value: "quiet", label: "Quiet", count: otherGroups.length },
+              ]}
             />
-            {otherGroups.length > 0 ? (
+
+            {filter !== "quiet" ? (
               <GroupListSection
-                title="Other groups"
-                subtitle="Quiet groups — open anytime to pick back up"
+                title="Active groups"
+                subtitle="Recent discussions, shared files, or open tasks in the last 7 days"
+                groups={activeGroups}
+                onDelete={(g) => void removeGroup(g)}
+                deletingId={deletingId}
+                emptyMessage="No active groups right now. Open a group or add tasks to bring it here."
+              />
+            ) : null}
+
+            {filter !== "active" && otherGroups.length > 0 ? (
+              <GroupListSection
+                title="Quiet groups"
+                subtitle="Open any group to pick up where you left off"
                 groups={otherGroups}
                 onDelete={(g) => void removeGroup(g)}
                 deletingId={deletingId}
               />
+            ) : filter === "quiet" ? (
+              <GroupListSection
+                title="Quiet groups"
+                groups={otherGroups}
+                onDelete={(g) => void removeGroup(g)}
+                deletingId={deletingId}
+                emptyMessage="All of your groups are currently active."
+              />
             ) : null}
-          </>
+          </div>
         )}
       </div>
     </PageShell>

@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, GitBranch, MoreVertical, Plus, Search, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  GitBranch,
+  Loader2,
+  MoreVertical,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -10,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 import { aiApi, mindMapsApi, notesApi, type MindMapRecord, type NoteRecord } from "@/lib/api";
 import { NoteSelect } from "@/components/notes/note-select";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 15;
 
@@ -23,20 +33,27 @@ function MindMapListCard({
   deleting?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      setConfirming(false);
+      return;
+    }
     const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirming(false);
+      }
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [menuOpen]);
 
   return (
-    <GlassCard className="relative h-full p-4 transition hover:border-[#c9a84c]/35">
-      <div ref={menuRef} className="absolute right-2 top-2 z-20">
+    <GlassCard interactive className="relative h-full p-4">
+      <div ref={menuRef} className="absolute right-2.5 top-2.5 z-20">
         <button
           type="button"
           aria-label="Mind map options"
@@ -46,36 +63,50 @@ function MindMapListCard({
             e.stopPropagation();
             setMenuOpen((o) => !o);
           }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)]"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-sm backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
         {menuOpen ? (
-          <div className="absolute right-0 top-full mt-1 min-w-[9rem] overflow-hidden rounded-lg border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl">
+          <div className="absolute right-0 top-full mt-1.5 min-w-[9.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
             <button
               type="button"
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 transition hover:bg-red-500/10"
+              className={cn(
+                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
+                confirming
+                  ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
+                  : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
+              )}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                if (!confirming) {
+                  setConfirming(true);
+                  return;
+                }
                 setMenuOpen(false);
+                setConfirming(false);
                 onDelete(map);
               }}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Delete
+              {confirming ? "Confirm delete" : "Delete"}
             </button>
           </div>
         ) : null}
       </div>
 
       <Link href={`/mind-maps/${map._id}`} className="block">
-        <MindMapCardPreview map={map} />
-        <div className="mt-2 flex items-center gap-2 pr-8">
-          <GitBranch className="h-4 w-4 shrink-0 text-[#c9a84c]" />
-          <h3 className="truncate text-sm font-medium">{map.title}</h3>
+        <div className="overflow-hidden rounded-xl border border-[var(--panel-divider)] bg-[var(--panel-subtle)]/70">
+          <MindMapCardPreview map={map} />
         </div>
-        <p className="mt-1 text-xs text-muted">{map.nodes.length} nodes</p>
+        <div className="mt-3 flex items-center gap-2 pr-8">
+          <GitBranch className="h-4 w-4 shrink-0 text-muted" />
+          <h3 className="truncate text-sm font-semibold text-foreground">{map.title}</h3>
+        </div>
+        <p className="mt-1 font-mono text-xs tabular-nums text-muted">
+          {map.nodes.length} nodes
+        </p>
       </Link>
     </GlassCard>
   );
@@ -146,7 +177,6 @@ export default function MindMapsPage() {
   }
 
   async function removeMap(map: MindMapRecord) {
-    if (!window.confirm(`Delete “${map.title}”?`)) return;
     setDeletingId(map._id);
     setError("");
     try {
@@ -160,47 +190,97 @@ export default function MindMapsPage() {
   }
 
   return (
-    <PageShell inset header={<TopBar title="Mind Maps" subtitle="Visualize your notes and concepts" />}>
+    <PageShell
+      inset
+      header={
+        <TopBar
+          title="Mind Maps"
+          subtitle="Structured visual concept maps generated from your notes"
+        />
+      }
+    >
       <div className="mx-auto w-full max-w-[1680px] space-y-4 pb-3 sm:pb-2">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:gap-3">
-          <div className="relative w-full sm:max-w-[220px]">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-            <input
-              type="search"
-              placeholder="Search…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-2.5 text-xs text-foreground outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-[#c9a84c]/40 sm:h-10"
-            />
+        <GlassCard className="p-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="w-full sm:max-w-[230px]">
+                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Search maps
+                </label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                  <input
+                    type="search"
+                    placeholder="Filter by title…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15"
+                  />
+                </div>
+              </div>
+
+              {notes.length > 0 ? (
+                <div className="w-full sm:max-w-xs sm:flex-1">
+                  <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Source note
+                  </label>
+                  <NoteSelect
+                    notes={notes}
+                    value={noteId}
+                    onChange={(next) => {
+                      setNoteId(next);
+                      setError("");
+                    }}
+                    placeholder="Choose a note"
+                    triggerClassName="h-10 rounded-xl"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <Button
+              className="w-full shrink-0 sm:w-auto"
+              onClick={() => void createMap()}
+              disabled={generating}
+            >
+              {generating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creating…
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  Create mind map
+                </>
+              )}
+            </Button>
           </div>
-          {notes.length > 0 ? (
-            <NoteSelect
-              notes={notes}
-              value={noteId}
-              onChange={setNoteId}
-              placeholder="Select"
-              className="w-full sm:max-w-xs"
-              triggerClassName="h-10 rounded-xl"
-            />
-          ) : null}
-          <Button className="w-full sm:w-auto" onClick={createMap} disabled={generating}>
-            <Plus className="h-4 w-4" />
-            {generating ? "Creating..." : "Create Mind Map"}
-          </Button>
-        </div>
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        </GlassCard>
+
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
+
         {maps.length === 0 ? (
-          <GlassCard>
-            <p className="text-sm text-muted">
-              No mind maps yet. Choose a note and click Create Mind Map to generate an interactive
-              concept tree.
+          <GlassCard className="p-10 text-center">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+              <GitBranch className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-medium text-foreground">No mind maps yet</p>
+            <p className="mt-1 text-xs text-muted">
+              Choose a note above and create your first interactive concept tree.
             </p>
           </GlassCard>
         ) : filteredMaps.length === 0 ? (
-          <p className="text-sm text-muted">No mind maps match your search.</p>
+          <GlassCard className="p-8 text-center">
+            <p className="text-sm text-muted">No mind maps match your search.</p>
+          </GlassCard>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {pageMaps.map((map) => (
                 <MindMapListCard
                   key={map._id}
@@ -213,15 +293,15 @@ export default function MindMapsPage() {
 
             {filteredMaps.length > PAGE_SIZE ? (
               <div className="flex items-center justify-end gap-2">
-                <span className="mr-1 text-xs text-muted">
-                  Page {page} of {totalPages}
+                <span className="mr-1 font-mono text-xs tabular-nums text-muted">
+                  Page {page} / {totalPages}
                 </span>
                 <button
                   type="button"
                   aria-label="Previous page"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -230,7 +310,7 @@ export default function MindMapsPage() {
                   aria-label="Next page"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>

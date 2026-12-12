@@ -1,13 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
+import { Check, Copy, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
-import { GlassCard } from "@/components/ui/glass-card";
 import {
   SummaryOutput,
   type StudySummary,
@@ -21,6 +19,26 @@ type SessionUpload = {
   pageCount: number;
 };
 
+function summaryToPlainText(summary: StudySummary): string {
+  if (typeof summary === "string") return summary;
+  const parts: string[] = [];
+  if (summary.title) parts.push(summary.title);
+  if (summary.quickOverview) parts.push(`Overview\n${summary.quickOverview}`);
+  if (summary.keyPoints?.length) {
+    parts.push(`Key Points\n${summary.keyPoints.map((p) => `- ${p}`).join("\n")}`);
+  }
+  if (summary.definitions?.length) {
+    parts.push(
+      `Key Terms\n${summary.definitions.map((d) => `- ${d.term}: ${d.meaning}`).join("\n")}`
+    );
+  }
+  if (summary.examTips?.length) {
+    parts.push(`Exam Tips\n${summary.examTips.map((t) => `- ${t}`).join("\n")}`);
+  }
+  if (summary.rememberThis) parts.push(`Core Takeaway\n${summary.rememberThis}`);
+  return parts.join("\n\n");
+}
+
 export default function SummariserPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -30,6 +48,9 @@ export default function SummariserPage() {
   const [format, setFormat] = useState<"structured" | "text">("structured");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   async function handleUpload(file: File) {
     setUploading(true);
@@ -51,6 +72,15 @@ export default function SummariserPage() {
 
   function clearUpload() {
     setUpload(null);
+  }
+
+  async function copySummary() {
+    if (!summary) return;
+    try {
+      await navigator.clipboard.writeText(summaryToPlainText(summary));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
   }
 
   async function generate() {
@@ -82,21 +112,32 @@ export default function SummariserPage() {
       header={
         <TopBar
           title="AI Summariser"
-          subtitle="Upload a file or paste text for an exam-ready summary"
+          subtitle="Distill lectures, readings, and slides into an exam-ready brief"
         />
       }
     >
       <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto pb-2 pt-1 lg:overflow-hidden">
-        {error ? <p className="mb-2 shrink-0 text-sm text-red-400">{error}</p> : null}
+        {error ? (
+          <div className="mb-3 shrink-0 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2">
-          <div className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-2xl">
-            <div className="flex shrink-0 items-center gap-2 border-b border-[var(--panel-border)] px-4 py-3">
-              <FileText className="h-4 w-4 text-[#e2b96f]" />
-              <h2 className="text-sm font-medium">Source for this summary</h2>
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
+          <section className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-3xl">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-muted" />
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                  Source material
+                </h2>
+              </div>
+              <span className="font-mono text-xs tabular-nums text-muted">
+                {wordCount} {wordCount === 1 ? "word" : "words"}
+              </span>
             </div>
 
-            <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
               <input
                 ref={inputRef}
                 type="file"
@@ -110,107 +151,134 @@ export default function SummariserPage() {
               />
 
               {upload ? (
-                <div className="flex items-start gap-3 rounded-xl border border-[#c9a84c]/35 bg-[#c9a84c]/10 p-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#c9a84c]/25">
-                    <FileText className="h-6 w-6 text-[#f0d08a]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{upload.title}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-                      <Badge variant="muted">{upload.fileType}</Badge>
-                      <span>{upload.pageCount} pages</span>
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
+                      <FileText className="h-5 w-5" />
                     </div>
-                    <p className="mt-2 text-xs text-muted">
-                      Ready to summarise. Upload another file to replace this one.
-                    </p>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">{upload.title}</p>
+                      <p className="mt-0.5 font-mono text-[11px] uppercase tabular-nums text-muted">
+                        {upload.fileType} · {upload.pageCount} pages
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={clearUpload}
-                    className="shrink-0 rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-foreground"
-                    aria-label="Remove uploaded file"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={uploading}
+                      onClick={() => inputRef.current?.click()}
+                    >
+                      Replace
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={clearUpload}
+                      className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      aria-label="Remove uploaded file"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <GlassCard
-                  className="flex flex-col items-center justify-center border-dashed py-8 sm:py-10"
+                <div
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
                     const file = e.dataTransfer.files?.[0];
                     if (file) void handleUpload(file);
                   }}
+                  className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--input-border)] bg-[var(--panel-subtle)]/75 px-5 py-7 text-center transition hover:border-[var(--foreground)]/30"
                 >
-                  <Upload className="mb-3 h-8 w-8 text-[#c9a84c]" />
-                  <p className="max-w-xs text-center text-sm text-muted">
-                    Upload a PDF, DOCX, PPT, or image to summarise
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
+                    <Upload className="h-5 w-5" />
+                  </div>
+                  <p className="text-sm font-medium text-foreground">
+                    Drop a PDF, DOCX, PPTX, or image
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    Use a file alone or combine it with pasted notes below
                   </p>
                   <Button
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     className="mt-4"
                     disabled={uploading}
                     onClick={() => inputRef.current?.click()}
                   >
-                    <Upload className="h-4 w-4" />
-                    {uploading ? "Uploading..." : "Choose file"}
+                    {uploading ? "Uploading…" : "Choose file"}
                   </Button>
-                </GlassCard>
+                </div>
               )}
 
-              {upload ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={uploading}
-                  onClick={() => inputRef.current?.click()}
-                >
-                  <Upload className="h-4 w-4" />
-                  Replace with another file
-                </Button>
-              ) : null}
-
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted">
-                  Or paste text
-                </label>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-medium text-muted">Or paste notes</label>
+                  {text.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setText("")}
+                      className="text-xs text-muted transition hover:text-foreground"
+                    >
+                      Clear
+                    </button>
+                  ) : null}
+                </div>
                 <Textarea
-                  className="min-h-[140px] resize-none sm:min-h-[160px]"
-                  placeholder="Paste lecture notes or an excerpt. You can use this alone or together with an uploaded file."
+                  className="min-h-[160px] resize-none leading-relaxed sm:min-h-[190px]"
+                  placeholder="Paste lecture notes, textbook passages, or an outline…"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />
               </div>
             </div>
 
-            <div className="shrink-0 border-t border-[var(--panel-border)] p-4">
+            <div className="shrink-0 border-t border-[var(--panel-divider)] p-4">
               <Button className="w-full" onClick={() => void generate()} disabled={pending}>
                 {pending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating...
+                    Distilling brief…
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    Generate study summary
+                    Generate study brief
                   </>
                 )}
               </Button>
             </div>
-          </div>
+          </section>
 
-          <div className="glass-panel flex min-h-[280px] flex-col overflow-hidden rounded-2xl ring-1 ring-[#c9a84c]/15 lg:min-h-0">
-            <div className="flex items-center gap-2 border-b border-[var(--panel-border)] px-4 py-3">
-              <Sparkles className="h-4 w-4 text-[#e2b96f]" />
-              <h2 className="text-sm font-medium">Student summary</h2>
+          <section className="glass-panel flex min-h-[300px] flex-col overflow-hidden rounded-3xl lg:min-h-0">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-muted" />
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                  Study brief
+                </h2>
+              </div>
+              {summary ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  onClick={() => void copySummary()}
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "Copied" : "Copy brief"}
+                </Button>
+              ) : null}
             </div>
             <div className="min-h-0 flex-1">
               <SummaryOutput summary={summary} format={format} />
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </PageShell>

@@ -37,7 +37,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 backdrop-blur-md",
+        "scrollbar-none inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 backdrop-blur-md",
         className
       )}
     >
@@ -52,7 +52,7 @@ export function SlidingTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              "relative z-10 inline-flex items-center justify-center gap-1.5 rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              "relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
               size === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2 text-sm",
               active ? "text-[var(--primary-fg)]" : "text-muted hover:text-foreground"
             )}

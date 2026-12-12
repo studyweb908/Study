@@ -57,17 +57,21 @@ function OptionGroup({
               className={cn(
                 "flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition",
                 selected
-                  ? "border-violet-500 bg-violet-600/25 text-foreground shadow-sm shadow-violet-900/20"
-                  : "border-white/10 bg-white/5 text-foreground/90 hover:border-violet-500/40 hover:bg-white/[0.07]"
+                  ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground/90 hover:border-[var(--foreground)]/30 hover:bg-[var(--panel-hover)]"
               )}
             >
               <span
                 className={cn(
                   "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2",
-                  selected ? "border-violet-400 bg-violet-500" : "border-muted bg-transparent"
+                  selected
+                    ? "border-[var(--primary-fg)] bg-transparent"
+                    : "border-muted bg-transparent"
                 )}
               >
-                {selected ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                {selected ? (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary-fg)]" />
+                ) : null}
               </span>
               <span className="leading-relaxed">{opt.label}</span>
             </button>
@@ -103,17 +107,17 @@ function OptionReview({
             className={cn(
               "flex items-start gap-3 rounded-xl border px-4 py-3 text-sm",
               isCorrectOption
-                ? "border-emerald-500/50 bg-emerald-500/10 text-foreground"
+                ? "border-emerald-500/45 bg-emerald-500/10 text-foreground"
                 : userWasWrong
                   ? "border-red-500/40 bg-red-500/10 text-foreground"
-                  : "border-white/10 bg-white/[0.03] text-foreground/80"
+                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground/80"
             )}
           >
             <span className="mt-0.5 shrink-0">
               {isCorrectOption ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               ) : userWasWrong ? (
-                <XCircle className="h-4 w-4 text-red-400" />
+                <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
               ) : (
                 <CircleDot className="h-4 w-4 text-muted" />
               )}
@@ -121,10 +125,14 @@ function OptionReview({
             <div className="min-w-0 flex-1">
               <span className="leading-relaxed">{opt.label}</span>
               {isCorrectOption ? (
-                <span className="ml-2 text-xs font-medium text-emerald-400">Correct answer</span>
+                <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  Correct answer
+                </span>
               ) : null}
               {userWasWrong ? (
-                <span className="ml-2 text-xs font-medium text-red-400">Your choice</span>
+                <span className="ml-2 text-xs font-medium text-red-700 dark:text-red-400">
+                  Your choice
+                </span>
               ) : null}
             </div>
           </li>
@@ -157,14 +165,16 @@ function AnswerReviewBlock({
               : "border-red-500/35 bg-red-500/10"
         )}
       >
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Your answer</p>
+        <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+          Your answer
+        </p>
         <p className="mt-1 text-sm leading-relaxed text-foreground">
           {userAnswer.trim() || "—"}
         </p>
       </div>
       {showCorrect ? (
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-emerald-400/90">
+          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
             Correct answer
           </p>
           <p className="mt-1 text-sm leading-relaxed text-foreground">{correctAnswer}</p>
@@ -177,7 +187,7 @@ function AnswerReviewBlock({
 function QuestionStatusBadge({ status }: { status: ReturnType<typeof resultStatus> }) {
   if (status === "correct") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
         <CheckCircle2 className="h-3.5 w-3.5" />
         Correct
       </span>
@@ -185,7 +195,7 @@ function QuestionStatusBadge({ status }: { status: ReturnType<typeof resultStatu
   }
   if (status === "partial") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
         <AlertCircle className="h-3.5 w-3.5" />
         Partial credit
       </span>
@@ -193,7 +203,7 @@ function QuestionStatusBadge({ status }: { status: ReturnType<typeof resultStatu
   }
   if (status === "incorrect") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-300">
+      <span className="inline-flex items-center gap-1 rounded-full border border-red-500/35 bg-red-500/12 px-2.5 py-0.5 text-xs font-medium text-red-700 dark:text-red-300">
         <XCircle className="h-3.5 w-3.5" />
         Incorrect
       </span>
@@ -269,7 +279,7 @@ export default function QuizAttemptPage() {
     return (
       <Textarea
         className="mt-4 min-h-[100px]"
-        placeholder="Type your answer..."
+        placeholder="Type your answer…"
         value={answers[index]}
         onChange={(e) => setAnswer(index, e.target.value)}
       />
@@ -350,7 +360,11 @@ export default function QuizAttemptPage() {
   }
 
   if (!quiz && !error) {
-    return <p className="text-sm text-muted">Loading quiz...</p>;
+    return (
+      <PageShell inset>
+        <p className="text-sm text-muted">Loading quiz…</p>
+      </PageShell>
+    );
   }
 
   const total = quiz?.questions.length ?? 0;
@@ -358,73 +372,87 @@ export default function QuizAttemptPage() {
 
   return (
     <PageShell scrollBody={false} inset>
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <header className="shrink-0 border-b border-white/10 pb-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <Link
-              href="/quizzes"
-              className="mb-2 inline-flex items-center gap-1 text-xs text-violet-300 hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              All quizzes
-            </Link>
-            <h1 className="text-xl font-semibold tracking-tight">{quiz?.title || "Quiz"}</h1>
-            <p className="text-sm text-muted">
-              {isReview
-                ? `Review · ${correctCount} of ${total} fully correct`
-                : `${answeredCount} of ${total} answered`}
-            </p>
-          </div>
-          {isReview ? (
-            <div className="flex flex-col items-end gap-2 sm:flex-row sm:items-center">
-              <GlassCard className="flex items-center gap-3 px-4 py-2.5">
-                <div
-                  className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold",
-                    score >= 70
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : score >= 50
-                        ? "bg-amber-500/20 text-amber-300"
-                        : "bg-red-500/20 text-red-300"
-                  )}
-                >
-                  {score}%
-                </div>
-                <div className="text-left">
-                  <p className="text-xs text-muted">Overall score</p>
-                  <p className="text-sm font-semibold">
-                    {score >= 70 ? "Well done" : score >= 50 ? "Keep practicing" : "Review answers below"}
-                  </p>
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <header className="shrink-0 border-b border-[var(--panel-divider)] pb-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <Link
+                href="/quizzes"
+                className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                All quizzes
+              </Link>
+              <h1 className="text-xl font-semibold tracking-tight text-foreground">
+                {quiz?.title || "Quiz"}
+              </h1>
+              <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
+                {isReview
+                  ? `Review · ${correctCount} of ${total} fully correct`
+                  : `${answeredCount} of ${total} answered`}
+              </p>
+            </div>
+
+            {isReview ? (
+              <GlassCard className="px-4 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={cn(
+                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-mono text-sm font-bold tabular-nums",
+                      score >= 70
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : score >= 50
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          : "bg-red-500/15 text-red-700 dark:text-red-300"
+                    )}
+                  >
+                    {score}%
+                  </div>
+                  <div className="text-left">
+                    <p className="text-[11px] uppercase tracking-[0.1em] text-muted">
+                      Overall score
+                    </p>
+                    <p className="text-sm font-semibold text-foreground">
+                      {score >= 70
+                        ? "Well done"
+                        : score >= 50
+                          ? "Keep practicing"
+                          : "Review answers below"}
+                    </p>
+                  </div>
                 </div>
               </GlassCard>
+            ) : null}
+          </div>
+
+          {total > 0 && !isReview ? (
+            <div className="mt-3.5 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                style={{ width: `${(answeredCount / total) * 100}%` }}
+              />
             </div>
           ) : null}
-        </div>
-        {total > 0 && !isReview ? (
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500 transition-all"
-              style={{ width: `${(answeredCount / total) * 100}%` }}
-            />
+
+          {isReview ? (
+            <p className="mt-3 text-xs text-muted">
+              Green marks the correct option or answer. Review your responses below before leaving.
+            </p>
+          ) : null}
+        </header>
+
+        {error ? (
+          <div className="mt-2.5 shrink-0 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-sm text-red-600 dark:text-red-400">
+            {error}
           </div>
         ) : null}
-        {isReview ? (
-          <p className="mt-3 text-xs text-muted">
-            Green marks the correct option or answer. Compare your responses before leaving this page.
-          </p>
-        ) : null}
-      </header>
 
-      {error ? <p className="mt-2 shrink-0 text-sm text-red-400">{error}</p> : null}
-
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-4">
-        <div className="space-y-4">
-          {quiz?.questions.map((q, i) => {
-            const result = results?.find((r) => r.index === i);
-            const status = resultStatus(result);
-            const borderAccent =
-              !isReview
+        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-4">
+          <div className="space-y-4">
+            {quiz?.questions.map((q, i) => {
+              const result = results?.find((r) => r.index === i);
+              const status = resultStatus(result);
+              const borderAccent = !isReview
                 ? ""
                 : status === "correct"
                   ? "ring-1 ring-emerald-500/30"
@@ -432,63 +460,69 @@ export default function QuizAttemptPage() {
                     ? "ring-1 ring-amber-500/30"
                     : "ring-1 ring-red-500/25";
 
-            return (
-              <GlassCard key={`${q.prompt}-${i}`} className={borderAccent}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="text-xs uppercase tracking-wide text-muted">
-                    Question {i + 1} · {q.type.replace("_", " ")}
+              return (
+                <GlassCard key={`${q.prompt}-${i}`} className={borderAccent}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
+                      Question {i + 1} · {q.type.replace("_", " ")}
+                    </p>
+                    {isReview ? <QuestionStatusBadge status={status} /> : null}
+                  </div>
+                  <p className="mt-2 text-base font-medium leading-relaxed text-foreground">
+                    {q.prompt}
                   </p>
-                  {isReview ? <QuestionStatusBadge status={status} /> : null}
-                </div>
-                <p className="mt-2 text-base font-medium leading-relaxed text-foreground">
-                  {q.prompt}
-                </p>
-                {isReview ? renderReview(q, i, result) : renderInput(q, i)}
-                {isReview && result ? (
-                  <p className="mt-3 text-xs text-muted">Points earned: {result.points} / 100</p>
-                ) : null}
-              </GlassCard>
-            );
-          })}
+                  {isReview ? renderReview(q, i, result) : renderInput(q, i)}
+                  {isReview && result ? (
+                    <p className="mt-3 font-mono text-xs tabular-nums text-muted">
+                      Points earned: {result.points} / 100
+                    </p>
+                  ) : null}
+                </GlassCard>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <footer className="shrink-0 border-t border-[var(--panel-border)] bg-[var(--surface)]/95 pb-1 pt-3 backdrop-blur-md">
-        {isReview ? (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button className="w-full sm:w-auto" variant="secondary" onClick={() => router.push("/quizzes")}>
-              Back to quizzes
-            </Button>
-            <Button
-              className="w-full sm:w-auto"
-              variant="ghost"
-              disabled={retrying}
-              onClick={() => void tryAgainWithNewQuestions()}
-            >
-              {retrying ? (
+        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-1 pt-3 backdrop-blur-xl">
+          {isReview ? (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                className="w-full sm:w-auto"
+                variant="secondary"
+                onClick={() => router.push("/quizzes")}
+              >
+                Back to quizzes
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                variant="ghost"
+                disabled={retrying}
+                onClick={() => void tryAgainWithNewQuestions()}
+              >
+                {retrying ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    New questions…
+                  </>
+                ) : (
+                  "Try again"
+                )}
+              </Button>
+            </div>
+          ) : (
+            <Button className="w-full" onClick={() => void submit()} disabled={submitting || !quiz}>
+              {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  New questions…
+                  Submitting…
                 </>
               ) : (
-                "Try again"
+                "Submit quiz"
               )}
             </Button>
-          </div>
-        ) : (
-          <Button className="w-full" onClick={() => void submit()} disabled={submitting || !quiz}>
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Submitting...
-              </>
-            ) : (
-              "Submit quiz"
-            )}
-          </Button>
-        )}
-      </footer>
-    </div>
+          )}
+        </footer>
+      </div>
     </PageShell>
   );
 }

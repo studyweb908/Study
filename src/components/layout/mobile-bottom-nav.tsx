@@ -100,20 +100,35 @@ export function MobileBottomNav() {
                     href={item.href}
                     prefetch={false}
                     onClick={() => setOpenPathname(null)}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2.5 text-center transition",
+                      "flex min-h-[4.75rem] flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2.5 text-center transition",
                       active
-                        ? "border-transparent bg-[var(--primary)] text-[var(--primary-fg)] shadow-md"
-                        : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
+                        ? "border-foreground/20 bg-[var(--surface-elevated)] text-foreground"
+                        : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground/80 hover:bg-[var(--panel-hover)] hover:text-foreground"
                     )}
                   >
-                    <Icon
+                    <span
                       className={cn(
-                        "h-5 w-5 shrink-0",
-                        active ? "text-[var(--primary-fg)]" : "text-foreground"
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors",
+                        active
+                          ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                          : "text-foreground"
                       )}
-                    />
-                    <span className="line-clamp-2 text-[11px] font-medium leading-tight">
+                    >
+                      <Icon
+                        className="h-[19px] w-[19px] shrink-0"
+                        strokeWidth={active ? 2.25 : 1.85}
+                        fill={active ? "currentColor" : "none"}
+                        fillOpacity={active ? 0.22 : 0}
+                      />
+                    </span>
+                    <span
+                      className={cn(
+                        "line-clamp-2 text-[11px] leading-tight",
+                        active ? "font-semibold text-foreground" : "font-medium"
+                      )}
+                    >
                       {item.label}
                     </span>
                   </Link>
@@ -141,22 +156,34 @@ export function MobileBottomNav() {
                 onClick={() => setOpenPathname(null)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative z-10 flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors",
-                  active ? "text-[var(--primary-fg)]" : "text-muted hover:text-foreground"
+                  "flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 transition-colors",
+                  active ? "text-foreground" : "text-muted hover:text-foreground"
                 )}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="mobile-bottom-active-indicator"
-                    transition={indicatorTransition}
-                    className="absolute inset-0 -z-10 rounded-2xl bg-[var(--primary)] shadow-sm"
+                <span
+                  className={cn(
+                    "relative z-10 flex h-8 w-11 items-center justify-center rounded-2xl transition-colors",
+                    active ? "text-[var(--primary-fg)]" : "text-current"
+                  )}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="mobile-bottom-active-indicator"
+                      transition={indicatorTransition}
+                      className="absolute inset-0 -z-10 rounded-2xl bg-[var(--primary)] shadow-sm"
+                    />
+                  ) : null}
+                  <Icon
+                    className="h-[19px] w-[19px] shrink-0"
+                    strokeWidth={active ? 2.25 : 1.85}
+                    fill={active ? "currentColor" : "none"}
+                    fillOpacity={active ? 0.22 : 0}
                   />
-                ) : null}
-                <Icon className="h-5 w-5 shrink-0" />
+                </span>
                 <span
                   className={cn(
                     "max-w-full truncate whitespace-nowrap text-[11px] leading-none",
-                    active ? "font-semibold" : "font-medium"
+                    active ? "font-semibold text-foreground" : "font-medium"
                   )}
                 >
                   {item.label}
@@ -173,24 +200,38 @@ export function MobileBottomNav() {
               setOpenPathname((prev) => (prev === pathname ? null : pathname))
             }
             className={cn(
-              "relative z-10 flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors",
+              "flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1 transition-colors",
               moreOpen || moreActive
-                ? "text-[var(--primary-fg)]"
+                ? "text-foreground"
                 : "text-muted hover:text-foreground"
             )}
           >
-            {moreOpen || moreActive ? (
-              <motion.span
-                layoutId="mobile-bottom-active-indicator"
-                transition={indicatorTransition}
-                className="absolute inset-0 -z-10 rounded-2xl bg-[var(--primary)] shadow-sm"
+            <span
+              className={cn(
+                "relative z-10 flex h-8 w-11 items-center justify-center rounded-2xl transition-colors",
+                moreOpen || moreActive ? "text-[var(--primary-fg)]" : "text-current"
+              )}
+            >
+              {moreOpen || moreActive ? (
+                <motion.span
+                  layoutId="mobile-bottom-active-indicator"
+                  transition={indicatorTransition}
+                  className="absolute inset-0 -z-10 rounded-2xl bg-[var(--primary)] shadow-sm"
+                />
+              ) : null}
+              <LayoutGrid
+                className="h-[19px] w-[19px] shrink-0"
+                strokeWidth={moreOpen || moreActive ? 2.25 : 1.85}
+                fill={moreOpen || moreActive ? "currentColor" : "none"}
+                fillOpacity={moreOpen || moreActive ? 0.22 : 0}
               />
-            ) : null}
-            <LayoutGrid className="h-5 w-5 shrink-0" />
+            </span>
             <span
               className={cn(
                 "max-w-full truncate whitespace-nowrap text-[11px] leading-none",
-                moreOpen || moreActive ? "font-semibold" : "font-medium"
+                moreOpen || moreActive
+                  ? "font-semibold text-foreground"
+                  : "font-medium"
               )}
             >
               More

@@ -2,12 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { ActivitySubNav } from "@/components/activity/activity-subnav";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { progressApi } from "@/lib/api";
+
+function topicBarColor(score: number) {
+  if (score >= 70) return "bg-emerald-600/80 dark:bg-emerald-400/80";
+  if (score >= 50) return "bg-amber-600/80 dark:bg-amber-400/80";
+  return "bg-red-600/80 dark:bg-red-400/80";
+}
 
 export default function WeakTopicsPage() {
   const [topics, setTopics] = useState<
@@ -31,36 +38,60 @@ export default function WeakTopicsPage() {
       inset
       header={
         <TopBar
-          title="Weak topic analysis"
-          subtitle="Topics to review based on quiz performance"
+          title="Weak Topic Analysis"
+          subtitle="Topics to prioritise based on recent quiz scores"
         />
       }
     >
-      <div className="space-y-4 pb-2">
+      <div className="space-y-4 pb-3 sm:pb-2">
         <ActivitySubNav />
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
-        <GlassCard className="p-4">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-medium">All weak topics</h2>
+
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
+
+        <GlassCard className="p-5">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">All weak topics</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Retake a quiz directly to raise mastery on any topic below
+              </p>
+            </div>
             <Button variant="secondary" size="sm" asChild>
-              <Link href="/quizzes">Practice quizzes</Link>
+              <Link href="/quizzes">
+                Practice quizzes
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </Button>
           </div>
+
           {loading ? (
-            <p className="text-sm text-muted">Loading…</p>
+            <p className="py-4 text-sm text-muted">Loading weak topics…</p>
           ) : topics.length === 0 ? (
-            <p className="text-sm text-muted">Complete quizzes to see weak topics.</p>
+            <p className="py-6 text-center text-sm text-muted">
+              Complete quizzes to identify weak topics.
+            </p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {topics.map((t) => (
                 <li key={t.quizId}>
-                  <div className="mb-1 flex justify-between text-sm">
-                    <span>{t.topic}</span>
-                    <span className="text-muted">{t.score}%</span>
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+                    <Link
+                      href={`/quizzes/${t.quizId}`}
+                      className="min-w-0 truncate font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                      {t.topic}
+                    </Link>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                      {t.score}%
+                    </span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-red-500/80 to-amber-500/80"
+                      className={`h-full rounded-full transition-all duration-300 ${topicBarColor(t.score)}`}
                       style={{ width: `${t.score}%` }}
                     />
                   </div>

@@ -60,6 +60,7 @@ export type QuizRecord = {
   difficulty: string;
   noteId?: string;
   questions: QuizQuestion[];
+  attempts?: { score: number; takenAt: string }[];
 };
 
 export type StudySummary = {

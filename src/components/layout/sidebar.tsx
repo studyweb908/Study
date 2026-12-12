@@ -213,11 +213,9 @@ export function Sidebar() {
           }
         }}
         className={cn(
-          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] px-3 py-3.5",
+          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] px-3 py-3.5 text-foreground",
           "transition-[width,background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-          isExpanded
-            ? "glass-rail-expanded w-[248px] text-[#f6f3ef]"
-            : "glass-rail w-[74px] text-foreground"
+          isExpanded ? "glass-rail-expanded w-[248px]" : "glass-rail w-[74px]"
         )}
       >
         <div className="shrink-0 pb-2">
@@ -226,24 +224,14 @@ export function Sidebar() {
             prefetch={false}
             aria-label="StudyWeb Home"
             title={isExpanded ? undefined : "StudyWeb"}
-            className={cn(
-              "group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
-              isExpanded
-                ? "hover:bg-white/10 focus-visible:ring-white/60"
-                : "hover:bg-[var(--panel-hover)] focus-visible:ring-[var(--primary)]"
-            )}
+            className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center">
-              <BrandEmblem
-                className={cn(
-                  "h-9 w-9 transition-transform duration-150 group-hover/brand:scale-105",
-                  isExpanded && "invert brightness-110 contrast-125"
-                )}
-              />
+              <BrandEmblem className="h-9 w-9 transition-transform duration-150 group-hover/brand:scale-105" />
             </span>
             <span
               className={cn(
-                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-[#f6f3ef]",
+                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-foreground",
                 "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
                 isExpanded
                   ? "translate-x-0 opacity-100"
@@ -272,42 +260,41 @@ export function Sidebar() {
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group/item relative z-10 flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
-                  isExpanded
-                    ? active
-                      ? "text-[#141414] focus-visible:ring-white/70"
-                      : "text-white/78 hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
-                    : active
-                      ? "text-[var(--primary-fg)] focus-visible:ring-[var(--primary)]"
-                      : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:ring-[var(--primary)]"
+                  "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                  active
+                    ? "text-foreground"
+                    : "text-foreground/72 hover:bg-[var(--panel-hover)] hover:text-foreground"
                 )}
               >
-                {active ? (
-                  <motion.span
-                    layoutId="sidebar-active-indicator"
-                    transition={indicatorTransition}
-                    className={cn(
-                      "absolute inset-0 -z-10 rounded-2xl transition-colors duration-200",
-                      isExpanded
-                        ? "bg-[#f6f3ef] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
-                        : "bg-[var(--primary)] shadow-sm"
-                    )}
-                  />
-                ) : null}
                 <span className="flex h-10 w-12 shrink-0 items-center justify-center">
-                  <Icon
+                  <span
                     className={cn(
-                      "h-[19px] w-[19px] transition-transform duration-150",
-                      !active && "group-hover/item:scale-105"
+                      "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
+                      active
+                        ? "text-[var(--primary-fg)]"
+                        : "text-current group-hover/item:scale-105"
                     )}
-                    strokeWidth={active ? 2.2 : 1.85}
-                  />
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="sidebar-active-indicator"
+                        transition={indicatorTransition}
+                        className="absolute inset-0 -z-10 rounded-xl bg-[var(--primary)] shadow-sm"
+                      />
+                    ) : null}
+                    <Icon
+                      className="h-[19px] w-[19px] transition-transform duration-150"
+                      strokeWidth={active ? 2.25 : 1.85}
+                      fill={active ? "currentColor" : "none"}
+                      fillOpacity={active ? 0.22 : 0}
+                    />
+                  </span>
                 </span>
                 <span
                   className={cn(
                     "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
                     "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-                    active ? "font-semibold" : "font-medium",
+                    active ? "font-semibold text-foreground" : "font-medium",
                     isExpanded
                       ? "translate-x-0 opacity-100"
                       : "pointer-events-none -translate-x-2 opacity-0"
@@ -320,12 +307,7 @@ export function Sidebar() {
           })}
         </nav>
 
-        <div
-          className={cn(
-            "shrink-0 space-y-1 border-t pt-2.5 transition-colors duration-200",
-            isExpanded ? "border-white/12" : "border-[var(--panel-divider)]"
-          )}
-        >
+        <div className="shrink-0 space-y-1 border-t border-[var(--panel-divider)] pt-2.5 transition-colors duration-200">
           <Link
             href="/settings"
             prefetch={false}
@@ -333,42 +315,41 @@ export function Sidebar() {
             title={isExpanded ? undefined : "Settings"}
             aria-current={settingsActive ? "page" : undefined}
             className={cn(
-              "group/item relative z-10 flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
-              isExpanded
-                ? settingsActive
-                  ? "text-[#141414] focus-visible:ring-white/70"
-                  : "text-white/78 hover:bg-white/10 hover:text-white focus-visible:ring-white/60"
-                : settingsActive
-                  ? "text-[var(--primary-fg)] focus-visible:ring-[var(--primary)]"
-                  : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:ring-[var(--primary)]"
+              "group/item flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              settingsActive
+                ? "text-foreground"
+                : "text-foreground/72 hover:bg-[var(--panel-hover)] hover:text-foreground"
             )}
           >
-            {settingsActive ? (
-              <motion.span
-                layoutId="sidebar-active-indicator"
-                transition={indicatorTransition}
-                className={cn(
-                  "absolute inset-0 -z-10 rounded-2xl transition-colors duration-200",
-                  isExpanded
-                    ? "bg-[#f6f3ef] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
-                    : "bg-[var(--primary)] shadow-sm"
-                )}
-              />
-            ) : null}
             <span className="flex h-10 w-12 shrink-0 items-center justify-center">
-              <Settings
+              <span
                 className={cn(
-                  "h-[19px] w-[19px] transition-transform duration-150",
-                  !settingsActive && "group-hover/item:scale-105"
+                  "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
+                  settingsActive
+                    ? "text-[var(--primary-fg)]"
+                    : "text-current group-hover/item:scale-105"
                 )}
-                strokeWidth={settingsActive ? 2.2 : 1.85}
-              />
+              >
+                {settingsActive ? (
+                  <motion.span
+                    layoutId="sidebar-active-indicator"
+                    transition={indicatorTransition}
+                    className="absolute inset-0 -z-10 rounded-xl bg-[var(--primary)] shadow-sm"
+                  />
+                ) : null}
+                <Settings
+                  className="h-[19px] w-[19px] transition-transform duration-150"
+                  strokeWidth={settingsActive ? 2.25 : 1.85}
+                  fill={settingsActive ? "currentColor" : "none"}
+                  fillOpacity={settingsActive ? 0.22 : 0}
+                />
+              </span>
             </span>
             <span
               className={cn(
                 "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
                 "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-                settingsActive ? "font-semibold" : "font-medium",
+                settingsActive ? "font-semibold text-foreground" : "font-medium",
                 isExpanded
                   ? "translate-x-0 opacity-100"
                   : "pointer-events-none -translate-x-2 opacity-0"
@@ -383,12 +364,7 @@ export function Sidebar() {
             prefetch={false}
             aria-label="Profile settings"
             title={isExpanded ? undefined : user?.name || "Demo Student"}
-            className={cn(
-              "group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2",
-              isExpanded
-                ? "hover:bg-white/10 focus-visible:ring-white/60"
-                : "hover:bg-[var(--panel-hover)] focus-visible:ring-[var(--primary)]"
-            )}
+            className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           >
             <span className="flex h-11 w-12 shrink-0 items-center justify-center">
               <UserAvatar
@@ -407,10 +383,10 @@ export function Sidebar() {
                   : "pointer-events-none -translate-x-2 opacity-0"
               )}
             >
-              <span className="truncate text-[13px] font-semibold leading-tight text-[#f6f3ef]">
+              <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
                 {user?.name || "Demo Student"}
               </span>
-              <span className="truncate text-[11px] leading-tight text-white/60">
+              <span className="truncate text-[11px] leading-tight text-muted">
                 Profile &amp; account
               </span>
             </span>

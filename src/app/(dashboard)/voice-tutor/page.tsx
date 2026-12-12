@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Bot,
   Loader2,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
   Sparkles,
   User,
@@ -32,6 +34,12 @@ type SpeechRecognitionLike = {
   onerror: ((event: Event) => void) | null;
   onend: (() => void) | null;
 };
+
+const QUICK_PROMPTS = [
+  "Explain cellular respiration simply",
+  "Quiz me on the French Revolution",
+  "Compare mitosis and meiosis",
+];
 
 function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   if (typeof window === "undefined") return null;
@@ -270,7 +278,7 @@ export default function VoiceTutorPage() {
     setPending(true);
     setPhase("thinking");
     setError("");
-    setStatus("StudyWeb is preparing a clear explanation…");
+    setStatus("Preparing a clear explanation…");
     try {
       const { reply: aiReply } = await aiApi.chat(question);
       if (!mountedRef.current) return;
@@ -347,7 +355,7 @@ export default function VoiceTutorPage() {
     }, 200);
     setListening(true);
     setPhase("listening");
-    setStatus("Mic is on — speak your full question, then press Stop.");
+    setStatus("Mic is active — speak your full question, then press Stop.");
   }
 
   async function stopRecordingAndAsk() {
@@ -476,8 +484,8 @@ export default function VoiceTutorPage() {
     await startRecording();
   }
 
-  async function askTyped() {
-    const text = typed.trim() || transcript.trim();
+  async function askTyped(customPrompt?: string) {
+    const text = (customPrompt ?? typed).trim() || transcript.trim();
     if (!text) {
       setError("Type a question or use the microphone first.");
       return;
@@ -487,159 +495,203 @@ export default function VoiceTutorPage() {
     await askAi(text);
   }
 
-  const bars = Array.from({ length: 12 }, (_, i) => {
-    const boosted = Math.min(1, level * 8);
-    const threshold = (i + 1) / 14;
-    const active = listening && boosted > threshold * 0.2;
-    const height = active ? 8 + Math.min(28, boosted * 36 * (1 + (i % 3) * 0.15)) : 6;
+  const boostedLevel = Math.min(1, level * 8);
+  const bars = Array.from({ length: 16 }, (_, i) => {
+    const centerWeight = 1 - Math.abs(i - 7.5) / 9;
+    const active = listening && boostedLevel > 0.04;
+    const height = active
+      ? 8 + Math.min(30, boostedLevel * 38 * centerWeight * (0.85 + (i % 3) * 0.12))
+      : 6 + Math.round(centerWeight * 4);
     return height;
   });
+
+  const lensScale = listening ? 1 + Math.min(0.14, boostedLevel * 0.16) : 1;
 
   return (
     <PageShell
       inset
-      header={<TopBar title="Voice Tutor" subtitle="Guided voice sessions with StudyWeb" />}
+      header={
+        <TopBar
+          title="Voice Tutor"
+          subtitle="Spoken Q&A with live acoustic response and voice playback"
+        />
+      }
     >
       <div className="mx-auto w-full max-w-5xl space-y-4 pb-3 sm:pb-2">
         {error ? (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
-          </p>
+          </div>
         ) : null}
 
-        <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-          <GlassCard className="flex flex-col items-center p-5 text-center sm:p-8">
-            <div className="relative mb-5 sm:mb-6">
-              <div
-                className={cn(
-                  "absolute inset-0 rounded-full bg-[#c9a84c]/20 blur-2xl",
-                  listening && "animate-pulse"
-                )}
-              />
-              <div
-                className={cn(
-                  "relative flex h-28 w-28 items-center justify-center rounded-full border border-[#c9a84c]/40 bg-gradient-to-br from-[#c9a84c]/30 to-[#8a6420]/20 sm:h-36 sm:w-36",
-                  listening && "ring-2 ring-[#e2b96f]/45"
-                )}
-              >
-                {pending || phase === "transcribing" || phase === "thinking" ? (
-                  <Loader2 className="h-11 w-11 animate-spin text-[#e2b96f] sm:h-14 sm:w-14" />
-                ) : listening ? (
-                  <Waves className="h-11 w-11 text-[#e2b96f] sm:h-14 sm:w-14" />
-                ) : phase === "done" ? (
-                  <Sparkles className="h-11 w-11 text-[#e2b96f] sm:h-14 sm:w-14" />
-                ) : (
-                  <Volume2 className="h-11 w-11 text-[#e2b96f] sm:h-14 sm:w-14" />
-                )}
-              </div>
-            </div>
-
-            <div className="mb-4 flex h-10 items-end justify-center gap-1">
-              {bars.map((h, i) => (
-                <span
-                  key={i}
-                  className={cn(
-                    "w-1.5 rounded-full transition-all duration-75",
-                    listening ? "bg-[#e2b96f]" : "bg-[#c9a84c]/25"
-                  )}
-                  style={{ height: `${h}px` }}
-                />
-              ))}
-            </div>
-
-            <h2 className="text-lg font-semibold">
-              {phase === "listening"
-                ? "Listening"
-                : phase === "transcribing"
-                  ? "Transcribing"
-                  : phase === "thinking"
-                    ? "Thinking"
-                    : phase === "done"
-                      ? "Answer ready"
-                      : "Ready when you are"}
-            </h2>
-            <p className="mt-2 max-w-sm text-sm text-muted">{status}</p>
-            {listening ? (
-              <p className="mt-1 text-xs text-[#e2b96f]/80">
-                Recording {Math.max(1, Math.round(recordMs / 1000))}s
-                {peakLevel > 0.02 ? " · voice detected" : " · speak louder"}
-              </p>
-            ) : null}
-
-            <Button
-              className="mt-6 w-full max-w-[14rem] sm:mt-7 sm:w-auto sm:min-w-[11rem]"
-              size="lg"
-              variant={listening ? "danger" : "default"}
-              disabled={pending}
-              onClick={() => void toggleListen()}
-            >
-              {listening ? (
-                <>
-                  <MicOff className="h-4 w-4" />
-                  Stop &amp; continue
-                </>
-              ) : pending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Working…
-                </>
-              ) : (
-                <>
-                  <Mic className="h-4 w-4" />
-                  {phase === "done" || phase === "error" ? "Ask again" : "Start listening"}
-                </>
-              )}
-            </Button>
-
-            <div className="mt-6 w-full max-w-md border-t border-[var(--panel-divider)] pt-5">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void askTyped();
+        <div className="grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
+          <GlassCard className="p-6 sm:p-8">
+            <div className="flex flex-col items-center text-center">
+              <div className="relative mb-6 flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
+                <motion.div
+                  aria-hidden="true"
+                  animate={{
+                    scale: listening ? lensScale * 1.12 : 1,
+                    opacity: listening ? 0.55 : 0.28,
                   }}
-                  placeholder="Type your question…"
-                  disabled={pending || listening}
-                  className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-foreground outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-[#c9a84c]/40"
+                  transition={{ type: "spring", stiffness: 220, damping: 24 }}
+                  className="absolute inset-0 rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] backdrop-blur-md"
                 />
-                <Button
+                <motion.div
+                  aria-hidden="true"
+                  animate={{
+                    scale: listening ? lensScale * 1.05 : 1,
+                    opacity: listening ? 0.8 : 0.5,
+                  }}
+                  transition={{ type: "spring", stiffness: 260, damping: 22 }}
+                  className="absolute inset-4 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)]/55 shadow-inner backdrop-blur-xl"
+                />
+                <motion.button
                   type="button"
-                  size="sm"
-                  className="h-10 shrink-0"
-                  disabled={pending || listening || (!typed.trim() && !transcript.trim())}
-                  onClick={() => void askTyped()}
+                  disabled={pending}
+                  onClick={() => void toggleListen()}
+                  whileTap={{ scale: 0.96 }}
+                  aria-label={listening ? "Stop listening" : "Start listening"}
+                  className={cn(
+                    "relative z-10 flex h-28 w-28 items-center justify-center rounded-full border transition-all sm:h-32 sm:w-32",
+                    listening
+                      ? "border-red-500/45 bg-red-500/12 text-red-600 shadow-lg dark:text-red-400"
+                      : "border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-foreground shadow-md hover:border-[var(--foreground)]/30"
+                  )}
                 >
-                  <Send className="h-4 w-4" />
-                  Ask
-                </Button>
+                  {pending || phase === "transcribing" || phase === "thinking" ? (
+                    <Loader2 className="h-10 w-10 animate-spin sm:h-12 sm:w-12" />
+                  ) : listening ? (
+                    <Waves className="h-10 w-10 sm:h-12 sm:w-12" />
+                  ) : phase === "done" ? (
+                    <Sparkles className="h-10 w-10 sm:h-12 sm:w-12" />
+                  ) : (
+                    <Volume2 className="h-10 w-10 sm:h-12 sm:w-12" />
+                  )}
+                </motion.button>
+              </div>
+
+              <div className="mb-5 flex h-10 items-end justify-center gap-1" aria-hidden="true">
+                {bars.map((h, i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      "w-1 rounded-full transition-all duration-75",
+                      listening ? "bg-foreground" : "bg-foreground/20"
+                    )}
+                    style={{ height: `${h}px` }}
+                  />
+                ))}
+              </div>
+
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {phase === "listening"
+                  ? "Listening"
+                  : phase === "transcribing"
+                    ? "Transcribing"
+                    : phase === "thinking"
+                      ? "Composing explanation"
+                      : phase === "done"
+                        ? "Answer ready"
+                        : "Ready when you are"}
+              </h2>
+              <p className="mt-1.5 max-w-sm text-sm text-muted">{status}</p>
+              {listening ? (
+                <p className="mt-1.5 font-mono text-xs tabular-nums text-foreground/80">
+                  {Math.max(1, Math.round(recordMs / 1000))}s
+                  {peakLevel > 0.02 ? " · voice detected" : " · speak closer"}
+                </p>
+              ) : null}
+
+              <Button
+                className="mt-6 w-full max-w-[14rem] sm:w-auto sm:min-w-[12rem]"
+                size="lg"
+                variant={listening ? "danger" : "default"}
+                disabled={pending}
+                onClick={() => void toggleListen()}
+              >
+                {listening ? (
+                  <>
+                    <MicOff className="h-4 w-4" />
+                    Stop &amp; ask
+                  </>
+                ) : pending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Working…
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-4 w-4" />
+                    {phase === "done" || phase === "error" ? "Ask again" : "Start listening"}
+                  </>
+                )}
+              </Button>
+
+              <div className="mt-6 w-full max-w-md border-t border-[var(--panel-divider)] pt-5">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void askTyped();
+                    }}
+                    placeholder="Or type a question…"
+                    disabled={pending || listening}
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-10 shrink-0 px-4"
+                    disabled={pending || listening || (!typed.trim() && !transcript.trim())}
+                    onClick={() => void askTyped()}
+                  >
+                    <Send className="h-4 w-4" />
+                    Ask
+                  </Button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                  {QUICK_PROMPTS.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={pending || listening}
+                      onClick={() => void askTyped(q)}
+                      className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 text-xs text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </GlassCard>
 
-          <div className="flex flex-col gap-3">
-            <GlassCard className="flex-1 p-4 sm:p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c9a84c]/15 text-[#e2b96f]">
+          <div className="flex flex-col gap-4">
+            <GlassCard className="flex-1 p-5">
+              <div className="mb-3 flex items-center gap-2.5 border-b border-[var(--panel-divider)] pb-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <User className="h-4 w-4" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">Your question</p>
+                  <p className="text-sm font-semibold text-foreground">Your question</p>
                   <p className="text-[11px] text-muted">
-                    {listening ? "Live transcript while you speak…" : "Captured speech or typed input"}
+                    {listening ? "Listening live…" : "Captured speech or typed prompt"}
                   </p>
                 </div>
               </div>
               {transcript ? (
-                <p className="rounded-xl border border-[#c9a84c]/20 bg-[#c9a84c]/8 px-3 py-3 text-sm leading-relaxed text-[#f0d08a]">
+                <p className="text-sm leading-relaxed text-foreground">
                   {transcript}
-                  {listening ? <span className="ml-1 animate-pulse text-[#e2b96f]">▌</span> : null}
+                  {listening ? <span className="ml-1 opacity-60">▌</span> : null}
                 </p>
               ) : (
-                <p className="rounded-xl border border-dashed border-[var(--panel-border)] px-3 py-6 text-center text-sm text-muted">
+                <p className="py-6 text-center text-sm text-muted">
                   {listening
-                    ? "Speak now… text may appear live, or after Stop."
+                    ? "Speak now — transcript appears live or once you stop."
                     : phase === "transcribing"
                       ? "Turning speech into text…"
                       : "Your question will appear here."}
@@ -647,28 +699,42 @@ export default function VoiceTutorPage() {
               )}
             </GlassCard>
 
-            <GlassCard className="flex-[1.2] p-4 sm:p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c9a84c]/15 text-[#e2b96f]">
-                  <Bot className="h-4 w-4" />
+            <GlassCard className="flex-[1.25] p-5">
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
+                    <Bot className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Tutor response</p>
+                    <p className="text-[11px] text-muted">Spoken aloud and transcribed</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold">StudyWeb answer</p>
-                  <p className="text-[11px] text-muted">Spoken aloud and shown as text</p>
-                </div>
+                {reply ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={() => speakText(reply)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Replay
+                  </Button>
+                ) : null}
               </div>
               {pending || phase === "transcribing" || phase === "thinking" ? (
-                <div className="flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-6 text-sm text-muted">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#e2b96f]" />
+                <div className="flex items-center gap-2.5 py-6 text-sm text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin text-foreground" />
                   {phase === "transcribing" ? "Transcribing voice…" : "Preparing answer…"}
                 </div>
               ) : reply ? (
-                <p className="max-h-[280px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-3 text-sm leading-relaxed text-foreground">
+                <p className="scrollbar-thin max-h-[280px] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
                   {reply}
                 </p>
               ) : (
-                <p className="rounded-xl border border-dashed border-[var(--panel-border)] px-3 py-6 text-center text-sm text-muted">
-                  The AI reply will appear here after you ask.
+                <p className="py-6 text-center text-sm text-muted">
+                  The spoken reply will appear here once you ask a question.
                 </p>
               )}
             </GlassCard>

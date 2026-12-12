@@ -1,21 +1,38 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as Tabs from "@radix-ui/react-tabs";
-import { Camera, Eye, EyeOff, Lock, UserRound } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Camera, Eye, EyeOff, Lock, Moon, Palette, Sun, UserRound } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { authApi } from "@/lib/api";
 import { isDemoEmail } from "@/lib/demo-seed";
+import { getIndexedDirection } from "@/lib/route-transition";
 import { useAuth } from "@/components/providers/auth-provider";
-import { useTheme } from "@/components/providers/theme-provider";
+import { useTheme, type ThemeMode } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
-const tabTrigger =
-  "rounded-lg px-4 py-2 text-sm text-muted transition data-[state=active]:bg-[#c9a84c] data-[state=active]:text-[#1a1408] data-[state=active]:font-medium";
+type SettingsTab = "account" | "notifications";
+const TAB_ORDER: SettingsTab[] = ["account", "notifications"];
+
+const tabPanelVariants = {
+  enter: (direction: number) => ({
+    x: direction >= 0 ? 24 : -24,
+    opacity: 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+  },
+  exit: (direction: number) => ({
+    x: direction >= 0 ? -24 : 24,
+    opacity: 0,
+  }),
+};
 
 function PasswordField({
   label,
@@ -56,8 +73,11 @@ function PasswordField({
 
 export default function SettingsPage() {
   const { user, setUser, refreshUser } = useAuth();
-  const { theme: themeMode } = useTheme();
+  const { theme: themeMode, setTheme } = useTheme();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [activeTab, setActiveTab] = useState<SettingsTab>("account");
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   const [name, setName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -110,6 +130,14 @@ export default function SettingsPage() {
       })
       .catch(() => {});
   }, [setUser]);
+
+  function handleTabChange(nextTab: SettingsTab) {
+    if (nextTab === activeTab) return;
+    setTabDirection(
+      getIndexedDirection(TAB_ORDER.indexOf(activeTab), TAB_ORDER.indexOf(nextTab))
+    );
+    setActiveTab(nextTab);
+  }
 
   async function saveAccount() {
     setError("");
@@ -199,247 +227,331 @@ export default function SettingsPage() {
     .toUpperCase();
 
   return (
-    <PageShell inset header={<TopBar title="Profile Settings" subtitle="Manage your account and alerts" />}>
-      <div className="mx-auto w-full max-w-3xl space-y-4 pb-2">
+    <PageShell
+      inset
+      header={
+        <TopBar
+          title="Settings"
+          subtitle="Manage your profile, appearance, and study notifications"
+        />
+      }
+    >
+      <div className="mx-auto w-full max-w-3xl space-y-4 pb-3 sm:pb-2">
         {error ? (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
-          </p>
+          </div>
         ) : null}
         {message ? (
-          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300">
             {message}
-          </p>
+          </div>
         ) : null}
 
-        <Tabs.Root defaultValue="account">
-          <Tabs.List className="mb-4 grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 sm:flex sm:w-fit">
-            <Tabs.Trigger value="account" className={tabTrigger}>
-              Account
-            </Tabs.Trigger>
-            <Tabs.Trigger value="notifications" className={tabTrigger}>
-              Notifications
-            </Tabs.Trigger>
-          </Tabs.List>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SlidingTabs<SettingsTab>
+            layoutId="settings-tab-indicator"
+            value={activeTab}
+            onChange={handleTabChange}
+            ariaLabel="Settings sections"
+            items={[
+              { value: "account", label: "Account" },
+              { value: "notifications", label: "Notifications" },
+            ]}
+          />
+        </div>
 
-          <Tabs.Content value="account" className="outline-none">
-            <GlassCard className="space-y-6 p-5 sm:p-6">
-              <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
-                <div className="relative">
-                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-[#f0d08a] via-[#c9a84c] to-[#8a6420] text-xl font-bold text-[#1a1408] shadow-md shadow-[#c9a84c]/25">
-                    {avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      initials
-                    )}
-                  </div>
-                  {!isGoogle ? (
-                    <button
-                      type="button"
-                      aria-label="Upload profile photo"
-                      disabled={uploading}
-                      onClick={() => fileRef.current?.click()}
-                      className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-[#e2b96f] shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60"
-                    >
-                      {uploading ? (
-                        <span className="h-3.5 w-3.5 animate-pulse rounded-full bg-[#c9a84c]" />
-                      ) : (
-                        <Camera className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  ) : null}
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="hidden"
-                    onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="truncate text-base font-semibold">{name || user?.name || "Your profile"}</h2>
-                  <p className="truncate text-sm text-muted">{user?.email}</p>
-                  <p className="mt-1 text-xs text-muted">
-                    {isGoogle
-                      ? "Signed in with Google — profile photo synced from your Google account."
-                      : avatarUrl
-                        ? "Custom profile photo"
-                        : "Add a profile photo to personalize your account."}
-                  </p>
-                  {!isGoogle ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="mt-2"
-                      disabled={uploading}
-                      onClick={() => fileRef.current?.click()}
-                    >
-                      <Camera className="h-3.5 w-3.5" />
-                      {uploading ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
-                    </Button>
-                  ) : (
-                    <span className="mt-2 inline-flex items-center rounded-full border border-[#c9a84c]/30 bg-[#c9a84c]/10 px-2.5 py-1 text-[11px] font-medium text-[#e2b96f]">
-                      Google account
-                    </span>
-                  )}
-                </div>
-              </div>
+        <div className="overflow-hidden">
+          <AnimatePresence mode="wait" initial={false} custom={tabDirection}>
+            {activeTab === "account" ? (
+              <motion.div
+                key="account"
+                custom={tabDirection}
+                variants={tabPanelVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <GlassCard className="p-5 sm:p-6">
+                  <div className="space-y-6">
+                    <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
+                      <div className="relative">
+                        <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            initials
+                          )}
+                        </div>
+                        {!isGoogle ? (
+                          <button
+                            type="button"
+                            aria-label="Upload profile photo"
+                            disabled={uploading}
+                            onClick={() => fileRef.current?.click()}
+                            className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60"
+                          >
+                            <Camera className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                        <input
+                          ref={fileRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
+                        />
+                      </div>
 
-              <section className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <UserRound className="h-4 w-4 text-[#c9a84c]" />
-                  <h3 className="text-sm font-semibold">Personal details</h3>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-1">
-                    <label className="mb-1.5 block text-xs font-medium text-muted">Full name</label>
-                    <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <label className="mb-1.5 block text-xs font-medium text-muted">Email</label>
-                    <Input value={user?.email || ""} disabled />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
-                    <Input
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value)}
-                      placeholder="A short line about your study goals"
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {isGoogle ? (
-                <section className="space-y-2 border-t border-[var(--panel-divider)] pt-5">
-                  <div className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-[#c9a84c]" />
-                    <h3 className="text-sm font-semibold">Password</h3>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted">
-                    You signed in with Google, so password changes are managed in your Google account.
-                  </p>
-                </section>
-              ) : isDemoUser ? (
-                <section className="space-y-2 border-t border-[var(--panel-divider)] pt-5">
-                  <div className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-[#c9a84c]" />
-                    <h3 className="text-sm font-semibold">Demo Mode</h3>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted">
-                    You are testing StudyWeb as a Demo User. Personal details, photo, and notification preferences can be edited freely without a password.
-                  </p>
-                </section>
-              ) : (
-                <section className="space-y-4 border-t border-[var(--panel-divider)] pt-5">
-                  <div className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-[#c9a84c]" />
-                    <div>
-                      <h3 className="text-sm font-semibold">Password</h3>
-                      <p className="text-xs text-muted">Leave blank if you don&apos;t want to change it.</p>
-                    </div>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <PasswordField
-                      label="Current password"
-                      value={password}
-                      onChange={setPassword}
-                      placeholder="Enter current password"
-                    />
-                    <PasswordField
-                      label="New password"
-                      value={newPassword}
-                      onChange={setNewPassword}
-                      placeholder="Enter new password"
-                    />
-                  </div>
-                </section>
-              )}
-
-              <div className="flex justify-end border-t border-[var(--panel-divider)] pt-5">
-                <Button className="w-full sm:w-auto" onClick={() => void saveAccount()} disabled={saving || !name.trim()}>
-                  {saving ? "Saving…" : "Save changes"}
-                </Button>
-              </div>
-            </GlassCard>
-          </Tabs.Content>
-
-          <Tabs.Content value="notifications" className="outline-none">
-            <GlassCard className="space-y-1 p-5 sm:p-6">
-              <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
-                <h2 className="text-sm font-semibold text-foreground">Notification preferences</h2>
-                <p className="mt-1 text-xs text-muted">
-                  Choose which alerts StudyWeb can send you. You can change these anytime.
-                </p>
-              </div>
-              {(
-                [
-                  {
-                    key: "studyReminders" as const,
-                    title: "Study reminders",
-                    description:
-                      "Get notified when a planner task is due so you stay on track with your schedule.",
-                  },
-                  {
-                    key: "quizResults" as const,
-                    title: "Quiz results",
-                    description:
-                      "Receive updates when a quiz is completed, including your score and weak topics.",
-                  },
-                  {
-                    key: "groupMessages" as const,
-                    title: "Group messages",
-                    description:
-                      "Stay informed about new messages, announcements, and activity in your study groups.",
-                  },
-                  {
-                    key: "weeklyReport" as const,
-                    title: "Weekly progress report",
-                    description:
-                      "A summary of your study activity, progress, and goals at the end of each week.",
-                  },
-                ]
-              ).map((item) => {
-                const on = notifPrefs[item.key];
-                return (
-                  <div
-                    key={item.key}
-                    className="flex items-start justify-between gap-4 rounded-xl px-2 py-3.5 transition hover:bg-[var(--panel-subtle)] sm:px-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground">{item.title}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{item.description}</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={`${item.title}: ${on ? "On" : "Off"}`}
-                      onClick={() => toggleNotif(item.key)}
-                      className={cn(
-                        "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition",
-                        on ? "bg-[#c9a84c]" : "bg-white/15"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "inline-block h-4 w-4 rounded-full bg-white shadow transition",
-                          on ? "translate-x-6" : "translate-x-1"
+                      <div className="min-w-0 flex-1">
+                        <h2 className="truncate text-base font-semibold text-foreground">
+                          {name || user?.name || "Your profile"}
+                        </h2>
+                        <p className="truncate text-sm text-muted">{user?.email}</p>
+                        <p className="mt-1 text-xs text-muted">
+                          {isGoogle
+                            ? "Signed in with Google — profile photo synced automatically."
+                            : avatarUrl
+                              ? "Custom profile photo"
+                              : "Upload a portrait to personalize your workspace."}
+                        </p>
+                        {!isGoogle ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="mt-2.5"
+                            disabled={uploading}
+                            onClick={() => fileRef.current?.click()}
+                          >
+                            <Camera className="h-3.5 w-3.5" />
+                            {uploading ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
+                          </Button>
+                        ) : (
+                          <span className="mt-2 inline-flex items-center rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                            Google account
+                          </span>
                         )}
+                      </div>
+                    </div>
+
+                    <section className="space-y-4">
+                      <div className="flex items-center gap-2">
+                        <UserRound className="h-4 w-4 text-muted" />
+                        <h3 className="text-sm font-semibold text-foreground">Personal details</h3>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1.5 block text-xs font-medium text-muted">
+                            Full name
+                          </label>
+                          <Input
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Your name"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1.5 block text-xs font-medium text-muted">
+                            Email
+                          </label>
+                          <Input value={user?.email || ""} disabled />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
+                          <Input
+                            value={bio}
+                            onChange={(e) => setBio(e.target.value)}
+                            placeholder="A short note about your study goals"
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--panel-divider)] pt-5">
+                      <div className="flex items-start gap-2.5">
+                        <Palette className="mt-0.5 h-4 w-4 text-muted" />
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+                          <p className="mt-0.5 text-xs text-muted">
+                            Switch between daylight frosted glass and dark obsidian glass.
+                          </p>
+                        </div>
+                      </div>
+                      <SlidingTabs<ThemeMode>
+                        layoutId="settings-theme-indicator"
+                        value={themeMode}
+                        onChange={(mode) => setTheme(mode)}
+                        size="sm"
+                        ariaLabel="Workspace theme"
+                        items={[
+                          { value: "light", label: "Light", icon: Sun },
+                          { value: "dark", label: "Dark", icon: Moon },
+                        ]}
                       />
-                    </button>
+                    </section>
+
+                    {isGoogle ? (
+                      <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
+                        <div className="flex items-center gap-2">
+                          <Lock className="h-4 w-4 text-muted" />
+                          <h3 className="text-sm font-semibold text-foreground">Password</h3>
+                        </div>
+                        <p className="text-xs leading-relaxed text-muted">
+                          Password management is handled through your Google account.
+                        </p>
+                      </section>
+                    ) : isDemoUser ? (
+                      <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
+                        <div className="flex items-center gap-2">
+                          <Lock className="h-4 w-4 text-muted" />
+                          <h3 className="text-sm font-semibold text-foreground">Demo profile</h3>
+                        </div>
+                        <p className="text-xs leading-relaxed text-muted">
+                          You are signed in with the demo workspace. Profile details, photo, theme,
+                          and notification preferences can be edited freely.
+                        </p>
+                      </section>
+                    ) : (
+                      <section className="space-y-4 border-t border-[var(--panel-divider)] pt-5">
+                        <div className="flex items-center gap-2">
+                          <Lock className="h-4 w-4 text-muted" />
+                          <div>
+                            <h3 className="text-sm font-semibold text-foreground">Password</h3>
+                            <p className="text-xs text-muted">
+                              Leave blank to keep your current password.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <PasswordField
+                            label="Current password"
+                            value={password}
+                            onChange={setPassword}
+                            placeholder="Enter current password"
+                          />
+                          <PasswordField
+                            label="New password"
+                            value={newPassword}
+                            onChange={setNewPassword}
+                            placeholder="Enter new password"
+                          />
+                        </div>
+                      </section>
+                    )}
+
+                    <div className="flex justify-end border-t border-[var(--panel-divider)] pt-5">
+                      <Button
+                        className="w-full sm:w-auto"
+                        onClick={() => void saveAccount()}
+                        disabled={saving || !name.trim()}
+                      >
+                        {saving ? "Saving…" : "Save changes"}
+                      </Button>
+                    </div>
                   </div>
-                );
-              })}
-            </GlassCard>
-          </Tabs.Content>
-        </Tabs.Root>
+                </GlassCard>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="notifications"
+                custom={tabDirection}
+                variants={tabPanelVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <GlassCard className="p-5 sm:p-6">
+                  <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
+                    <h2 className="text-sm font-semibold text-foreground">
+                      Notification preferences
+                    </h2>
+                    <p className="mt-1 text-xs text-muted">
+                      Choose which study alerts and summaries StudyWeb surfaces for you.
+                    </p>
+                  </div>
+
+                  <div className="divide-y divide-[var(--panel-divider)]">
+                    {(
+                      [
+                        {
+                          key: "studyReminders" as const,
+                          title: "Study reminders",
+                          description:
+                            "Get notified when a scheduled planner task is approaching.",
+                        },
+                        {
+                          key: "quizResults" as const,
+                          title: "Quiz results",
+                          description:
+                            "Receive updates when a quiz finishes, including score and weak topics.",
+                        },
+                        {
+                          key: "groupMessages" as const,
+                          title: "Group messages",
+                          description:
+                            "Stay informed about new discussions, notes, and announcements in your study groups.",
+                        },
+                        {
+                          key: "weeklyReport" as const,
+                          title: "Weekly progress digest",
+                          description:
+                            "A concise recap of study hours, quiz mastery, and completed tasks each week.",
+                        },
+                      ]
+                    ).map((item) => {
+                      const on = notifPrefs[item.key];
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-start justify-between gap-4 py-4 first:pt-1 last:pb-1"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-foreground">{item.title}</p>
+                            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                              {item.description}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={on}
+                            aria-label={`${item.title}: ${on ? "On" : "Off"}`}
+                            onClick={() => toggleNotif(item.key)}
+                            className={cn(
+                              "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors",
+                              on
+                                ? "border-[var(--primary)] bg-[var(--primary)]"
+                                : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
+                            )}
+                          >
+                            <motion.span
+                              layout
+                              transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                              className={cn(
+                                "inline-block h-4 w-4 rounded-full shadow-sm",
+                                on
+                                  ? "ml-auto bg-[var(--primary-fg)]"
+                                  : "mr-auto bg-foreground/45"
+                              )}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </GlassCard>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
     </PageShell>
   );

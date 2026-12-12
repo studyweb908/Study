@@ -18,37 +18,53 @@ export default function PlannerWeekPage() {
     <PageShell
       inset
       header={
-        <TopBar title="This week" subtitle="Current Mon–Sun week · previous week clears automatically" />
+        <TopBar
+          title="This Week"
+          subtitle="Current Mon–Sun schedule · resets automatically each Monday"
+        />
       }
     >
-      <div className="space-y-4 pb-2">
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
-        <GlassCard className="p-4">
+      <div className="space-y-4 pb-3 sm:pb-2">
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
+
+        <GlassCard className="p-5">
           <PlannerSubNav />
-          <div className="mb-4 border-b border-white/5 pb-4">
-            <h2 className="text-sm font-medium">Week schedule</h2>
-            <p className="mt-0.5 text-xs text-muted">
+
+          <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
+            <h2 className="text-sm font-semibold text-foreground">Week overview</h2>
+            <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
               {weekDays[0]?.dateLabel} – {weekDays[6]?.dateLabel} · {weekTasks.length} task
               {weekTasks.length === 1 ? "" : "s"}
             </p>
           </div>
-          <div className="space-y-6">
+
+          <div className="divide-y divide-[var(--panel-divider)]">
             {weekDays.map((day) => (
               <section
                 key={`${day.weekday}-${day.dateLabel}`}
-                className={cn(day.isPast && "opacity-55")}
+                className={cn(
+                  "py-5 first:pt-0 last:pb-0",
+                  day.isPast && "opacity-60"
+                )}
               >
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3
-                    className={cn(
-                      "text-sm font-medium",
-                      day.isToday ? "text-[#e2b96f]" : "text-foreground"
-                    )}
-                  >
-                    {day.weekdayLong}
-                    {day.isToday ? " · Today" : ""}
-                  </h3>
-                  <span className="text-xs text-muted">{day.dateLabel}</span>
+                <div className="mb-3 flex items-baseline justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {day.weekdayLong}
+                    </h3>
+                    {day.isToday ? (
+                      <span className="rounded-md bg-[var(--primary)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--primary-fg)]">
+                        Today
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="font-mono text-xs tabular-nums text-muted">
+                    {day.dateLabel}
+                  </span>
                 </div>
                 <PlannerTaskList
                   tasks={day.tasks}
