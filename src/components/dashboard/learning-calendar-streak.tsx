@@ -30,8 +30,9 @@ const INTENSITY_STYLES: Record<0 | 1 | 2 | 3, string> = {
 };
 
 type LearningCalendarStreakProps = {
-  viewYear: number;
-  viewMonth: number;
+  today: Date | null;
+  viewYear: number | null;
+  viewMonth: number | null;
   selectedDateKey: string;
   onChangeMonth: (year: number, month: number) => void;
   onSelectDate: (dateKey: string) => void;
@@ -40,7 +41,11 @@ type LearningCalendarStreakProps = {
   streak: StreakSummary;
 };
 
+const EMPTY_WEEK_PLACEHOLDERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const EMPTY_GRID_SLOTS = Array.from({ length: 35 }, (_, i) => i);
+
 export function LearningCalendarStreak({
+  today,
   viewYear,
   viewMonth,
   selectedDateKey,
@@ -50,35 +55,43 @@ export function LearningCalendarStreak({
   activityMap,
   streak,
 }: LearningCalendarStreakProps) {
-  const today = useMemo(() => new Date(), []);
-  const todayKey = toLocalDateKey(today)!;
-  const isViewingCurrentMonth =
-    viewYear === today.getFullYear() && viewMonth === today.getMonth();
+  const todayKey = today ? toLocalDateKey(today) : null;
+  const isReady =
+    today !== null && viewYear !== null && viewMonth !== null && todayKey !== null;
 
-  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {
-    month: "long",
-    year: "numeric",
-  });
+  const isViewingCurrentMonth =
+    isReady && viewYear === today.getFullYear() && viewMonth === today.getMonth();
+
+  const monthLabel = isReady
+    ? new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+      })
+    : "Calendar";
 
   const gridCells = useMemo(
-    () => buildCalendarMonthGrid(viewYear, viewMonth, activityMap, today),
-    [viewYear, viewMonth, activityMap, today]
+    () =>
+      isReady
+        ? buildCalendarMonthGrid(viewYear, viewMonth, activityMap, today)
+        : [],
+    [isReady, viewYear, viewMonth, activityMap, today]
   );
 
-  const selectedSummary = activityMap.get(selectedDateKey);
-  const selectedDateLabel = parseLocalDateKey(selectedDateKey).toLocaleDateString(
-    undefined,
-    {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    }
-  );
+  const selectedSummary = selectedDateKey ? activityMap.get(selectedDateKey) : undefined;
+  const selectedDateLabel =
+    isReady && selectedDateKey
+      ? parseLocalDateKey(selectedDateKey).toLocaleDateString(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        })
+      : "Today";
 
   const weekActiveCount = streak.weekDays.filter((d) => d.active).length;
   const weekPercent = Math.round((weekActiveCount / 7) * 100);
 
   function goPrevMonth() {
+    if (!isReady) return;
     if (viewMonth === 0) {
       onChangeMonth(viewYear - 1, 11);
     } else {
@@ -87,6 +100,7 @@ export function LearningCalendarStreak({
   }
 
   function goNextMonth() {
+    if (!isReady) return;
     if (viewMonth === 11) {
       onChangeMonth(viewYear + 1, 0);
     } else {
@@ -116,7 +130,7 @@ export function LearningCalendarStreak({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {!isViewingCurrentMonth || selectedDateKey !== todayKey ? (
+            {isReady && (!isViewingCurrentMonth || selectedDateKey !== todayKey) ? (
               <button
                 type="button"
                 onClick={onResetToToday}
@@ -130,8 +144,9 @@ export function LearningCalendarStreak({
             <button
               type="button"
               onClick={goPrevMonth}
+              disabled={!isReady}
               aria-label="Previous month"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -146,8 +161,9 @@ export function LearningCalendarStreak({
             <button
               type="button"
               onClick={goNextMonth}
+              disabled={!isReady}
               aria-label="Next month"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -166,67 +182,75 @@ export function LearningCalendarStreak({
         </div>
 
         <div className="grid grid-cols-7 gap-1.5" role="grid" aria-label={monthLabel}>
-          {gridCells.map((cell) => {
-            const isSelected = cell.dateKey === selectedDateKey;
-            const ariaDesc = `${cell.date.toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-            })}, ${cell.activityCount} study ${
-              cell.activityCount === 1 ? "activity" : "activities"
-            }${cell.tasksTotal > 0 ? `, ${cell.tasksTotal} planned` : ""}`;
+          {isReady
+            ? gridCells.map((cell) => {
+                const isSelected = cell.dateKey === selectedDateKey;
+                const ariaDesc = `${cell.date.toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })}, ${cell.activityCount} study ${
+                  cell.activityCount === 1 ? "activity" : "activities"
+                }${cell.tasksTotal > 0 ? `, ${cell.tasksTotal} planned` : ""}`;
 
-            return (
-              <button
-                key={cell.dateKey}
-                type="button"
-                onClick={() => onSelectDate(cell.dateKey)}
-                aria-label={ariaDesc}
-                aria-pressed={isSelected}
-                className={cn(
-                  "relative flex h-10 flex-col items-center justify-center rounded-xl border text-xs font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-                  cell.inCurrentMonth ? "opacity-100" : "opacity-35",
-                  INTENSITY_STYLES[cell.intensity],
-                  isSelected
-                    ? "border-[var(--primary)] ring-1 ring-[var(--primary)]"
-                    : cell.isToday
-                      ? "border-foreground/45"
-                      : "border-transparent"
-                )}
-              >
-                <span className="font-mono leading-none">{cell.dayNumber}</span>
-                {cell.tasksTotal > 0 || cell.isToday ? (
-                  <span className="mt-1 flex items-center gap-0.5 text-[9px] leading-none">
-                    {cell.tasksTotal > 0 ? (
-                      <span
-                        className={cn(
-                          "font-mono",
-                          cell.intensity === 3 ? "opacity-90" : "text-muted"
-                        )}
-                      >
-                        {cell.tasksDone}/{cell.tasksTotal}
-                      </span>
-                    ) : (
-                      <span
-                        className={cn(
-                          "font-medium",
-                          cell.intensity === 3 ? "opacity-95" : "text-foreground/75"
-                        )}
-                      >
-                        Today
-                      </span>
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    onClick={() => onSelectDate(cell.dateKey)}
+                    aria-label={ariaDesc}
+                    aria-pressed={isSelected}
+                    className={cn(
+                      "relative flex h-10 flex-col items-center justify-center rounded-xl border text-xs font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                      cell.inCurrentMonth ? "opacity-100" : "opacity-35",
+                      INTENSITY_STYLES[cell.intensity],
+                      isSelected
+                        ? "border-[var(--primary)] ring-1 ring-[var(--primary)]"
+                        : cell.isToday
+                          ? "border-foreground/45"
+                          : "border-transparent"
                     )}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+                  >
+                    <span className="font-mono leading-none">{cell.dayNumber}</span>
+                    {cell.tasksTotal > 0 || cell.isToday ? (
+                      <span className="mt-1 flex items-center gap-0.5 text-[9px] leading-none">
+                        {cell.tasksTotal > 0 ? (
+                          <span
+                            className={cn(
+                              "font-mono",
+                              cell.intensity === 3 ? "opacity-90" : "text-muted"
+                            )}
+                          >
+                            {cell.tasksDone}/{cell.tasksTotal}
+                          </span>
+                        ) : (
+                          <span
+                            className={cn(
+                              "font-medium",
+                              cell.intensity === 3 ? "opacity-95" : "text-foreground/75"
+                            )}
+                          >
+                            Today
+                          </span>
+                        )}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })
+            : EMPTY_GRID_SLOTS.map((slot) => (
+                <div
+                  key={slot}
+                  aria-hidden="true"
+                  className="h-10 rounded-xl bg-[var(--panel-subtle)] opacity-50"
+                />
+              ))}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--panel-divider)] pt-3.5 text-xs">
           <div className="min-w-0 flex-1" data-testid="selected-day-summary">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-semibold text-foreground">{selectedDateLabel}</span>
-              {selectedDateKey === todayKey ? (
+              {isReady && selectedDateKey === todayKey ? (
                 <span className="text-muted">· Today</span>
               ) : null}
               <span className="text-muted">
@@ -336,46 +360,61 @@ export function LearningCalendarStreak({
             </div>
 
             <div className="grid grid-cols-7 gap-1.5">
-              {streak.weekDays.map((day) => {
-                const stateLabel = day.active
-                  ? "Completed"
-                  : day.isToday
-                    ? "Today, pending"
-                    : day.isFuture
-                      ? "Upcoming"
-                      : "Missed";
+              {streak.weekDays.length > 0
+                ? streak.weekDays.map((day) => {
+                    const stateLabel = day.active
+                      ? "Completed"
+                      : day.isToday
+                        ? "Today, pending"
+                        : day.isFuture
+                          ? "Upcoming"
+                          : "Missed";
 
-                return (
-                  <button
-                    key={day.dateKey}
-                    type="button"
-                    onClick={() => onSelectDate(day.dateKey)}
-                    aria-label={`${day.shortLabel} ${day.dayNumber}: ${stateLabel}`}
-                    className={cn(
-                      "flex min-h-[3.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-                      day.active
-                        ? "border-emerald-600/35 bg-emerald-500/15 text-foreground dark:border-emerald-400/35 dark:bg-emerald-400/15"
-                        : day.isToday
-                          ? "border-foreground/40 bg-[var(--panel-subtle)] text-foreground"
-                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted opacity-75 hover:opacity-100"
-                    )}
-                  >
-                    <span className="font-mono text-[10px] font-medium">
-                      {day.shortLabel.slice(0, 2)}
-                    </span>
-                    <span
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px]",
-                        day.active
-                          ? "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-neutral-950"
-                          : "border border-current/25"
-                      )}
+                    return (
+                      <button
+                        key={day.dateKey}
+                        type="button"
+                        onClick={() => onSelectDate(day.dateKey)}
+                        aria-label={`${day.shortLabel} ${day.dayNumber}: ${stateLabel}`}
+                        className={cn(
+                          "flex min-h-[3.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                          day.active
+                            ? "border-emerald-600/35 bg-emerald-500/15 text-foreground dark:border-emerald-400/35 dark:bg-emerald-400/15"
+                            : day.isToday
+                              ? "border-foreground/40 bg-[var(--panel-subtle)] text-foreground"
+                              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted opacity-75 hover:opacity-100"
+                        )}
+                      >
+                        <span className="font-mono text-[10px] font-medium">
+                          {day.shortLabel.slice(0, 2)}
+                        </span>
+                        <span
+                          className={cn(
+                            "flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px]",
+                            day.active
+                              ? "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-neutral-950"
+                              : "border border-current/25"
+                          )}
+                        >
+                          {day.active ? (
+                            <Check className="h-3 w-3" strokeWidth={2.5} />
+                          ) : (
+                            day.dayNumber
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                : EMPTY_WEEK_PLACEHOLDERS.map((label) => (
+                    <div
+                      key={label}
+                      aria-hidden="true"
+                      className="flex min-h-[3.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1 py-2 text-muted opacity-60"
                     >
-                      {day.active ? <Check className="h-3 w-3" strokeWidth={2.5} /> : day.dayNumber}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="font-mono text-[10px] font-medium">{label}</span>
+                      <span className="h-5 w-5 rounded-full border border-current/25" />
+                    </div>
+                  ))}
             </div>
           </div>
         </div>

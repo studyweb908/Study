@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -19,10 +19,16 @@ import { plannerApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
+const EMPTY_WEEK_PLACEHOLDERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
 export default function PlannerPage() {
   const { tasks, weekTasks, error, setError, load, cycleStatus, editTask, deleteTask } =
     usePlannerTasks();
-  const [draft, setDraft] = useState(defaultPlannerAddValues);
+  const defaultDraft = useMemo(() => defaultPlannerAddValues(), []);
+  const [draftOverride, setDraftOverride] = useState<ReturnType<
+    typeof defaultPlannerAddValues
+  > | null>(null);
+  const draft = draftOverride ?? defaultDraft;
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -34,15 +40,12 @@ export default function PlannerPage() {
   const maxWeekCount = Math.max(1, ...weekDays.map((d) => d.count));
 
   const totalPages = Math.max(1, Math.ceil(tasks.length / PLANNER_PREVIEW_LIMIT));
-
-  useEffect(() => {
-    setPage((p) => Math.min(p, totalPages));
-  }, [totalPages]);
+  const currentPage = Math.min(page, totalPages);
 
   const pageTasks = useMemo(() => {
-    const start = (page - 1) * PLANNER_PREVIEW_LIMIT;
+    const start = (currentPage - 1) * PLANNER_PREVIEW_LIMIT;
     return tasks.slice(start, start + PLANNER_PREVIEW_LIMIT);
-  }, [tasks, page]);
+  }, [tasks, currentPage]);
 
   const todayProgress =
     tasks.length === 0 ? 0 : Math.round((doneCount / tasks.length) * 100);
@@ -57,7 +60,7 @@ export default function PlannerPage() {
         dueDate: draft.dueDate,
         scheduledTime: draft.scheduledTime,
       });
-      setDraft(defaultPlannerAddValues());
+      setDraftOverride(defaultPlannerAddValues());
       setPage(1);
       await load();
     } catch (err) {
@@ -131,7 +134,7 @@ export default function PlannerPage() {
               <PlannerAddTaskForm
                 className="w-full"
                 value={draft}
-                onChange={setDraft}
+                onChange={setDraftOverride}
                 onSubmit={() => void addTask()}
                 disabled={adding}
               />
@@ -148,13 +151,13 @@ export default function PlannerPage() {
             {tasks.length > PLANNER_PREVIEW_LIMIT ? (
               <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-3.5">
                 <span className="mr-1 font-mono text-xs tabular-nums text-muted">
-                  Page {page} / {totalPages}
+                  Page {currentPage} / {totalPages}
                 </span>
                 <button
                   type="button"
                   aria-label="Previous page"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -162,7 +165,7 @@ export default function PlannerPage() {
                 <button
                   type="button"
                   aria-label="Next page"
-                  disabled={page >= totalPages}
+                  disabled={currentPage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
                 >
@@ -178,38 +181,51 @@ export default function PlannerPage() {
               Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
             </p>
             <div className="flex h-28 items-end justify-between gap-2 pt-2">
-              {weekDays.map((day) => (
-                <div
-                  key={`${day.weekday}-${day.dateLabel}`}
-                  className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
-                >
-                  <span className="font-mono text-[11px] tabular-nums text-muted">
-                    {day.count > 0 ? day.count : ""}
-                  </span>
-                  <div
-                    className={cn(
-                      "w-full max-w-8 rounded-lg transition-all duration-300",
-                      day.isToday
-                        ? "bg-[var(--primary)] shadow-sm"
-                        : day.isPast
-                          ? "bg-foreground/15"
-                          : "bg-foreground/30"
-                    )}
-                    style={{
-                      height: `${Math.max(8, (day.count / maxWeekCount) * 64)}px`,
-                    }}
-                    title={`${day.weekday}: ${day.count} tasks`}
-                  />
-                  <span
-                    className={cn(
-                      "font-mono text-[10px] font-medium uppercase",
-                      day.isToday ? "text-foreground" : "text-muted"
-                    )}
-                  >
-                    {day.weekday.slice(0, 2)}
-                  </span>
-                </div>
-              ))}
+              {weekDays.length > 0
+                ? weekDays.map((day) => (
+                    <div
+                      key={`${day.weekday}-${day.dateLabel}`}
+                      className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
+                    >
+                      <span className="font-mono text-[11px] tabular-nums text-muted">
+                        {day.count > 0 ? day.count : ""}
+                      </span>
+                      <div
+                        className={cn(
+                          "w-full max-w-8 rounded-lg transition-all duration-300",
+                          day.isToday
+                            ? "bg-[var(--primary)] shadow-sm"
+                            : day.isPast
+                              ? "bg-foreground/15"
+                              : "bg-foreground/30"
+                        )}
+                        style={{
+                          height: `${Math.max(8, (day.count / maxWeekCount) * 64)}px`,
+                        }}
+                        title={`${day.weekday}: ${day.count} tasks`}
+                      />
+                      <span
+                        className={cn(
+                          "font-mono text-[10px] font-medium uppercase",
+                          day.isToday ? "text-foreground" : "text-muted"
+                        )}
+                      >
+                        {day.weekday.slice(0, 2)}
+                      </span>
+                    </div>
+                  ))
+                : EMPTY_WEEK_PLACEHOLDERS.map((label) => (
+                    <div
+                      key={label}
+                      aria-hidden="true"
+                      className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
+                    >
+                      <div className="h-2 w-full max-w-8 rounded-lg bg-foreground/15" />
+                      <span className="font-mono text-[10px] font-medium uppercase text-muted">
+                        {label}
+                      </span>
+                    </div>
+                  ))}
             </div>
           </GlassCard>
         </div>

@@ -59,6 +59,12 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const dismissedIds = useRef<Set<string>>(new Set());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [clearedTimestamp, setClearedTimestamp] = useState<number>(() => {
+    if (typeof window === "undefined") return 0;
+    const stored = localStorage.getItem("studymind_notifications_cleared_at");
+    return stored ? Number(stored) : 0;
+  });
+
   const dismissNotification = useCallback((id: string) => {
     dismissedIds.current.add(id);
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -66,6 +72,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const markAllAsRead = useCallback(() => {
+    const now = Date.now();
+    setClearedTimestamp(now);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("studymind_notifications_cleared_at", now.toString());
+    }
     setNotifications((prev) => {
       for (const n of prev) dismissedIds.current.add(n.id);
       return [];
@@ -109,17 +120,26 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const { progressApi } = await import("@/lib/api");
     try {
       const data = await progressApi.get();
-      const mapped = (data.recentActivity || []).slice(0, 8).map((n, i) => ({
-        id: n.id ? `progress-${n.id}` : `progress-${i}-${n.time}`,
-        action: n.action,
-        subject: n.subject,
-        time: n.time,
-        href: "/activity",
-        kind: "default" as const,
-      }));
+      const clearedAt = clearedTimestamp;
+      const mapped = (data.recentActivity || [])
+        .filter((n) => {
+          const t = new Date(n.time).getTime();
+          return !clearedAt || t > clearedAt;
+        })
+        .slice(0, 8)
+        .map((n, i) => ({
+          id: n.id ? `progress-${n.id}` : `progress-${i}-${n.time}`,
+          action: n.action,
+          subject: n.subject,
+          time: n.time,
+          href: "/activity",
+          kind: "default" as const,
+        }));
       setNotifications((prev) => {
         const byId = new Map<string, AppNotification>();
         for (const item of [...mapped, ...prev]) {
+          const t = new Date(item.time).getTime();
+          if (clearedAt && t <= clearedAt) continue;
           if (!dismissedIds.current.has(item.id)) {
             byId.set(item.id, item);
           }
@@ -129,7 +149,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [clearedTimestamp]);
 
   const userId = user?.id;
 

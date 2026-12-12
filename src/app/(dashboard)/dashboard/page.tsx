@@ -12,6 +12,7 @@ import {
   buildDayActivityMap,
   computeStreakSummary,
   toLocalDateKey,
+  type StreakSummary,
 } from "@/lib/dashboard-calendar";
 import {
   plannerApi,
@@ -20,18 +21,34 @@ import {
   type ProgressPayload,
 } from "@/lib/api";
 
+const EMPTY_STREAK: StreakSummary = {
+  currentStreak: 0,
+  longestStreak: 0,
+  activeDaysThisMonth: 0,
+  totalActiveDays: 0,
+  activeToday: false,
+  weekDays: [],
+};
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [progress, setProgress] = useState<ProgressPayload | null>(null);
   const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>([]);
   const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
 
-  const now = useMemo(() => new Date(), []);
-  const [viewYear, setViewYear] = useState(() => now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(() => now.getMonth());
-  const [selectedDateKey, setSelectedDateKey] = useState(
-    () => toLocalDateKey(now) ?? ""
+  const [monthOverride, setMonthOverride] = useState<{
+    year: number;
+    month: number;
+  } | null>(null);
+  const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(
+    null
   );
+
+  const today = useMemo(() => new Date(), []);
+  const viewYear = monthOverride?.year ?? today.getFullYear();
+  const viewMonth = monthOverride?.month ?? today.getMonth();
+  const todayKey = toLocalDateKey(today);
+  const selectedDateKey = selectedDateOverride ?? todayKey ?? "";
 
   const loadDashboardData = useCallback(async () => {
     const [progressRes, todayRes, weekRes] = await Promise.allSettled([
@@ -86,8 +103,8 @@ export default function DashboardPage() {
   );
 
   const streak = useMemo(
-    () => computeStreakSummary(activityMap, new Date()),
-    [activityMap]
+    () => (today ? computeStreakSummary(activityMap, today) : EMPTY_STREAK),
+    [activityMap, today]
   );
 
   const firstName = (user?.name || "Student").split(" ")[0];
@@ -116,10 +133,8 @@ export default function DashboardPage() {
   }
 
   function handleResetCalendarToToday() {
-    const current = new Date();
-    setViewYear(current.getFullYear());
-    setViewMonth(current.getMonth());
-    setSelectedDateKey(toLocalDateKey(current) ?? "");
+    setMonthOverride(null);
+    setSelectedDateOverride(null);
   }
 
   return (
@@ -135,6 +150,7 @@ export default function DashboardPage() {
       <div className="mx-auto max-w-7xl space-y-6 pb-8">
         <WelcomeHero
           firstName={firstName}
+          today={today}
           currentStreak={streak.currentStreak}
           activeToday={streak.activeToday}
           pendingCount={pendingTasks.length}
@@ -144,14 +160,14 @@ export default function DashboardPage() {
         />
 
         <LearningCalendarStreak
+          today={today}
           viewYear={viewYear}
           viewMonth={viewMonth}
           selectedDateKey={selectedDateKey}
           onChangeMonth={(year, month) => {
-            setViewYear(year);
-            setViewMonth(month);
+            setMonthOverride({ year, month });
           }}
-          onSelectDate={setSelectedDateKey}
+          onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
           onResetToToday={handleResetCalendarToToday}
           activityMap={activityMap}
           streak={streak}

@@ -8,6 +8,7 @@ import { getTimeGreeting } from "@/lib/dashboard-calendar";
 
 type WelcomeHeroProps = {
   firstName: string;
+  today: Date | null;
   currentStreak: number;
   activeToday: boolean;
   pendingCount: number;
@@ -18,6 +19,7 @@ type WelcomeHeroProps = {
 
 export function WelcomeHero({
   firstName,
+  today,
   currentStreak,
   activeToday,
   pendingCount,
@@ -25,13 +27,14 @@ export function WelcomeHero({
   totalTasksCount,
   nextTaskTitle,
 }: WelcomeHeroProps) {
-  const now = new Date();
-  const greeting = getTimeGreeting(now);
-  const formattedDate = now.toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+  const greeting = today ? getTimeGreeting(today) : "Welcome";
+  const formattedDate = today
+    ? today.toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+      })
+    : "Daily overview";
 
   const summaryLine =
     totalTasksCount === 0

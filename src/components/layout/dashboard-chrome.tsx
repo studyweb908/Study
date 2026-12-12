@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { Menu } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
+import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import {
   PageHeaderProvider,
   usePageHeader,
@@ -19,7 +22,7 @@ import { NotificationProvider } from "@/components/providers/notification-provid
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
-function DashboardTopBar() {
+function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => void }) {
   const { pageHeader } = usePageHeader();
 
   return (
@@ -29,6 +32,14 @@ function DashboardTopBar() {
         pageHeader ? "flex" : "flex md:hidden"
       )}
     >
+      <button
+        type="button"
+        onClick={onOpenMobileSidebar}
+        aria-label="Open navigation menu"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground md:hidden"
+      >
+        <Menu className="h-4 w-4" />
+      </button>
       <Link
         href="/dashboard"
         prefetch={false}
@@ -51,6 +62,8 @@ function DashboardTopBar() {
 }
 
 export function DashboardChrome({ children }: { children: React.ReactNode }) {
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   return (
     <MotionConfig reducedMotion="user">
       <AuthGuard>
@@ -61,12 +74,16 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 <AmbientGlassCanvas />
                 <Sidebar />
                 <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)]">
-                  <DashboardTopBar />
+                  <DashboardTopBar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
                   <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
                     <RouteSlideViewport>{children}</RouteSlideViewport>
                   </main>
                 </div>
                 <MobileBottomNav />
+                <MobileSidebar
+                  isOpen={mobileSidebarOpen}
+                  onClose={() => setMobileSidebarOpen(false)}
+                />
               </div>
             </PageHeaderProvider>
           </NotificationProvider>

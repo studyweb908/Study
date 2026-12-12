@@ -37,8 +37,10 @@ export default function PlannerWeekPage() {
           <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
             <h2 className="text-sm font-semibold text-foreground">Week overview</h2>
             <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
-              {weekDays[0]?.dateLabel} – {weekDays[6]?.dateLabel} · {weekTasks.length} task
-              {weekTasks.length === 1 ? "" : "s"}
+              {weekDays.length === 7
+                ? `${weekDays[0]?.dateLabel} – ${weekDays[6]?.dateLabel} · `
+                : ""}
+              {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
             </p>
           </div>
 
