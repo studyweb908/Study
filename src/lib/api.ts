@@ -457,6 +457,30 @@ export const workspacesApi = {
     }>(`/workspaces${suffix}`);
   },
   get: (id: string) => api<WorkspaceDetailPayload>(`/workspaces/${id}`),
+  exportWorkspace: async (workspaceId: string, workspaceName: string) => {
+    const token = getToken();
+    const headers = new Headers();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const res = await fetch(`${API_URL}/workspaces/${workspaceId}/export`, { headers });
+    if (!res.ok) throw new Error("Failed to export workspace");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${workspaceName.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_workspace.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },
+  importWorkspace: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api<{ workspace: WorkspaceRecord }>("/workspaces/import", {
+      method: "POST",
+      body: form,
+    });
+  },
   create: (input: {
     name: string;
     subject?: string;
@@ -536,6 +560,11 @@ export const workspacesApi = {
       body: form,
     });
   },
+  uploadUrl: (workspaceId: string, url: string, title?: string) =>
+    api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes/url`, {
+      method: "POST",
+      body: JSON.stringify({ url, title }),
+    }),
   updateNote: (
     workspaceId: string,
     noteId: string,

@@ -63,7 +63,7 @@ export function LearningCalendarStreak({
     isReady && viewYear === today.getFullYear() && viewMonth === today.getMonth();
 
   const monthLabel = isReady
-    ? new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {
+    ? new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
         month: "long",
         year: "numeric",
       })
@@ -80,7 +80,7 @@ export function LearningCalendarStreak({
   const selectedSummary = selectedDateKey ? activityMap.get(selectedDateKey) : undefined;
   const selectedDateLabel =
     isReady && selectedDateKey
-      ? parseLocalDateKey(selectedDateKey).toLocaleDateString(undefined, {
+      ? parseLocalDateKey(selectedDateKey).toLocaleDateString("en-US", {
           weekday: "short",
           month: "short",
           day: "numeric",
@@ -185,7 +185,7 @@ export function LearningCalendarStreak({
           {isReady
             ? gridCells.map((cell) => {
                 const isSelected = cell.dateKey === selectedDateKey;
-                const ariaDesc = `${cell.date.toLocaleDateString(undefined, {
+                const ariaDesc = `${cell.date.toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
                 })}, ${cell.activityCount} study ${

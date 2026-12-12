@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import JSZip from "jszip";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
 import {
@@ -331,150 +332,6 @@ async function loadAndSyncEnvelope(
 
   const activeUser = freshUser || user;
   const envelope = readEnvelopeFromUser(activeUser);
-  let dirty = false;
-
-  const validWorkspaceIds = new Set(envelope.workspaces.map((w) => w.id));
-
-  // Identify any unassigned existing notes or study resources from legacy My Notes
-  const unassignedNotes = notes.filter(
-    (n) => !envelope.noteMeta[n._id] || !validWorkspaceIds.has(envelope.noteMeta[n._id].workspaceId)
-  );
-  const unassignedQuizzes = quizzes.filter(
-    (q) => !envelope.quizMeta[q._id] || !validWorkspaceIds.has(envelope.quizMeta[q._id].workspaceId)
-  );
-  const unassignedDecks = decks.filter(
-    (d) => !envelope.deckMeta[d._id] || !validWorkspaceIds.has(envelope.deckMeta[d._id].workspaceId)
-  );
-  const unassignedTasks = tasks.filter(
-    (t) => !envelope.taskMeta[t._id] || !validWorkspaceIds.has(envelope.taskMeta[t._id].workspaceId)
-  );
-  const unassignedMaps = mindMaps.filter(
-    (m) =>
-      !envelope.mindMapMeta[m._id] || !validWorkspaceIds.has(envelope.mindMapMeta[m._id].workspaceId)
-  );
-
-  const hasLegacyItems =
-    unassignedNotes.length > 0 ||
-    unassignedQuizzes.length > 0 ||
-    unassignedDecks.length > 0 ||
-    unassignedTasks.length > 0 ||
-    unassignedMaps.length > 0;
-
-  if (hasLegacyItems) {
-    let targetWs = envelope.workspaces.find((w) => !w.archived) || envelope.workspaces[0];
-    if (!targetWs) {
-      const now = new Date().toISOString();
-      const inferredTopic = unassignedNotes[0]?.title || "General Studies";
-      targetWs = {
-        id: crypto.randomUUID(),
-        userId: user.id,
-        name: "General Study Workspace",
-        subject: "Core Curriculum",
-        topic: inferredTopic.slice(0, 60),
-        description:
-          "Migrated from your existing study notes and materials so all prior work stays organized in one place.",
-        icon: "book",
-        color: "lavender",
-        coverImage: "",
-        archived: false,
-        lastAccessedAt: now,
-        createdAt: now,
-        updatedAt: now,
-      };
-      envelope.workspaces.unshift(targetWs);
-      dirty = true;
-    }
-
-    for (const n of unassignedNotes) {
-      envelope.noteMeta[n._id] = {
-        workspaceId: targetWs.id,
-        isRichNote: false,
-        pinned: false,
-        favorite: false,
-        tags: [n.fileType],
-        updatedAt: n.createdAt,
-      };
-      dirty = true;
-    }
-
-    for (const q of unassignedQuizzes) {
-      envelope.quizMeta[q._id] = {
-        workspaceId: targetWs.id,
-        sourceNoteId: q.noteId,
-        questions: q.questions.map((item, idx) => ({
-          id: `${q._id}-q-${idx}`,
-          type: VALID_Q_TYPES.has(item.type as QuizQuestionType)
-            ? (item.type as QuizQuestionType)
-            : "mcq",
-          prompt: item.prompt,
-          options: item.options,
-          answer: item.answer,
-        })),
-        attempts: q.attempts.map((a, idx) => ({
-          id: `${q._id}-a-${idx}`,
-          score: a.score,
-          correctCount: Math.round(((a.score || 0) / 100) * q.questions.length),
-          totalQuestions: q.questions.length,
-          answers: [],
-          results: [],
-          takenAt: a.takenAt,
-        })),
-        updatedAt: q.createdAt,
-      };
-      dirty = true;
-    }
-
-    for (const d of unassignedDecks) {
-      envelope.deckMeta[d._id] = {
-        workspaceId: targetWs.id,
-        sourceNoteId: d.noteId,
-        subject: targetWs.subject || "Study Deck",
-        cards: d.cards.map((c, idx) => ({
-          id: `${d._id}-c-${idx}`,
-          question: c.question,
-          answer: c.answer,
-          difficulty:
-            c.difficulty === "easy" || c.difficulty === "hard" ? c.difficulty : "medium",
-          status: "new",
-          repetitions: 0,
-          intervalDays: 0,
-        })),
-        updatedAt: d.createdAt,
-      };
-      dirty = true;
-    }
-
-    for (const t of unassignedTasks) {
-      const now = new Date().toISOString();
-      envelope.taskMeta[t._id] = {
-        workspaceId: targetWs.id,
-        description: "",
-        priority: "Medium",
-        status: mapLegacyTaskStatus(t.status),
-        createdAt: t.dueDate || now,
-        updatedAt: now,
-      };
-      dirty = true;
-    }
-
-    for (const m of unassignedMaps) {
-      envelope.mindMapMeta[m._id] = {
-        workspaceId: targetWs.id,
-        sourceNoteId: m.noteId,
-        updatedAt: m.updatedAt || m.createdAt || new Date().toISOString(),
-      };
-      dirty = true;
-    }
-
-    if (!envelope.migratedLegacyNotes) {
-      envelope.migratedLegacyNotes = true;
-      dirty = true;
-    }
-  }
-
-  if (dirty) {
-    await saveEnvelope(db, activeUser, envelope);
-  }
 
   return { envelope, notes, quizzes, decks, tasks, mindMaps };
 }
@@ -1002,6 +859,198 @@ export async function handleWorkspaceRequest(
       });
     }
 
+    // POST /api/workspaces/import — Import workspace from ZIP archive
+    if (!wsId && section === "import" && method === "POST") {
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || file.size === 0) {
+        return NextResponse.json(
+          { success: false, message: "Please select a valid workspace .zip file." },
+          { status: 400 }
+        );
+      }
+      try {
+        const buf = Buffer.from(await file.arrayBuffer());
+        const zip = await JSZip.loadAsync(buf);
+
+        const wsFile = zip.file("workspace.json");
+        if (!wsFile) {
+          return NextResponse.json(
+            { success: false, message: "Invalid workspace zip archive (missing workspace.json)." },
+            { status: 400 }
+          );
+        }
+        const wsJson = JSON.parse(await wsFile.async("text")) as Partial<WorkspaceRecord>;
+        const now = new Date().toISOString();
+        const newWs: WorkspaceRecord = {
+          id: crypto.randomUUID(),
+          userId: user.id,
+          name: (wsJson.name || "Imported Workspace").slice(0, 120),
+          subject: (wsJson.subject || "Imported Study").slice(0, 80),
+          topic: (wsJson.topic || "").slice(0, 100),
+          description: (wsJson.description || "Imported from zip archive.").slice(0, 500),
+          icon: sanitizeIcon(wsJson.icon),
+          color: sanitizeColor(wsJson.color),
+          coverImage: sanitizeCoverImage(wsJson.coverImage),
+          archived: false,
+          lastAccessedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        envelope.workspaces.unshift(newWs);
+
+        const notesFile = zip.file("notes.json");
+        if (notesFile) {
+          const notesArr = JSON.parse(await notesFile.async("text")) as WorkspaceNoteRecord[];
+          if (Array.isArray(notesArr)) {
+            for (const n of notesArr) {
+              const created = await db.createNote({
+                userId: user.id,
+                title: n.title,
+                fileType: n.fileType || "Document",
+                fileUrl: n.fileUrl || "#",
+                pageCount: n.pageCount || 1,
+                extractedText: n.content || "",
+              });
+              envelope.noteMeta[created._id] = {
+                workspaceId: newWs.id,
+                isRichNote: Boolean(n.isRichNote),
+                pinned: Boolean(n.pinned),
+                favorite: Boolean(n.favorite),
+                tags: Array.isArray(n.tags) ? n.tags : [n.fileType],
+                updatedAt: now,
+              };
+            }
+          }
+        }
+
+        const sumFile = zip.file("summaries.json");
+        if (sumFile) {
+          const sumArr = JSON.parse(await sumFile.async("text")) as WorkspaceSummaryRecord[];
+          if (Array.isArray(sumArr)) {
+            for (const s of sumArr) {
+              envelope.summaries.unshift({
+                ...s,
+                id: crypto.randomUUID(),
+                workspaceId: newWs.id,
+                createdAt: now,
+                updatedAt: now,
+              });
+            }
+          }
+        }
+
+        const quizFile = zip.file("quizzes.json");
+        if (quizFile) {
+          const quizArr = JSON.parse(await quizFile.async("text")) as WorkspaceQuizRecord[];
+          if (Array.isArray(quizArr)) {
+            for (const q of quizArr) {
+              const created = await db.createQuiz({
+                userId: user.id,
+                title: q.title,
+                difficulty: q.difficulty || "Medium",
+                questions: q.questions.map((item) => ({
+                  type: item.type,
+                  prompt: item.prompt,
+                  options: item.options,
+                  answer: item.answer,
+                })),
+              });
+              envelope.quizMeta[created._id] = {
+                workspaceId: newWs.id,
+                questions: q.questions.map((item) => ({ ...item, id: crypto.randomUUID() })),
+                attempts: q.attempts || [],
+                updatedAt: now,
+              };
+            }
+          }
+        }
+
+        const deckFile = zip.file("flashcards.json");
+        if (deckFile) {
+          const deckArr = JSON.parse(await deckFile.async("text")) as WorkspaceFlashcardDeck[];
+          if (Array.isArray(deckArr)) {
+            for (const d of deckArr) {
+              const created = await db.createFlashcardSet({
+                userId: user.id,
+                name: d.name,
+                cards: d.cards.map((c) => ({
+                  question: c.question,
+                  answer: c.answer,
+                  difficulty: c.difficulty || "medium",
+                })),
+              });
+              envelope.deckMeta[created._id] = {
+                workspaceId: newWs.id,
+                subject: d.subject || newWs.subject,
+                cards: d.cards.map((c) => ({ ...c, id: crypto.randomUUID() })),
+                updatedAt: now,
+              };
+            }
+          }
+        }
+
+        const mapFile = zip.file("mind-maps.json");
+        if (mapFile) {
+          const mapArr = JSON.parse(await mapFile.async("text")) as WorkspaceMindMapRecord[];
+          if (Array.isArray(mapArr)) {
+            for (const m of mapArr) {
+              const created = await db.createMindMap({
+                userId: user.id,
+                title: m.title,
+                nodes: m.nodes,
+              });
+              envelope.mindMapMeta[created._id] = {
+                workspaceId: newWs.id,
+                updatedAt: now,
+              };
+            }
+          }
+        }
+
+        const taskFile = zip.file("planner.json");
+        if (taskFile) {
+          const taskArr = JSON.parse(await taskFile.async("text")) as WorkspacePlannerTask[];
+          if (Array.isArray(taskArr)) {
+            for (const t of taskArr) {
+              const created = await db.createPlannerTask({
+                userId: user.id,
+                title: t.title,
+                status: t.status === "Completed" ? "Done" : "Pending",
+                scheduledTime: t.scheduledTime || "09:00 AM",
+                dueDate: t.dueDate || now,
+              });
+              envelope.taskMeta[created._id] = {
+                workspaceId: newWs.id,
+                description: t.description || "",
+                priority: t.priority || "Medium",
+                status: t.status || "To Do",
+                createdAt: now,
+                updatedAt: now,
+              };
+            }
+          }
+        }
+
+        pushHistory(envelope, {
+          workspaceId: newWs.id,
+          activityType: "workspace_imported",
+          title: newWs.name,
+          action: "Workspace imported from ZIP",
+          resourceType: "overview",
+        });
+
+        await saveEnvelope(db, user, envelope);
+        await db.addActivity(user.id, "Imported workspace", newWs.name);
+        return NextResponse.json({ success: true, workspace: newWs }, { status: 201 });
+      } catch (err) {
+        return NextResponse.json(
+          { success: false, message: err instanceof Error ? err.message : "Failed to import zip file." },
+          { status: 400 }
+        );
+      }
+    }
+
     // ------------------------------------------------------------------
     // POST /api/workspaces — Create New Workspace (Scratch OR Learning Material)
     // ------------------------------------------------------------------
@@ -1287,6 +1336,29 @@ export async function handleWorkspaceRequest(
       return NextResponse.json({ success: true });
     }
 
+    // GET /api/workspaces/:id/export — Export workspace as ZIP archive
+    if (section === "export" && method === "GET") {
+      const detail = hydrateWorkspaceData(workspace, loaded);
+      const zip = new JSZip();
+      zip.file("workspace.json", JSON.stringify(detail.workspace, null, 2));
+      zip.file("notes.json", JSON.stringify(detail.notes, null, 2));
+      zip.file("summaries.json", JSON.stringify(detail.summaries, null, 2));
+      zip.file("quizzes.json", JSON.stringify(detail.quizzes, null, 2));
+      zip.file("flashcards.json", JSON.stringify(detail.flashcardDecks, null, 2));
+      zip.file("mind-maps.json", JSON.stringify(detail.mindMaps, null, 2));
+      zip.file("planner.json", JSON.stringify(detail.plannerTasks, null, 2));
+
+      const zipBuf = await zip.generateAsync({ type: "nodebuffer" });
+      const safeName = workspace.name.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+      return new NextResponse(new Uint8Array(zipBuf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${safeName}_workspace.zip"`,
+        },
+      });
+    }
+
     // POST /api/workspaces/:id/duplicate — Deep-copy workspace and its learning resources
     if (section === "duplicate" && method === "POST") {
       const detail = hydrateWorkspaceData(workspace, loaded);
@@ -1429,6 +1501,93 @@ export async function handleWorkspaceRequest(
     // SECTION: NOTES & UPLOADED MATERIALS (/api/workspaces/:id/notes)
     // ------------------------------------------------------------------
     if (section === "notes") {
+      // POST /api/workspaces/:id/notes/url — Upload URL link to workspace
+      if (itemId === "url" && method === "POST") {
+        const body = await readJsonBody<{ url?: string; title?: string }>(req);
+        const urlStr = (body.url || "").trim();
+        if (!urlStr || !/^https?:\/\//i.test(urlStr)) {
+          return NextResponse.json(
+            { success: false, message: "Please provide a valid http:// or https:// URL link." },
+            { status: 400 }
+          );
+        }
+
+        let extractedText = `Analyzed web link: ${urlStr}`;
+        let pageCount = 1;
+        let siteTitle = body.title?.trim() || urlStr;
+
+        try {
+          const resp = await fetch(urlStr, {
+            headers: { "User-Agent": "Mozilla/5.0 (Compatible; StudyWeb/1.0)" },
+          });
+          if (resp.ok) {
+            const html = await resp.text();
+            const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+            if (titleMatch && titleMatch[1]) {
+              siteTitle = titleMatch[1].trim().slice(0, 160);
+            }
+            const bodyText = html
+              .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+              .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+              .replace(/<[^>]+>/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+            if (bodyText.length > 50) {
+              extractedText = bodyText.slice(0, 40_000);
+              pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+            }
+          }
+        } catch {
+          extractedText = `Study material analyzed from link: ${urlStr}.`;
+        }
+
+        const created = await db.createNote({
+          userId: user.id,
+          title: siteTitle,
+          fileType: "Web Link",
+          fileUrl: urlStr,
+          pageCount,
+          extractedText,
+        });
+
+        const now = new Date().toISOString();
+        envelope.noteMeta[created._id] = {
+          workspaceId: workspace.id,
+          isRichNote: false,
+          pinned: false,
+          favorite: false,
+          tags: ["Web Link"],
+          updatedAt: now,
+        };
+        pushHistory(envelope, {
+          workspaceId: workspace.id,
+          activityType: "material_uploaded",
+          title: created.title,
+          action: "URL link analyzed & saved",
+          resourceType: "notes",
+          resourceId: created._id,
+        });
+        await saveEnvelope(db, user, envelope);
+        await db.addActivity(user.id, "Added web link", `${workspace.name}: ${created.title}`);
+
+        const note: WorkspaceNoteRecord = {
+          id: created._id,
+          workspaceId: workspace.id,
+          title: created.title,
+          content: created.extractedText || "",
+          fileType: created.fileType,
+          fileUrl: created.fileUrl,
+          pageCount: created.pageCount,
+          isRichNote: false,
+          pinned: false,
+          favorite: false,
+          tags: ["Web Link"],
+          createdAt: created.createdAt,
+          updatedAt: now,
+        };
+        return NextResponse.json({ success: true, note }, { status: 201 });
+      }
+
       // POST /api/workspaces/:id/notes/upload — Upload learning material to workspace
       if (itemId === "upload" && method === "POST") {
         const form = await req.formData();

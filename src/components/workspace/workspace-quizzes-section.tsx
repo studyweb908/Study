@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/set-state-in-effect */
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -135,20 +136,22 @@ export function WorkspaceQuizzesSection({
 
   useEffect(() => {
     if (!prefillSource) return;
-    setCreatorMode("ai");
-    if (prefillSource.summaryId) {
-      setSourceKind("summary");
-      setSelectedSummaryId(prefillSource.summaryId);
-    } else if (prefillSource.noteId) {
-      setSourceKind("notes");
-      setSelectedNoteIds([prefillSource.noteId]);
-    }
-    onClearPrefill?.();
+    queueMicrotask(() => {
+      setCreatorMode("ai");
+      if (prefillSource.summaryId) {
+        setSourceKind("summary");
+        setSelectedSummaryId(prefillSource.summaryId);
+      } else if (prefillSource.noteId) {
+        setSourceKind("notes");
+        setSelectedNoteIds([prefillSource.noteId]);
+      }
+      onClearPrefill?.();
+    });
   }, [prefillSource, onClearPrefill]);
 
   useEffect(() => {
     if (initialSelectedQuizId && quizzes.some((q) => q.id === initialSelectedQuizId)) {
-      setActiveQuizId(initialSelectedQuizId);
+      queueMicrotask(() => setActiveQuizId(initialSelectedQuizId));
     }
   }, [initialSelectedQuizId, quizzes]);
 

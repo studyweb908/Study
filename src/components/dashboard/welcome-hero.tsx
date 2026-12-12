@@ -29,7 +29,7 @@ export function WelcomeHero({
 }: WelcomeHeroProps) {
   const greeting = today ? getTimeGreeting(today) : "Welcome";
   const formattedDate = today
-    ? today.toLocaleDateString(undefined, {
+    ? today.toLocaleDateString("en-US", {
         weekday: "long",
         month: "long",
         day: "numeric",

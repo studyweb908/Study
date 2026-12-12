@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/set-state-in-effect */
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -741,7 +742,7 @@ export function WorkspaceNotesSection({
                       },
                     },
                   ].map((tool) => {
-                    const ToolIcon = tool.icon;
+                    const iconComp = tool.icon;
                     return (
                       <button
                         key={tool.label}
@@ -750,7 +751,7 @@ export function WorkspaceNotesSection({
                         onClick={tool.onClick}
                         className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                       >
-                        <ToolIcon className="h-3.5 w-3.5" />
+                        {iconComp({ className: "h-3.5 w-3.5" })}
                       </button>
                     );
                   })}

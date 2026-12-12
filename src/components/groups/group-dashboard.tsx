@@ -102,6 +102,7 @@ function taskBadgeLabel(status: string) {
 }
 
 function timeAgo(iso: string) {
+  if (typeof window === "undefined") return "";
   const d = Date.now() - new Date(iso).getTime();
   const h = Math.floor(d / 3600000);
   if (h < 1) return "Just now";

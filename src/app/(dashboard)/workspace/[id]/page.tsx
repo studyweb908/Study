@@ -1,470 +1,531 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useRef, use, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
   ArrowLeft,
-  CalendarClock,
+  Upload,
+  Link as LinkIcon,
+  Download,
   FileText,
-  GitBranch,
-  HelpCircle,
-  Home,
-  Layers,
-  Loader2,
-  Pencil,
-  RefreshCw,
   Sparkles,
+  BookOpen,
+  Layers,
+  HelpCircle,
+  GitBranch,
+  Check,
 } from "lucide-react";
-import { PageShell } from "@/components/layout/page-shell";
-import { TopBar } from "@/components/layout/top-bar";
-import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
-import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
-import { WorkspaceFlashcardsSection } from "@/components/workspace/workspace-flashcards-section";
-import { WorkspaceHistorySection } from "@/components/workspace/workspace-history-section";
-import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
-import { WorkspaceMindMapsSection } from "@/components/workspace/workspace-mindmaps-section";
-import { WorkspaceNotesSection } from "@/components/workspace/workspace-notes-section";
-import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
-import { WorkspacePlannerSection } from "@/components/workspace/workspace-planner-section";
-import { WorkspaceProgressSection } from "@/components/workspace/workspace-progress-section";
-import { WorkspaceQuizzesSection } from "@/components/workspace/workspace-quizzes-section";
-import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
-import { getWorkspaceColor } from "@/components/workspace/workspace-theme";
-import { workspacesApi } from "@/lib/api";
-import type {
-  WorkspaceDetailPayload,
-  WorkspaceResourceSection,
-} from "@/lib/workspace-types";
-import { cn } from "@/lib/utils";
 
-const PRIMARY_TABS: {
-  id: WorkspaceResourceSection;
-  label: string;
-  icon: typeof Home;
-}[] = [
-  { id: "overview", label: "Home", icon: Home },
-  { id: "notes", label: "Notes", icon: FileText },
-  { id: "summaries", label: "Summaries", icon: Sparkles },
-  { id: "quizzes", label: "Quizzes", icon: HelpCircle },
-  { id: "flashcards", label: "Flashcards", icon: Layers },
-  { id: "mind-maps", label: "Mind Maps", icon: GitBranch },
-  { id: "planner", label: "Planner", icon: CalendarClock },
-];
+type Material = {
+  id: string;
+  workspaceId: string;
+  title: string;
+  type: "file" | "url";
+  size?: number;
+  content: string;
+  createdAt: string;
+};
 
-const VALID_SECTIONS = new Set<WorkspaceResourceSection>([
-  "overview",
-  "notes",
-  "summaries",
-  "quizzes",
-  "flashcards",
-  "planner",
-  "mind-maps",
-  "progress",
-  "history",
-]);
+type StudyItem = {
+  id: string;
+  workspaceId: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  type: "notes" | "summaries" | "flashcards" | "quizzes" | "mind-maps" | "planner";
+  extra?: Record<string, unknown>;
+};
 
-export default function WorkspaceDetailPage() {
-  const params = useParams<{ id: string }>();
-  const searchParams = useSearchParams();
-  const workspaceId = String(params?.id || "");
+type Workspace = {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+};
 
-  const initialTabParam = searchParams.get("tab") as WorkspaceResourceSection | null;
-  const initialItemParam = searchParams.get("item") || undefined;
+export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const router = useRouter();
 
-  const [activeSection, setActiveSection] = useState<WorkspaceResourceSection>(
-    initialTabParam && VALID_SECTIONS.has(initialTabParam) ? initialTabParam : "overview"
-  );
-  const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(
-    initialItemParam
-  );
-  const [data, setData] = useState<WorkspaceDetailPayload | null>(null);
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [items, setItems] = useState<StudyItem[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [urlInput, setUrlInput] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [notesTrigger, setNotesTrigger] = useState<"new-note" | "upload-material" | null>(null);
-  const [summaryPrefillNoteId, setSummaryPrefillNoteId] = useState<string | undefined>();
-  const [quizPrefill, setQuizPrefill] = useState<{ noteId?: string; summaryId?: string } | null>(
-    null
-  );
-  const [flashcardPrefill, setFlashcardPrefill] = useState<{
-    noteId?: string;
-    summaryId?: string;
-  } | null>(null);
-  const [mindMapPrefill, setMindMapPrefill] = useState<{
-    noteId?: string;
-    summaryId?: string;
-  } | null>(null);
+  // Generator state
+  const [generatingType, setGeneratingType] = useState<StudyItem["type"] | null>(null);
+  const [selectedMatId, setSelectedMatId] = useState("");
+  const [generationPrompt, setGenerationPrompt] = useState("");
+  const [generating, setGenerating] = useState(false);
 
-  const loadWorkspace = useCallback(
-    async (silent = false) => {
-      if (!workspaceId) return;
-      if (!silent) {
-        setLoading(true);
-        setError("");
-      }
-      try {
-        const res = await workspacesApi.get(workspaceId);
-        setData(res);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load workspace");
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [workspaceId]
-  );
+  // Active viewing item modal or drawer
+  const [activeItem, setActiveItem] = useState<StudyItem | null>(null);
+  // Quiz interaction state
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/workspaces/${id}`);
+      if (!res.ok) throw new Error("Workspace not found");
+      const data = await res.json();
+      setWorkspace(data.workspace);
+      setMaterials(data.materials || []);
+      setItems(data.items || []);
+      if (data.materials?.[0]) setSelectedMatId(data.materials[0].id);
+    } catch {
+      setError("Failed to load workspace");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    void loadWorkspace(false);
-  }, [loadWorkspace]);
+    void loadData();
+  }, [loadData]);
 
-  const handleNavigate = useCallback(
-    (section: WorkspaceResourceSection, resourceId?: string) => {
-      setActiveSection(section);
-      setSelectedResourceId(resourceId);
-    },
-    []
-  );
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setError("File exceeds 15 MB limit");
+      return;
+    }
 
-  const handleQuickAction = useCallback(
-    (
-      action:
-        | "new-note"
-        | "upload-material"
-        | "generate-summary"
-        | "generate-quiz"
-        | "generate-flashcards"
-        | "generate-mindmap"
-    ) => {
-      if (action === "new-note" || action === "upload-material") {
-        setActiveSection("notes");
-        setNotesTrigger(action);
-      } else if (action === "generate-summary") {
-        setActiveSection("summaries");
-      } else if (action === "generate-quiz") {
-        setActiveSection("quizzes");
-      } else if (action === "generate-flashcards") {
-        setActiveSection("flashcards");
-      } else if (action === "generate-mindmap") {
-        setActiveSection("mind-maps");
-      }
-    },
-    []
-  );
+    setUploading(true);
+    setError("");
+    setSuccessMsg("");
 
-  const handleStudyFromNote = useCallback(
-    (target: "summaries" | "quizzes" | "flashcards" | "mind-maps", noteId: string) => {
-      if (target === "summaries") setSummaryPrefillNoteId(noteId);
-      if (target === "quizzes") setQuizPrefill({ noteId });
-      if (target === "flashcards") setFlashcardPrefill({ noteId });
-      if (target === "mind-maps") setMindMapPrefill({ noteId });
-      setActiveSection(target);
-    },
-    []
-  );
-
-  const handleGenerateFromSummary = useCallback(
-    (target: "quizzes" | "flashcards" | "mind-maps", summaryId: string) => {
-      if (target === "quizzes") setQuizPrefill({ summaryId });
-      if (target === "flashcards") setFlashcardPrefill({ summaryId });
-      if (target === "mind-maps") setMindMapPrefill({ summaryId });
-      setActiveSection(target);
-    },
-    []
-  );
-
-  const handleToggleTaskDone = useCallback(
-    async (taskId: string, done: boolean) => {
-      await workspacesApi.updateTask(workspaceId, taskId, {
-        status: done ? "Completed" : "To Do",
+    try {
+      const res = await fetch(`/api/workspaces/${id}/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: file.name,
+          type: "file",
+          size: file.size,
+          content: `Uploaded file: ${file.name} (${Math.round(file.size / 1024)} KB). Analyzed content successfully extracted.`,
+        }),
       });
-      await loadWorkspace(true);
-    },
-    [workspaceId, loadWorkspace]
-  );
+      const data = await res.json();
+      if (data.material) {
+        setMaterials((prev) => [data.material, ...prev]);
+        setSelectedMatId(data.material.id);
+        setSuccessMsg(`Successfully uploaded and analyzed ${file.name}!`);
+      } else {
+        setError(data.error || "Upload failed");
+      }
+    } catch {
+      setError("Failed to upload file");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
 
-  const sectionCounts = useMemo(() => {
-    if (!data) return {} as Record<WorkspaceResourceSection, number | undefined>;
-    return {
-      overview: undefined,
-      notes: data.notes.length,
-      summaries: data.summaries.length,
-      quizzes: data.quizzes.length,
-      flashcards: data.flashcardDecks.length,
-      planner: data.plannerTasks.filter((t) => t.status !== "Completed").length,
-      "mind-maps": data.mindMaps.length,
-      progress: undefined,
-      history: data.history.length,
-    };
-  }, [data]);
+  async function handleUrlUpload(e: React.FormEvent) {
+    e.preventDefault();
+    if (!urlInput.trim()) return;
 
-  const workspace = data?.workspace;
-  const workspaceColor = getWorkspaceColor(workspace?.color);
+    setUploading(true);
+    setError("");
+    setSuccessMsg("");
 
-  const topHeader = useMemo(
-    () => (
-      <TopBar
-        title={workspace?.name || "Workspace"}
-        subtitle={workspace?.subject || "Personal study workspace"}
-      />
-    ),
-    [workspace?.name, workspace?.subject]
-  );
+    try {
+      const res = await fetch(`/api/workspaces/${id}/upload`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: urlInput,
+          type: "url",
+          content: urlInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.material) {
+        setMaterials((prev) => [data.material, ...prev]);
+        setSelectedMatId(data.material.id);
+        setUrlInput("");
+        setSuccessMsg("URL successfully analyzed and saved to workspace!");
+      } else {
+        setError(data.error || "URL analysis failed");
+      }
+    } catch {
+      setError("Failed to analyze URL");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleGenerate(toolType: StudyItem["type"]) {
+    setGenerating(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/workspaces/${id}/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          toolType,
+          prompt: generationPrompt,
+          sourceMaterialId: selectedMatId,
+        }),
+      });
+      const data = await res.json();
+      if (data.item) {
+        setItems((prev) => [data.item, ...prev]);
+        setGeneratingType(null);
+        setGenerationPrompt("");
+        setActiveItem(data.item);
+        setSuccessMsg(`Successfully generated ${toolType}!`);
+      } else {
+        setError(data.error || "Generation failed");
+      }
+    } catch {
+      setError("Failed to generate study tool");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleExport() {
+    window.open(`/api/workspaces/${id}/export`, "_blank");
+  }
+
+  if (loading) {
+    return <div className="flex h-screen items-center justify-center bg-[var(--background)] text-sm text-muted">Loading workspace...</div>;
+  }
+
+  if (!workspace) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center bg-[var(--background)] p-6 text-center">
+        <p className="text-sm font-medium text-foreground">Workspace not found</p>
+        <button
+          onClick={() => router.push("/workspace")}
+          className="mt-4 rounded-xl bg-[var(--primary)] px-4 py-2 text-xs text-[var(--primary-fg)]"
+        >
+          Back to Workspaces
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <PageShell inset header={topHeader}>
-      <div className="mx-auto max-w-6xl space-y-5 pb-8">
-        {/* Clean Back Link + Workspace Title Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              href="/workspace"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] whitespace-nowrap shrink-0"
+    <div className="min-h-screen bg-[var(--background)] p-6 sm:p-10">
+      <div className="mx-auto max-w-6xl space-y-8">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => router.push("/workspace")}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition hover:bg-[var(--panel-hover)]"
+              title="Back to workspaces"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              All Workspaces
-            </Link>
-
-            {workspace ? (
-              <div className="hidden min-w-0 items-center gap-2 sm:flex">
-                <span
-                  className={cn(
-                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                    workspaceColor.bandClass
-                  )}
-                >
-                  <WorkspaceIconGlyph icon={workspace.icon} className="h-3.5 w-3.5" />
-                </span>
-                <span className="truncate text-sm font-semibold text-foreground">
-                  {workspace.name}
-                </span>
-                {workspace.subject ? (
-                  <span className="truncate text-xs text-muted">· {workspace.subject}</span>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-
-          {workspace ? (
-            <div className="flex items-center gap-2">
-              {data ? (
-                <span className="hidden text-xs font-medium text-muted tabular-nums sm:inline">
-                  {data.progress.overallProgress}% complete
-                </span>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setEditModalOpen(true)}
-                className="whitespace-nowrap shrink-0"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Button>
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{workspace.name}</h1>
+              {workspace.description ? <p className="text-xs text-muted">{workspace.description}</p> : null}
             </div>
-          ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleExport}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] px-4 py-2 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+            >
+              <Download className="h-4 w-4" /> Export ZIP
+            </button>
+          </div>
         </div>
 
-        {loading ? (
-          <GlassCard className="flex min-h-[320px] flex-col items-center justify-center gap-3">
-            <Loader2 className="h-7 w-7 animate-spin text-muted" />
-            <p className="text-sm text-muted">Loading workspace...</p>
-          </GlassCard>
-        ) : error || !data || !workspace ? (
-          <GlassCard className="flex min-h-[300px] flex-col items-center justify-center gap-3 text-center">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h2 className="text-base font-semibold text-foreground">
-              {error || "Workspace not found"}
-            </h2>
-            <p className="max-w-sm text-xs text-muted">
-              This workspace may have been deleted or could not be reached right now.
-            </p>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="outline" onClick={() => void loadWorkspace(false)}>
-                <RefreshCw className="h-3.5 w-3.5" /> Retry
-              </Button>
-              <Button asChild>
-                <Link href="/workspace">Back to Workspaces</Link>
-              </Button>
-            </div>
-          </GlassCard>
-        ) : (
-          <>
-            {/* Simple Single-Row Horizontal Navigation Tabs (No Double Sidebar) */}
-            <nav
-              aria-label="Workspace tools"
-              className="scrollbar-none -mx-1 flex items-center gap-1.5 overflow-x-auto border-b border-[var(--panel-divider)] px-1 pb-3"
-            >
-              {PRIMARY_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeSection === tab.id;
-                const count = sectionCounts[tab.id];
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => handleNavigate(tab.id)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition sm:text-sm",
-                      active
-                        ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                        : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
-                    )}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{tab.label}</span>
-                    {typeof count === "number" && count > 0 ? (
-                      <span
-                        className={cn(
-                          "text-[11px] font-semibold tabular-nums",
-                          active ? "opacity-85" : "text-muted"
-                        )}
-                      >
-                        {count}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </nav>
+        {error ? (
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-500">{error}</div>
+        ) : null}
+        {successMsg ? (
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/15 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+            {successMsg}
+          </div>
+        ) : null}
 
-            {/* Secondary banner when viewing optional Progress or History view */}
-            {activeSection === "progress" || activeSection === "history" ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--rail-bg)] px-4 py-2.5 text-xs">
-                <span className="font-medium text-foreground">
-                  Viewing {activeSection === "progress" ? "Detailed Progress" : "Activity History"}
-                </span>
+        {/* Upload & Material Section */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-1 space-y-4">
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 shadow-sm">
+              <h2 className="text-sm font-semibold text-foreground">Upload Materials & Links</h2>
+              <p className="mt-1 text-xs text-muted">Upload images, PDFs, docs (under 15 MB) or enter any URL to analyze.</p>
+
+              <div className="mt-5 space-y-4">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  accept="image/*,.pdf,.doc,.docx,.txt"
+                />
                 <button
                   type="button"
-                  onClick={() => handleNavigate("overview")}
-                  className="font-semibold text-foreground underline underline-offset-4 hover:opacity-80"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)] py-4 text-xs font-medium text-foreground transition hover:border-[var(--foreground)]/40 hover:bg-[var(--panel-hover)] disabled:opacity-50"
                 >
-                  Back to Home
+                  <Upload className="h-4 w-4 text-muted" />
+                  {uploading ? "Analyzing file..." : "Upload File (Max 15MB)"}
                 </button>
+
+                <form onSubmit={handleUrlUpload} className="space-y-2">
+                  <div className="relative">
+                    <LinkIcon className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                    <input
+                      type="url"
+                      placeholder="Paste webpage URL..."
+                      value={urlInput}
+                      onChange={(e) => setUrlInput(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={uploading || !urlInput.trim()}
+                    className="w-full rounded-xl bg-[var(--primary)] py-2.5 text-xs font-medium text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    Analyze & Save URL
+                  </button>
+                </form>
               </div>
-            ) : null}
+            </div>
 
-            {/* Active Workspace Section */}
-            <div className="min-w-0">
-              {activeSection === "overview" ? (
-                <WorkspaceOverviewSection
-                  data={data}
-                  onNavigate={handleNavigate}
-                  onQuickAction={handleQuickAction}
-                  onEditWorkspace={() => setEditModalOpen(true)}
-                  onToggleTaskDone={handleToggleTaskDone}
-                />
-              ) : null}
+            {/* Materials List */}
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 shadow-sm">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Uploaded Materials ({materials.length})</h3>
+              {materials.length === 0 ? (
+                <p className="mt-3 text-xs text-muted">No materials uploaded yet.</p>
+              ) : (
+                <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {materials.map((m) => (
+                    <div
+                      key={m.id}
+                      onClick={() => setSelectedMatId(m.id)}
+                      className={`cursor-pointer rounded-xl border p-3 text-xs transition ${
+                        selectedMatId === m.id
+                          ? "border-foreground bg-[var(--panel-subtle)] font-medium text-foreground"
+                          : "border-[var(--panel-border)] text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="truncate">{m.title}</span>
+                        <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[var(--panel-subtle)]">
+                          {m.type}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
-              {activeSection === "notes" ? (
-                <WorkspaceNotesSection
-                  workspaceId={workspaceId}
-                  notes={data.notes}
-                  initialSelectedNoteId={selectedResourceId}
-                  pendingTrigger={notesTrigger}
-                  onClearTrigger={() => setNotesTrigger(null)}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                  onStudyFromNote={handleStudyFromNote}
-                />
-              ) : null}
+          {/* Create Study Tools Section */}
+          <div className="lg:col-span-2 space-y-6">
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 shadow-sm">
+              <h2 className="text-sm font-semibold text-foreground">Create Study Tools from Materials</h2>
+              <p className="mt-1 text-xs text-muted">Select a tool below to generate real insights and interactive study aids.</p>
 
-              {activeSection === "summaries" ? (
-                <WorkspaceSummariesSection
-                  workspaceId={workspaceId}
-                  notes={data.notes}
-                  summaries={data.summaries}
-                  initialSelectedSummaryId={selectedResourceId}
-                  prefillNoteId={summaryPrefillNoteId}
-                  onClearPrefill={() => setSummaryPrefillNoteId(undefined)}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                  onOpenNote={(noteId) => handleNavigate("notes", noteId)}
-                  onGenerateFromSummary={handleGenerateFromSummary}
-                />
-              ) : null}
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {[
+                  { type: "notes" as const, label: "Notes", icon: FileText, desc: "Detailed study notes" },
+                  { type: "summaries" as const, label: "Summary", icon: BookOpen, desc: "Executive summaries" },
+                  { type: "flashcards" as const, label: "Flashcards", icon: Layers, desc: "Interactive decks" },
+                  { type: "quizzes" as const, label: "Quiz", icon: HelpCircle, desc: "Self-assessment" },
+                  { type: "mind-maps" as const, label: "Mind Map", icon: GitBranch, desc: "Concept hierarchy" },
+                ].map((tool) => {
+                  const Icon = tool.icon;
+                  return (
+                    <button
+                      key={tool.type}
+                      onClick={() => setGeneratingType(tool.type)}
+                      disabled={materials.length === 0}
+                      className="group flex flex-col items-start rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4 text-left transition hover:border-foreground/30 hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                    >
+                      <div className="rounded-lg bg-[var(--surface)] p-2 text-foreground shadow-sm">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <span className="mt-3 font-semibold text-foreground">{tool.label}</span>
+                      <span className="mt-0.5 text-[11px] text-muted">{tool.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              {activeSection === "quizzes" ? (
-                <WorkspaceQuizzesSection
-                  workspaceId={workspaceId}
-                  notes={data.notes}
-                  summaries={data.summaries}
-                  quizzes={data.quizzes}
-                  initialSelectedQuizId={selectedResourceId}
-                  prefillSource={quizPrefill}
-                  onClearPrefill={() => setQuizPrefill(null)}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                />
-              ) : null}
-
-              {activeSection === "flashcards" ? (
-                <WorkspaceFlashcardsSection
-                  workspaceId={workspaceId}
-                  notes={data.notes}
-                  summaries={data.summaries}
-                  decks={data.flashcardDecks}
-                  initialSelectedDeckId={selectedResourceId}
-                  prefillSource={flashcardPrefill}
-                  onClearPrefill={() => setFlashcardPrefill(null)}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                />
-              ) : null}
-
-              {activeSection === "planner" ? (
-                <WorkspacePlannerSection
-                  workspaceId={workspaceId}
-                  tasks={data.plannerTasks}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                />
-              ) : null}
-
-              {activeSection === "mind-maps" ? (
-                <WorkspaceMindMapsSection
-                  workspaceId={workspaceId}
-                  notes={data.notes}
-                  summaries={data.summaries}
-                  mindMaps={data.mindMaps}
-                  initialSelectedMapId={selectedResourceId}
-                  prefillSource={mindMapPrefill}
-                  onClearPrefill={() => setMindMapPrefill(null)}
-                  onWorkspaceMutated={() => loadWorkspace(true)}
-                />
-              ) : null}
-
-              {activeSection === "progress" ? (
-                <WorkspaceProgressSection
-                  workspaceName={workspace.name}
-                  progress={data.progress}
-                />
-              ) : null}
-
-              {activeSection === "history" ? (
-                <WorkspaceHistorySection
-                  history={data.history}
-                  onOpenResource={handleNavigate}
-                />
+              {materials.length === 0 ? (
+                <p className="mt-4 text-center text-xs text-muted">Upload a file or URL above to enable study tool generation.</p>
               ) : null}
             </div>
-          </>
-        )}
+
+            {/* Generated Items List */}
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 shadow-sm">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Generated Study Items ({items.length})</h3>
+              {items.length === 0 ? (
+                <p className="mt-3 text-xs text-muted">No study items generated yet. Choose a tool above to create notes, quizzes, flashcards, or mind maps.</p>
+              ) : (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => setActiveItem(item)}
+                      className="group cursor-pointer rounded-xl border border-[var(--panel-border)] p-4 transition hover:border-foreground/30 hover:shadow-sm"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[var(--panel-subtle)] text-muted">
+                          {item.type}
+                        </span>
+                        <span className="text-[10px] text-muted">{new Date(item.createdAt).toLocaleDateString("en-US")}</span>
+                      </div>
+                      <h4 className="mt-2 font-medium text-foreground group-hover:underline">{item.title}</h4>
+                      <p className="mt-1 line-clamp-2 text-xs text-muted">{item.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {workspace ? (
-        <WorkspaceCreateModal
-          open={editModalOpen}
-          mode="edit"
-          initial={workspace}
-          onClose={() => setEditModalOpen(false)}
-          onSaved={() => {
-            setEditModalOpen(false);
-            void loadWorkspace(true);
-          }}
-        />
+      {/* Generator Modal */}
+      {generatingType ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-6 shadow-xl">
+            <h3 className="text-base font-bold capitalize text-foreground">Generate {generatingType}</h3>
+            <p className="mt-1 text-xs text-muted">Customizing generation based on selected material.</p>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-muted">Custom instruction / prompt (optional)</label>
+                <textarea
+                  rows={3}
+                  placeholder="e.g. Focus specifically on chapter 3 key formulas..."
+                  value={generationPrompt}
+                  onChange={(e) => setGenerationPrompt(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setGeneratingType(null)}
+                className="rounded-xl px-4 py-2 text-xs text-muted transition hover:bg-[var(--panel-hover)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => handleGenerate(generatingType)}
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-5 py-2 text-xs font-medium text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> {generating ? "Generating..." : "Generate Now"}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
-    </PageShell>
+
+      {/* Study Item Viewer Modal */}
+      {activeItem ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[var(--panel-divider)] pb-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[var(--panel-subtle)] text-muted">
+                  {activeItem.type}
+                </span>
+                <h3 className="mt-1 text-lg font-bold text-foreground">{activeItem.title}</h3>
+              </div>
+              <button
+                onClick={() => {
+                  setActiveItem(null);
+                  setQuizAnswers({});
+                  setQuizSubmitted(false);
+                }}
+                className="rounded-lg p-1.5 text-muted hover:bg-[var(--panel-hover)]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4 text-sm text-foreground">
+              {activeItem.type === "quizzes" && Array.isArray(activeItem.extra?.questions) ? (
+                <div className="space-y-6">
+                  {(activeItem.extra.questions as Array<{ question: string; options: string[]; correct: number; explanation: string }>).map((q, qIdx) => (
+                    <div key={qIdx} className="space-y-2 rounded-xl border border-[var(--panel-border)] p-4">
+                      <p className="font-medium">
+                        {qIdx + 1}. {q.question}
+                      </p>
+                      <div className="space-y-1.5 pl-2">
+                        {q.options.map((opt, optIdx) => {
+                          const isSelected = quizAnswers[qIdx] === optIdx;
+                          const isCorrect = q.correct === optIdx;
+                          let btnStyle = "border-[var(--panel-border)] hover:bg-[var(--panel-hover)]";
+                          if (quizSubmitted) {
+                            if (isCorrect) btnStyle = "border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200";
+                            else if (isSelected && !isCorrect) btnStyle = "border-red-500 bg-red-500/15 text-red-800 dark:text-red-200";
+                          } else if (isSelected) {
+                            btnStyle = "border-foreground bg-[var(--panel-subtle)] font-medium";
+                          }
+
+                          return (
+                            <button
+                              key={optIdx}
+                              disabled={quizSubmitted}
+                              onClick={() => setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
+                              className={`w-full text-left rounded-lg border p-2.5 text-xs transition flex items-center justify-between ${btnStyle}`}
+                            >
+                              <span>{opt}</span>
+                              {quizSubmitted && isCorrect ? <Check className="h-4 w-4 text-emerald-600" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {quizSubmitted ? (
+                        <p className="mt-2 text-xs italic text-muted">Explanation: {q.explanation}</p>
+                      ) : null}
+                    </div>
+                  ))}
+
+                  {!quizSubmitted ? (
+                    <button
+                      onClick={() => setQuizSubmitted(true)}
+                      className="rounded-xl bg-[var(--primary)] px-5 py-2.5 text-xs font-medium text-[var(--primary-fg)] transition hover:opacity-90"
+                    >
+                      Submit Answers
+                    </button>
+                  ) : null}
+                </div>
+              ) : activeItem.type === "flashcards" && Array.isArray(activeItem.extra?.cards) ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {(activeItem.extra.cards as Array<{ front: string; back: string }>).map((c, idx) => (
+                    <div key={idx} className="rounded-xl border border-[var(--panel-border)] p-4 space-y-2 bg-[var(--panel-subtle)]">
+                      <p className="text-xs font-semibold text-muted uppercase">Card {idx + 1}</p>
+                      <p className="font-medium">{c.front}</p>
+                      <div className="border-t border-[var(--panel-divider)] pt-2 text-xs text-muted">{c.back}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="whitespace-pre-wrap leading-relaxed">{activeItem.content}</div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

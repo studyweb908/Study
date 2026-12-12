@@ -53,6 +53,7 @@ function ActivityCategoryIcon({ item }: { item: ActivityItem }) {
 }
 
 function timeAgo(iso: string) {
+  if (typeof window === "undefined") return "";
   const diff = Date.now() - new Date(iso).getTime();
   const hours = Math.floor(diff / 3600000);
   if (hours < 1) return "Just now";

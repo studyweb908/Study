@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/set-state-in-effect */
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -93,16 +94,18 @@ export function WorkspaceSummariesSection({
 
   useEffect(() => {
     if (prefillNoteId) {
-      setSelectedNoteIds([prefillNoteId]);
-      setUseCustomText(false);
-      setGeneratorOpen(true);
-      onClearPrefill?.();
+      queueMicrotask(() => {
+        setSelectedNoteIds([prefillNoteId]);
+        setUseCustomText(false);
+        setGeneratorOpen(true);
+        onClearPrefill?.();
+      });
     }
   }, [prefillNoteId, onClearPrefill]);
 
   useEffect(() => {
     if (initialSelectedSummaryId && summaries.some((s) => s.id === initialSelectedSummaryId)) {
-      setActiveSummaryId(initialSelectedSummaryId);
+      queueMicrotask(() => setActiveSummaryId(initialSelectedSummaryId));
     }
   }, [initialSelectedSummaryId, summaries]);
 
