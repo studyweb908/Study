@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Bell, Moon, RefreshCw, Settings, Sun, User } from "lucide-react";
+import { Bell, LogOut, Moon, Settings, Sun, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -160,10 +160,13 @@ export function TopBarActions() {
             </DropdownMenu.Item>
             <DropdownMenu.Item
               className={menuItem}
-              onSelect={() => logout()}
+              onSelect={() => {
+                logout();
+                router.push("/");
+              }}
             >
-              <RefreshCw className="h-4 w-4" />
-              Refresh demo session
+              <LogOut className="h-4 w-4" />
+              Sign out
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

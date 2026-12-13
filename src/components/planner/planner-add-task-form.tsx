@@ -79,6 +79,12 @@ export function PlannerAddTaskForm({
   );
 }
 
+export const EMPTY_PLANNER_ADD_VALUES: PlannerAddTaskValues = {
+  title: "",
+  dueDate: "",
+  scheduledTime: "",
+};
+
 export function defaultPlannerAddValues(): PlannerAddTaskValues {
   const now = new Date();
   let h = now.getHours();

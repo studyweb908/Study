@@ -215,6 +215,66 @@ export function verifyJwt(token: string): { id: string; email: string } | null {
   }
 }
 
+export function signPasswordResetToken(payload: {
+  id: string;
+  email: string;
+}): string {
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const now = Math.floor(Date.now() / 1000);
+  const body = base64UrlEncode(
+    JSON.stringify({
+      id: payload.id,
+      email: payload.email.toLowerCase(),
+      purpose: "password_reset",
+      iat: now,
+      exp: now + 30 * 60,
+    })
+  );
+  const sig = base64UrlEncode(
+    crypto
+      .createHmac("sha256", getJwtSecret())
+      .update(`${header}.${body}`)
+      .digest()
+  );
+  return `${header}.${body}.${sig}`;
+}
+
+export function verifyPasswordResetToken(
+  token: string
+): { id: string; email: string } | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const [header, body, sig] = parts;
+    const expected = base64UrlEncode(
+      crypto
+        .createHmac("sha256", getJwtSecret())
+        .update(`${header}.${body}`)
+        .digest()
+    );
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return null;
+    }
+    const parsed = JSON.parse(base64UrlDecode(body)) as {
+      id?: string;
+      email?: string;
+      purpose?: string;
+      exp?: number;
+    };
+    if (parsed.purpose !== "password_reset" || !parsed.id || !parsed.email) {
+      return null;
+    }
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return { id: String(parsed.id), email: String(parsed.email).toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
 export function hashPasswordScrypt(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");

@@ -1,10 +1,58 @@
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
+import { AppProviders } from "@/components/providers/app-providers";
+import { STUDYWEB_BRAND, getSiteBaseUrl } from "@/lib/studyweb-catalog";
 import "./globals.css";
 
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-plus-jakarta",
+  display: "swap",
+});
+
+const jetBrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+const siteUrl = getSiteBaseUrl();
+
 export const metadata: Metadata = {
-  title: "StudyWeb | Invest in Your Learning",
-  description: "AI-powered study workspace with file/URL analysis, notes, quizzes, flashcards, and mind maps.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: `${STUDYWEB_BRAND.name} | ${STUDYWEB_BRAND.tagline}`,
+    template: `%s | ${STUDYWEB_BRAND.name}`,
+  },
+  description: STUDYWEB_BRAND.description,
+  applicationName: STUDYWEB_BRAND.name,
+  icons: {
+    icon: "/assets/aistudio/logo3_df1df4b8.png",
+    shortcut: "/assets/aistudio/logo3_df1df4b8.png",
+    apple: "/assets/aistudio/logo3_df1df4b8.png",
+  },
+  openGraph: {
+    type: "website",
+    siteName: STUDYWEB_BRAND.name,
+    title: `${STUDYWEB_BRAND.name} | ${STUDYWEB_BRAND.tagline}`,
+    description: STUDYWEB_BRAND.description,
+    url: siteUrl,
+    images: [
+      {
+        url: "/studymind-showcase.png",
+        width: 1200,
+        height: 675,
+        alt: "StudyWeb AI-powered learning workspace preview",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${STUDYWEB_BRAND.name} | ${STUDYWEB_BRAND.tagline}`,
+    description: STUDYWEB_BRAND.description,
+    images: ["/studymind-showcase.png"],
+  },
 };
 
 export default function RootLayout({
@@ -13,10 +61,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full antialiased">
+    <html
+      lang="en"
+      data-theme="light"
+      suppressHydrationWarning
+      className={`${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
+    >
       <body className="h-full overflow-hidden">
         <Script src="/theme-init.js" strategy="afterInteractive" />
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

@@ -93,13 +93,14 @@ export function formatShortDate(iso?: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function formatRelativeTime(iso?: string): string {
   if (!iso) return "No activity yet";
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return "No activity yet";
+  if (typeof window === "undefined") return formatShortDate(iso);
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (diffSec < 60) return "Just now";
   const diffMin = Math.floor(diffSec / 60);

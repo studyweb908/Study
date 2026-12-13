@@ -1,209 +1,451 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, FolderKanban, Upload, Download, Trash2, ArrowRight } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRight,
+  Copy,
+  Download,
+  Edit3,
+  FileText,
+  FolderKanban,
+  HelpCircle,
+  Layers,
+  Loader2,
+  MoreVertical,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { TopBar } from "@/components/layout/top-bar";
+import { PageShell } from "@/components/layout/page-shell";
+import { GlassCard } from "@/components/ui/glass-card";
+import { Button } from "@/components/ui/button";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
+import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
+import {
+  formatRelativeTime,
+  getWorkspaceColor,
+} from "@/components/workspace/workspace-theme";
+import { workspacesApi } from "@/lib/api";
+import type {
+  WorkspaceCardSummary,
+  WorkspaceDashboardOverview,
+  WorkspaceRecord,
+} from "@/lib/workspace-types";
+import { cn } from "@/lib/utils";
 
-type Workspace = {
-  id: string;
-  name: string;
-  description?: string;
-  createdAt: string;
-  updatedAt: string;
-};
+type ArchiveFilter = "active" | "archived" | "all";
+type SortMode = "modified" | "created" | "alpha";
 
 export default function WorkspacesPage() {
   const router = useRouter();
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
-  async function loadWorkspaces() {
+  const [overview, setOverview] = useState<WorkspaceDashboardOverview | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [archiveFilter, setArchiveFilter] = useState<ArchiveFilter>("active");
+  const [subjectFilter, setSubjectFilter] = useState("");
+  const [sort, setSort] = useState<SortMode>("modified");
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"create" | "edit">("create");
+  const [editingWorkspace, setEditingWorkspace] = useState<WorkspaceRecord | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const loadWorkspaces = useCallback(async () => {
+    setError("");
     try {
-      const res = await fetch("/api/workspaces");
-      const data = await res.json();
-      setWorkspaces(data.workspaces || []);
-    } catch {
-      setError("Failed to load workspaces");
+      const res = await workspacesApi.list({
+        search: search.trim() || undefined,
+        archived: archiveFilter,
+        subject: subjectFilter || undefined,
+        sort,
+      });
+      setOverview(res.overview);
+      setWorkspaces(res.workspaces);
+      setSubjects(res.subjects);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load workspaces");
     } finally {
       setLoading(false);
     }
-  }
+  }, [search, archiveFilter, subjectFilter, sort]);
 
   useEffect(() => {
     void loadWorkspaces();
-  }, []);
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setCreating(true);
-    setError("");
-    try {
-      const res = await fetch("/api/workspaces", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, description }),
-      });
-      const data = await res.json();
-      if (data.workspace) {
-        router.push(`/workspace/${data.workspace.id}`);
-      }
-    } catch {
-      setError("Failed to create workspace");
-      setCreating(false);
-    }
-  }
+  }, [loadWorkspaces]);
 
   async function handleImportZip(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const formData = new FormData();
-    formData.append("file", file);
+    setImporting(true);
+    setError("");
+    setNotice("");
     try {
-      const res = await fetch("/api/workspaces/import", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (data.workspace) {
-        router.push(`/workspace/${data.workspace.id}`);
-      } else {
-        setError(data.error || "Failed to import zip");
-      }
-    } catch {
-      setError("Failed to import zip file");
+      const res = await workspacesApi.importWorkspace(file);
+      setNotice(`Imported workspace "${res.workspace.name}" successfully.`);
+      router.push(`/workspace/${res.workspace.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to import workspace ZIP.");
+    } finally {
+      setImporting(false);
+      if (importInputRef.current) importInputRef.current.value = "";
     }
   }
 
-  async function handleDelete(e: React.MouseEvent, id: string) {
+  async function handleExport(e: React.MouseEvent, ws: WorkspaceCardSummary) {
     e.stopPropagation();
-    if (!confirm("Are you sure you want to delete this workspace?")) return;
-    await fetch(`/api/workspaces/${id}`, { method: "DELETE" });
-    await loadWorkspaces();
+    setOpenMenuId(null);
+    try {
+      await workspacesApi.exportWorkspace(ws.id, ws.name);
+      setNotice(`Exported "${ws.name}" as a ZIP archive.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to export workspace.");
+    }
+  }
+
+  async function handleDuplicate(e: React.MouseEvent, ws: WorkspaceCardSummary) {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    try {
+      await workspacesApi.duplicate(ws.id);
+      setNotice(`Duplicated "${ws.name}".`);
+      await loadWorkspaces();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to duplicate workspace.");
+    }
+  }
+
+  async function handleToggleArchive(e: React.MouseEvent, ws: WorkspaceCardSummary) {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    try {
+      await workspacesApi.update(ws.id, { archived: !ws.archived });
+      setNotice(ws.archived ? `Restored "${ws.name}".` : `Archived "${ws.name}".`);
+      await loadWorkspaces();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update workspace.");
+    }
+  }
+
+  async function handleDelete(e: React.MouseEvent, ws: WorkspaceCardSummary) {
+    e.stopPropagation();
+    setOpenMenuId(null);
+    if (!window.confirm(`Delete workspace "${ws.name}" and all its materials?`)) return;
+    try {
+      await workspacesApi.remove(ws.id);
+      setNotice(`Deleted "${ws.name}".`);
+      await loadWorkspaces();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete workspace.");
+    }
   }
 
   return (
-    <div className="min-h-screen bg-[var(--background)] p-6 sm:p-10">
-      <div className="mx-auto max-w-5xl space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Study Workspaces</h1>
-            <p className="mt-1 text-sm text-muted">Upload materials, analyze URLs, and generate study tools.</p>
+    <PageShell
+      inset
+      header={
+        <TopBar
+          title="Workspaces"
+          subtitle="Organize uploaded files, links, quizzes, flashcards, and mind maps by subject"
+        />
+      }
+    >
+      <div className="mx-auto max-w-7xl space-y-6 pb-8">
+        {/* Top Actions & Stats */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidingTabs<ArchiveFilter>
+              layoutId="workspace-archive-tabs"
+              value={archiveFilter}
+              onChange={setArchiveFilter}
+              size="sm"
+              ariaLabel="Filter workspaces"
+              items={[
+                { value: "active", label: "Active", count: overview?.totalWorkspaces ?? 0 },
+                { value: "archived", label: "Archived", count: overview?.archivedWorkspaces ?? 0 },
+                { value: "all", label: "All" },
+              ]}
+            />
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <input
-              ref={fileInputRef}
+              ref={importInputRef}
               type="file"
-              accept=".zip"
+              accept=".zip,application/zip"
               className="hidden"
               onChange={handleImportZip}
             />
-            <button
+            <Button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] px-4 py-2.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+              variant="outline"
+              size="sm"
+              disabled={importing}
+              onClick={() => importInputRef.current?.click()}
             >
-              <Upload className="h-4 w-4" /> Import ZIP
-            </button>
+              {importing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {importing ? "Importing…" : "Import ZIP"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setModalMode("create");
+                setEditingWorkspace(null);
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New Workspace
+            </Button>
           </div>
-        </header>
+        </div>
+
+        {notice ? (
+          <div
+            role="status"
+            className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            {notice}
+          </div>
+        ) : null}
 
         {error ? (
-          <div className="rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-500">
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-300"
+          >
             {error}
           </div>
         ) : null}
 
-        {/* Create workspace form */}
-        <form onSubmit={handleCreate} className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 shadow-sm">
-          <h2 className="text-sm font-semibold text-foreground">Create New Workspace</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-medium text-muted">Workspace Name</label>
+        {/* Search & Filter Row */}
+        <GlassCard className="p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
-                type="text"
-                placeholder="e.g. Advanced Biology & Calculus"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="mt-1 h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
-                required
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search workspaces…"
+                className="h-9 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-xs text-foreground outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-foreground/20"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-muted">Description (optional)</label>
-              <input
-                type="text"
-                placeholder="Brief subject overview"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="mt-1 h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none focus:ring-2 focus:ring-foreground/20"
-              />
-            </div>
-          </div>
-          <div className="mt-4 flex justify-end">
-            <button
-              type="submit"
-              disabled={creating}
-              className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-5 py-2.5 text-xs font-medium text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" /> {creating ? "Creating..." : "Create Workspace"}
-            </button>
-          </div>
-        </form>
 
-        {/* Workspaces list */}
-        <div className="space-y-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">Your Workspaces</h2>
-          {loading ? (
-            <p className="py-12 text-center text-sm text-muted">Loading workspaces...</p>
-          ) : workspaces.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--panel-border)] p-12 text-center">
-              <FolderKanban className="mx-auto h-10 w-10 text-muted" />
-              <p className="mt-3 text-sm font-medium text-foreground">No workspaces yet</p>
-              <p className="mt-1 text-xs text-muted">Create your first workspace above to start uploading materials and generating study tools.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {subjects.length > 0 ? (
+                <select
+                  value={subjectFilter}
+                  onChange={(e) => setSubjectFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none"
+                >
+                  <option value="">All subjects</option>
+                  {subjects.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortMode)}
+                className="h-9 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none"
+              >
+                <option value="modified">Recently updated</option>
+                <option value="created">Newest first</option>
+                <option value="alpha">Alphabetical</option>
+              </select>
             </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {workspaces.map((ws) => (
-                <div
+          </div>
+        </GlassCard>
+
+        {/* Workspace Cards Grid */}
+        {loading ? (
+          <div className="py-16 text-center text-sm text-muted">Loading workspaces…</div>
+        ) : workspaces.length === 0 ? (
+          <GlassCard className="py-16 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+              <FolderKanban className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-base font-semibold text-foreground">No workspaces yet</h2>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+              Create your first workspace or import a `.zip` backup to start uploading files and
+              analyzing links.
+            </p>
+            <div className="mt-5 flex justify-center gap-2">
+              <Button
+                type="button"
+                onClick={() => {
+                  setModalMode("create");
+                  setEditingWorkspace(null);
+                  setModalOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                Create Workspace
+              </Button>
+            </div>
+          </GlassCard>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {workspaces.map((ws) => {
+              const color = getWorkspaceColor(ws.color);
+              const menuOpen = openMenuId === ws.id;
+              return (
+                <GlassCard
                   key={ws.id}
+                  interactive
                   onClick={() => router.push(`/workspace/${ws.id}`)}
-                  className="group relative cursor-pointer rounded-2xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 transition hover:border-[var(--foreground)]/30 hover:shadow-md"
+                  className="group relative cursor-pointer p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--panel-subtle)] text-foreground">
-                      <FolderKanban className="h-5 w-5" />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDelete(e, ws.id)}
-                      className="rounded-lg p-1.5 text-muted transition hover:bg-red-500/10 hover:text-red-500"
-                      title="Delete workspace"
+                    <div
+                      className={cn(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-xs",
+                        color.bandClass
+                      )}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      <WorkspaceIconGlyph icon={ws.icon} className="h-5 w-5" />
+                    </div>
+
+                    <div className="relative" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-label="Workspace actions"
+                        onClick={() => setOpenMenuId(menuOpen ? null : ws.id)}
+                        className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+
+                      {menuOpen ? (
+                        <div className="dropdown-panel absolute right-0 top-9 w-44 p-1.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId(null);
+                              setModalMode("edit");
+                              setEditingWorkspace(ws);
+                              setModalOpen(true);
+                            }}
+                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" /> Edit details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void handleExport(e, ws)}
+                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                          >
+                            <Download className="h-3.5 w-3.5" /> Export ZIP
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void handleDuplicate(e, ws)}
+                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                          >
+                            <Copy className="h-3.5 w-3.5" /> Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void handleToggleArchive(e, ws)}
+                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                          >
+                            {ws.archived ? (
+                              <>
+                                <ArchiveRestore className="h-3.5 w-3.5" /> Restore
+                              </>
+                            ) : (
+                              <>
+                                <Archive className="h-3.5 w-3.5" /> Archive
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => void handleDelete(e, ws)}
+                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-red-600 dark:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                  <h3 className="mt-4 font-semibold text-foreground group-hover:underline">{ws.name}</h3>
-                  {ws.description ? (
-                    <p className="mt-1 line-clamp-2 text-xs text-muted">{ws.description}</p>
-                  ) : null}
+
+                  <div className="mt-4 min-w-0">
+                    <h3 className="truncate text-base font-semibold text-foreground group-hover:underline">
+                      {ws.name}
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {ws.subject || "General study"}
+                      {ws.description ? ` · ${ws.description}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+                    <span className="inline-flex items-center gap-1">
+                      <FileText className="h-3.5 w-3.5" />
+                      {ws.counts.notes + ws.counts.materials}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      {ws.counts.quizzes}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Layers className="h-3.5 w-3.5" />
+                      {ws.counts.flashcards}
+                    </span>
+                  </div>
+
                   <div className="mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-[11px] text-muted">
-                    <span>Updated {new Date(ws.updatedAt).toLocaleDateString()}</span>
-                    <span className="inline-flex items-center gap-1 font-medium text-foreground group-hover:translate-x-0.5 transition">
+                    <span>{formatRelativeTime(ws.updatedAt)}</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground transition group-hover:translate-x-0.5">
                       Open <ArrowRight className="h-3 w-3" />
                     </span>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                </GlassCard>
+              );
+            })}
+          </div>
+        )}
       </div>
-    </div>
+
+      <WorkspaceCreateModal
+        open={modalOpen}
+        mode={modalMode}
+        initial={editingWorkspace}
+        onClose={() => setModalOpen(false)}
+        onSaved={(saved) => {
+          setModalOpen(false);
+          if (modalMode === "create") {
+            router.push(`/workspace/${saved.id}`);
+          } else {
+            void loadWorkspaces();
+          }
+        }}
+      />
+    </PageShell>
   );
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { PlannerSubNav } from "@/components/planner/planner-subnav";
 import { PlannerTaskList } from "@/components/planner/planner-task-list";
 import {
+  EMPTY_PLANNER_ADD_VALUES,
   PlannerAddTaskForm,
   defaultPlannerAddValues,
 } from "@/components/planner/planner-add-task-form";
@@ -15,8 +16,15 @@ import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
 export default function PlannerTodayPage() {
   const { tasks, error, setError, load, cycleStatus, editTask, deleteTask } = usePlannerTasks();
-  const [draft, setDraft] = useState(defaultPlannerAddValues);
+  const [draft, setDraft] = useState(EMPTY_PLANNER_ADD_VALUES);
   const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    setDraft((prev) => {
+      if (prev.dueDate || prev.scheduledTime) return prev;
+      return { ...defaultPlannerAddValues(), title: prev.title };
+    });
+  }, []);
 
   const doneCount = tasks.filter((t) => t.status === "Done").length;
   const todayProgress =

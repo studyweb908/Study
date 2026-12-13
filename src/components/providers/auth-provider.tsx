@@ -16,7 +16,6 @@ import {
   type ApiUser,
 } from "@/lib/api";
 import { emitAuthToast } from "@/lib/auth-toast";
-import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 
 type AuthContextValue = {
   user: ApiUser | null;
@@ -45,63 +44,46 @@ function toAuthUser(profile: ApiUser): ApiUser {
   };
 }
 
-const FALLBACK_DEMO_USER: ApiUser = {
-  id: "demo-student",
-  name: DEMO_USER_PROFILE.name,
-  email: DEMO_USER_PROFILE.email,
-  bio: DEMO_USER_PROFILE.bio,
-  authProvider: "local",
-  preferences: { language: "en", theme: "dark", aiResponseLength: "balanced" },
-};
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<ApiUser | null>(FALLBACK_DEMO_USER);
-  const [loading, setLoading] = useState(false);
-
-  const ensureDemoSession = useCallback(async () => {
-    try {
-      const { token, user: demoUser } = await authApi.demo();
-      setToken(token);
-      setUser(toAuthUser(demoUser));
-    } catch {
-      setUser(FALLBACK_DEMO_USER);
-    }
-  }, []);
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
     const token = getToken();
     if (!token) {
-      await ensureDemoSession();
+      setUser(null);
       return;
     }
-    const { user: profile } = await authApi.me();
-    setUser(toAuthUser(profile));
-  }, [ensureDemoSession]);
+    try {
+      const { user: profile } = await authApi.me();
+      setUser(toAuthUser(profile));
+    } catch {
+      clearToken();
+      setUser(null);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     async function initSession() {
       try {
         const token = getToken();
-        if (token) {
-          try {
-            const { user: profile } = await authApi.me();
-            if (!cancelled) {
-              setUser(toAuthUser(profile));
-            }
-            return;
-          } catch {
-            clearToken();
+        if (!token) {
+          if (!cancelled) {
+            setUser(null);
           }
+          return;
         }
-        const { token: demoToken, user: demoUser } = await authApi.demo();
-        setToken(demoToken);
-        if (!cancelled) {
-          setUser(toAuthUser(demoUser));
-        }
-      } catch {
-        if (!cancelled) {
-          setUser(FALLBACK_DEMO_USER);
+        try {
+          const { user: profile } = await authApi.me();
+          if (!cancelled) {
+            setUser(toAuthUser(profile));
+          }
+        } catch {
+          clearToken();
+          if (!cancelled) {
+            setUser(null);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -118,7 +100,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const { token, user: nextUser } = await authApi.login({ email, password });
     setToken(token);
-    setUser(toAuthUser(nextUser));
+    const normalized = toAuthUser(nextUser);
+    setUser(normalized);
+    emitAuthToast({
+      type: "success",
+      title: "Signed in",
+      message: `Welcome back, ${normalized.name}.`,
+    });
   }, []);
 
   const register = useCallback(
@@ -129,7 +117,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
       });
       setToken(token);
-      setUser(toAuthUser(nextUser));
+      const normalized = toAuthUser(nextUser);
+      setUser(normalized);
+      emitAuthToast({
+        type: "success",
+        title: "Account created",
+        message: `Welcome to StudyWeb, ${normalized.name}.`,
+      });
     },
     []
   );
@@ -143,20 +137,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         setUser(toAuthUser({ ...nextUser, authProvider: "google" }));
       }
+      emitAuthToast({
+        type: "success",
+        title: "Signed in with Google",
+        message: `Welcome back, ${nextUser.name}.`,
+      });
     },
     [refreshUser]
   );
 
   const logout = useCallback(() => {
     clearToken();
-    void ensureDemoSession().then(() => {
-      emitAuthToast({
-        type: "info",
-        title: "Demo session active",
-        message: "Signed in as Demo Student.",
-      });
+    setUser(null);
+    emitAuthToast({
+      type: "info",
+      title: "Signed out",
+      message: "You have been signed out of StudyWeb.",
     });
-  }, [ensureDemoSession]);
+  }, []);
 
   const value = useMemo(
     () => ({

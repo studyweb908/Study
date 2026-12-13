@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { PlannerSubNav } from "@/components/planner/planner-subnav";
@@ -12,7 +12,16 @@ import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
 export default function PlannerWeekPage() {
   const { weekTasks, error, cycleStatus, editTask, deleteTask } = usePlannerTasks();
-  const weekDays = useMemo(() => weekDayBuckets(weekTasks), [weekTasks]);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const weekDays = useMemo(
+    () => (mounted ? weekDayBuckets(weekTasks) : []),
+    [mounted, weekTasks]
+  );
 
   return (
     <PageShell

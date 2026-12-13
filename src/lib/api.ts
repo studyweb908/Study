@@ -264,6 +264,20 @@ export const authApi = {
     form.append("avatar", file);
     return api<{ user: ApiUser }>("/auth/me/avatar", { method: "POST", body: form });
   },
+  forgotPassword: (email: string) =>
+    api<{
+      message: string;
+      emailDeliveryConfigured: boolean;
+      resetPath?: string;
+    }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (body: { token: string; password: string }) =>
+    api<{ success: boolean; message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
 
 export const notesApi = {

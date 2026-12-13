@@ -860,7 +860,7 @@ export async function handleWorkspaceRequest(
     }
 
     // POST /api/workspaces/import — Import workspace from ZIP archive
-    if (!wsId && section === "import" && method === "POST") {
+    if (wsId === "import" && !section && method === "POST") {
       const form = await req.formData();
       const file = form.get("file");
       if (!(file instanceof File) || file.size === 0) {

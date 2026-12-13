@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { PlannerSubNav } from "@/components/planner/planner-subnav";
 import { PlannerTaskList } from "@/components/planner/planner-task-list";
 import {
+  EMPTY_PLANNER_ADD_VALUES,
   PlannerAddTaskForm,
   defaultPlannerAddValues,
 } from "@/components/planner/planner-add-task-form";
@@ -24,7 +25,15 @@ const EMPTY_WEEK_PLACEHOLDERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 export default function PlannerPage() {
   const { tasks, weekTasks, error, setError, load, cycleStatus, editTask, deleteTask } =
     usePlannerTasks();
-  const defaultDraft = useMemo(() => defaultPlannerAddValues(), []);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const defaultDraft = useMemo(
+    () => (mounted ? defaultPlannerAddValues() : EMPTY_PLANNER_ADD_VALUES),
+    [mounted]
+  );
   const [draftOverride, setDraftOverride] = useState<ReturnType<
     typeof defaultPlannerAddValues
   > | null>(null);
@@ -36,7 +45,10 @@ export default function PlannerPage() {
   const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
   const pendingCount = tasks.filter((t) => t.status === "Pending").length;
 
-  const weekDays = useMemo(() => weekDayBuckets(weekTasks), [weekTasks]);
+  const weekDays = useMemo(
+    () => (mounted ? weekDayBuckets(weekTasks) : []),
+    [mounted, weekTasks]
+  );
   const maxWeekCount = Math.max(1, ...weekDays.map((d) => d.count));
 
   const totalPages = Math.max(1, Math.ceil(tasks.length / PLANNER_PREVIEW_LIMIT));

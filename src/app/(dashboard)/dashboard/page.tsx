@@ -44,10 +44,15 @@ export default function DashboardPage() {
     null
   );
 
-  const today = useMemo(() => new Date(), []);
-  const viewYear = monthOverride?.year ?? today.getFullYear();
-  const viewMonth = monthOverride?.month ?? today.getMonth();
-  const todayKey = toLocalDateKey(today);
+  const [today, setToday] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
+
+  const viewYear = monthOverride?.year ?? (today ? today.getFullYear() : null);
+  const viewMonth = monthOverride?.month ?? (today ? today.getMonth() : null);
+  const todayKey = today ? toLocalDateKey(today) : null;
   const selectedDateKey = selectedDateOverride ?? todayKey ?? "";
 
   const loadDashboardData = useCallback(async () => {

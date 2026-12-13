@@ -1,306 +1,1718 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import JSZip from "jszip";
+import { GoogleGenAI } from "@google/genai";
+import {
+  hashPasswordScrypt,
+  isSupabaseConfigured,
+  signJwt,
+  signPasswordResetToken,
+  supabaseDb,
+  SupabaseAppError,
+  verifyJwt,
+  verifyPasswordResetToken,
+  verifyPasswordScrypt,
+  type DbActivity,
+  type DbFlashcardSet,
+  type DbGroupRow,
+  type DbMindMap,
+  type DbPlannerTask,
+  type DbQuiz,
+  type DbUser,
+} from "@/lib/supabase-server";
+import {
+  checkSlidingWindowRateLimit,
+  isValidEmail,
+  validateContactInput,
+  type RateLimitState,
+} from "@/lib/public-validation";
+import {
+  handleWorkspaceRequest,
+  stripPrivatePreferences,
+} from "@/lib/workspace-server";
+import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
+import type {
+  ApiUser,
+  FlashcardSetRecord,
+  GroupDetail,
+  MindMapRecord,
+  NoteRecord,
+  PlannerTaskRecord,
+  ProgressPayload,
+  QuizRecord,
+  StudyGroupRecord,
+  StudySummary,
+} from "@/lib/api";
 
-type Workspace = {
-  id: string;
-  name: string;
-  description?: string;
-  createdAt: string;
-  updatedAt: string;
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type DbAdapter = typeof supabaseDb;
+
+type MemoryStore = {
+  users: Map<string, DbUser>;
+  notes: Map<string, NoteRecord & { userId: string }>;
+  quizzes: Map<string, DbQuiz>;
+  flashcardSets: Map<string, DbFlashcardSet>;
+  mindMaps: Map<string, DbMindMap>;
+  plannerTasks: Map<string, DbPlannerTask>;
+  activities: DbActivity[];
+  groups: Map<string, DbGroupRow>;
 };
 
-type Material = {
-  id: string;
-  workspaceId: string;
-  title: string;
-  type: "file" | "url";
-  size?: number;
-  content: string;
-  createdAt: string;
-};
+const globalForStore = globalThis as unknown as { __studywebMemStore?: MemoryStore };
 
-type StudyItem = {
-  id: string;
-  workspaceId: string;
-  title: string;
-  content: string;
-  createdAt: string;
-  type: "notes" | "summaries" | "flashcards" | "quizzes" | "mind-maps" | "planner";
-  extra?: Record<string, unknown>;
-};
-
-const store = {
-  workspaces: new Map<string, Workspace>(),
-  materials: new Map<string, Material[]>(),
-  items: new Map<string, StudyItem[]>(),
-};
-
-function getWorkspaceItems(wsId: string): StudyItem[] {
-  if (!store.items.has(wsId)) store.items.set(wsId, []);
-  return store.items.get(wsId)!;
-}
-
-function getWorkspaceMaterials(wsId: string): Material[] {
-  if (!store.materials.has(wsId)) store.materials.set(wsId, []);
-  return store.materials.get(wsId)!;
-}
-
-export async function GET(req: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
-  const { path = [] } = await params;
-
-  // GET /api/workspaces
-  if (path.length === 1 && path[0] === "workspaces") {
-    const list = Array.from(store.workspaces.values()).sort(
-      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
-    return NextResponse.json({ workspaces: list });
+function getMemStore(): MemoryStore {
+  if (!globalForStore.__studywebMemStore) {
+    globalForStore.__studywebMemStore = {
+      users: new Map(),
+      notes: new Map(),
+      quizzes: new Map(),
+      flashcardSets: new Map(),
+      mindMaps: new Map(),
+      plannerTasks: new Map(),
+      activities: [],
+      groups: new Map(),
+    };
   }
+  return globalForStore.__studywebMemStore;
+}
 
-  // GET /api/workspaces/:id (Detail or Export)
-  if (path.length >= 2 && path[0] === "workspaces") {
-    const wsId = path[1];
-    const ws = store.workspaces.get(wsId);
-    if (!ws) {
-      return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+const memoryDb: DbAdapter = {
+  async findUserByEmail(email: string): Promise<DbUser | null> {
+    const target = email.trim().toLowerCase();
+    for (const u of getMemStore().users.values()) {
+      if (u.email.toLowerCase() === target) return u;
+    }
+    return null;
+  },
+  async findUserById(id: string): Promise<DbUser | null> {
+    return getMemStore().users.get(id) || null;
+  },
+  async findUsersByIds(ids: string[]): Promise<DbUser[]> {
+    const store = getMemStore();
+    return ids.map((id) => store.users.get(id)).filter((u): u is DbUser => Boolean(u));
+  },
+  async createUser(input: { name: string; email: string; password: string }): Promise<DbUser> {
+    const user: DbUser = {
+      id: crypto.randomUUID(),
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      password: input.password,
+      avatar: "",
+      bio: "",
+      authProvider: "local",
+      preferences: { language: "en", theme: "light", aiResponseLength: "balanced" },
+    };
+    getMemStore().users.set(user.id, user);
+    return user;
+  },
+  async updateUser(
+    id: string,
+    patch: {
+      name?: string;
+      bio?: string;
+      avatar?: string;
+      password?: string;
+      preferences?: ApiUser["preferences"];
+    }
+  ): Promise<DbUser | null> {
+    const existing = getMemStore().users.get(id);
+    if (!existing) return null;
+    const updated: DbUser = {
+      ...existing,
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+      ...(patch.avatar !== undefined ? { avatar: patch.avatar } : {}),
+      ...(patch.password !== undefined ? { password: patch.password } : {}),
+      ...(patch.preferences !== undefined ? { preferences: patch.preferences } : {}),
+    };
+    getMemStore().users.set(id, updated);
+    return updated;
+  },
+  async listNotes(userId: string) {
+    return Array.from(getMemStore().notes.values())
+      .filter((n) => n.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  },
+  async getNote(id: string, userId: string) {
+    const n = getMemStore().notes.get(id);
+    return n && n.userId === userId ? n : null;
+  },
+  async createNote(input) {
+    const rec: NoteRecord & { userId: string } = {
+      _id: crypto.randomUUID(),
+      userId: input.userId,
+      title: input.title,
+      fileType: input.fileType,
+      fileUrl: input.fileUrl,
+      pageCount: input.pageCount,
+      extractedText: input.extractedText,
+      createdAt: new Date().toISOString(),
+    };
+    getMemStore().notes.set(rec._id, rec);
+    return rec;
+  },
+  async updateNote(id, userId, patch) {
+    const existing = getMemStore().notes.get(id);
+    if (!existing || existing.userId !== userId) return null;
+    const updated = {
+      ...existing,
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.extractedText !== undefined ? { extractedText: patch.extractedText } : {}),
+      ...(patch.pageCount !== undefined ? { pageCount: patch.pageCount } : {}),
+    };
+    getMemStore().notes.set(id, updated);
+    return updated;
+  },
+  async deleteNote(id, userId) {
+    const existing = getMemStore().notes.get(id);
+    if (existing && existing.userId === userId) {
+      getMemStore().notes.delete(id);
+    }
+  },
+  async listQuizzes(userId) {
+    return Array.from(getMemStore().quizzes.values())
+      .filter((q) => q.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  },
+  async getQuiz(id, userId) {
+    const q = getMemStore().quizzes.get(id);
+    return q && q.userId === userId ? q : null;
+  },
+  async createQuiz(input) {
+    const rec: DbQuiz = {
+      _id: crypto.randomUUID(),
+      userId: input.userId,
+      noteId: input.noteId,
+      title: input.title,
+      difficulty: input.difficulty,
+      questions: input.questions,
+      attempts: [],
+      createdAt: new Date().toISOString(),
+    };
+    getMemStore().quizzes.set(rec._id, rec);
+    return rec;
+  },
+  async updateQuiz(id, userId, patch) {
+    const existing = getMemStore().quizzes.get(id);
+    if (!existing || existing.userId !== userId) return null;
+    const updated: DbQuiz = {
+      ...existing,
+      ...(patch.questions !== undefined ? { questions: patch.questions } : {}),
+      ...(patch.attempts !== undefined ? { attempts: patch.attempts } : {}),
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+    };
+    getMemStore().quizzes.set(id, updated);
+    return updated;
+  },
+  async deleteQuiz(id, userId) {
+    const existing = getMemStore().quizzes.get(id);
+    if (existing && existing.userId === userId) getMemStore().quizzes.delete(id);
+  },
+  async listFlashcardSets(userId) {
+    return Array.from(getMemStore().flashcardSets.values())
+      .filter((s) => s.userId === userId)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  },
+  async getFlashcardSet(id, userId) {
+    const s = getMemStore().flashcardSets.get(id);
+    return s && s.userId === userId ? s : null;
+  },
+  async createFlashcardSet(input) {
+    const rec: DbFlashcardSet = {
+      _id: crypto.randomUUID(),
+      userId: input.userId,
+      noteId: input.noteId,
+      name: input.name,
+      cards: input.cards,
+      createdAt: new Date().toISOString(),
+    };
+    getMemStore().flashcardSets.set(rec._id, rec);
+    return rec;
+  },
+  async updateFlashcardSet(id, userId, patch) {
+    const existing = getMemStore().flashcardSets.get(id);
+    if (!existing || existing.userId !== userId) return null;
+    const updated: DbFlashcardSet = {
+      ...existing,
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.cards !== undefined ? { cards: patch.cards } : {}),
+    };
+    getMemStore().flashcardSets.set(id, updated);
+    return updated;
+  },
+  async deleteFlashcardSet(id, userId) {
+    const existing = getMemStore().flashcardSets.get(id);
+    if (existing && existing.userId === userId) getMemStore().flashcardSets.delete(id);
+  },
+  async listMindMaps(userId) {
+    return Array.from(getMemStore().mindMaps.values())
+      .filter((m) => m.userId === userId)
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  },
+  async getMindMap(id, userId) {
+    const m = getMemStore().mindMaps.get(id);
+    return m && m.userId === userId ? m : null;
+  },
+  async createMindMap(input) {
+    const now = new Date().toISOString();
+    const rec: DbMindMap = {
+      _id: crypto.randomUUID(),
+      userId: input.userId,
+      noteId: input.noteId,
+      title: input.title,
+      nodes: input.nodes,
+      createdAt: now,
+      updatedAt: now,
+    };
+    getMemStore().mindMaps.set(rec._id, rec);
+    return rec;
+  },
+  async updateMindMap(id, userId, patch) {
+    const existing = getMemStore().mindMaps.get(id);
+    if (!existing || existing.userId !== userId) return null;
+    const updated: DbMindMap = {
+      ...existing,
+      ...(patch.nodes !== undefined ? { nodes: patch.nodes } : {}),
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    getMemStore().mindMaps.set(id, updated);
+    return updated;
+  },
+  async deleteMindMap(id, userId) {
+    const existing = getMemStore().mindMaps.get(id);
+    if (existing && existing.userId === userId) getMemStore().mindMaps.delete(id);
+  },
+  async listPlannerTasks(userId) {
+    return Array.from(getMemStore().plannerTasks.values())
+      .filter((t) => t.userId === userId)
+      .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
+  },
+  async createPlannerTask(input) {
+    const rec: DbPlannerTask = {
+      _id: crypto.randomUUID(),
+      userId: input.userId,
+      title: input.title,
+      status: input.status,
+      scheduledTime: input.scheduledTime,
+      dueDate: input.dueDate,
+    };
+    getMemStore().plannerTasks.set(rec._id, rec);
+    return rec;
+  },
+  async updatePlannerTask(id, userId, patch) {
+    const existing = getMemStore().plannerTasks.get(id);
+    if (!existing || existing.userId !== userId) return null;
+    const updated: DbPlannerTask = {
+      ...existing,
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      ...(patch.scheduledTime !== undefined ? { scheduledTime: patch.scheduledTime } : {}),
+      ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
+    };
+    getMemStore().plannerTasks.set(id, updated);
+    return updated;
+  },
+  async deletePlannerTask(id, userId) {
+    const existing = getMemStore().plannerTasks.get(id);
+    if (existing && existing.userId === userId) getMemStore().plannerTasks.delete(id);
+  },
+  async listActivities(userId, limit = 50) {
+    return getMemStore()
+      .activities.filter((a) => a.userId === userId)
+      .slice(0, limit);
+  },
+  async addActivity(userId, action, subject) {
+    getMemStore().activities.unshift({
+      id: crypto.randomUUID(),
+      userId,
+      action,
+      subject,
+      time: new Date().toISOString(),
+    });
+  },
+  async clearActivities(userId) {
+    const store = getMemStore();
+    store.activities = store.activities.filter((a) => a.userId !== userId);
+  },
+  async listGroupsForUser(userId) {
+    return Array.from(getMemStore().groups.values())
+      .filter((g) => g.memberRoles.some((m) => m.userId === userId))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  },
+  async getGroupById(id) {
+    return getMemStore().groups.get(id) || null;
+  },
+  async getGroupByInviteCode(code) {
+    const target = code.trim().toUpperCase();
+    for (const g of getMemStore().groups.values()) {
+      if (g.inviteCode === target) return g;
+    }
+    return null;
+  },
+  async createGroup(input) {
+    const now = new Date().toISOString();
+    const rec: DbGroupRow = {
+      _id: crypto.randomUUID(),
+      name: input.name,
+      description: input.description,
+      inviteCode: crypto.randomBytes(4).toString("hex").toUpperCase(),
+      createdBy: input.createdBy,
+      memberRoles: [{ userId: input.createdBy, role: "admin", joinedAt: now }],
+      messages: [],
+      announcements: [],
+      files: [],
+      tasks: [],
+      plannerItems: [],
+      quizScores: [],
+      activities: [
+        {
+          action: "Created group",
+          subject: input.name,
+          userName: input.creatorName,
+          createdAt: now,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    getMemStore().groups.set(rec._id, rec);
+    return rec;
+  },
+  async updateGroup(id, patch) {
+    const existing = getMemStore().groups.get(id);
+    if (!existing) return null;
+    const updated: DbGroupRow = {
+      ...existing,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    getMemStore().groups.set(id, updated);
+    return updated;
+  },
+  async deleteGroup(id) {
+    getMemStore().groups.delete(id);
+  },
+};
+
+function getDb(): DbAdapter {
+  return isSupabaseConfigured() ? supabaseDb : memoryDb;
+}
+
+function toPublicUser(user: DbUser): ApiUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    avatar: user.avatar,
+    bio: user.bio,
+    authProvider: user.authProvider,
+    preferences: stripPrivatePreferences(user.preferences),
+  };
+}
+
+async function getOrCreateDemoUser(db: DbAdapter): Promise<DbUser> {
+  const existing = await db.findUserByEmail(DEMO_USER_PROFILE.email);
+  if (existing) return existing;
+  const created = await db.createUser({
+    name: DEMO_USER_PROFILE.name,
+    email: DEMO_USER_PROFILE.email,
+    password: hashPasswordScrypt("demo-password-studyweb"),
+  });
+  return (
+    (await db.updateUser(created.id, {
+      bio: DEMO_USER_PROFILE.bio,
+      preferences: { language: "en", theme: "light", aiResponseLength: "balanced" },
+    })) || created
+  );
+}
+
+async function resolveUser(req: NextRequest, db: DbAdapter): Promise<DbUser | null> {
+  const auth = req.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return null;
+  const payload = verifyJwt(token);
+  if (!payload?.id) return null;
+  return db.findUserById(payload.id);
+}
+
+const globalForRateLimits = globalThis as unknown as {
+  __studywebRateLimits?: Map<string, RateLimitState>;
+};
+
+function checkIpRateLimit(
+  req: NextRequest,
+  bucket: string,
+  windowMs: number,
+  maxRequests: number
+) {
+  if (!globalForRateLimits.__studywebRateLimits) {
+    globalForRateLimits.__studywebRateLimits = new Map();
+  }
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = forwarded || req.headers.get("x-real-ip") || "local";
+  const key = `${bucket}:${ip}`;
+  const existing = globalForRateLimits.__studywebRateLimits.get(key) || {
+    timestamps: [],
+  };
+  const result = checkSlidingWindowRateLimit(
+    existing,
+    Date.now(),
+    windowMs,
+    maxRequests
+  );
+  globalForRateLimits.__studywebRateLimits.set(key, existing);
+  return result;
+}
+
+async function callGeminiText(prompt: string): Promise<string | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+    });
+    return response.text || null;
+  } catch {
+    return null;
+  }
+}
+
+function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): GroupDetail {
+  const members = group.memberRoles.map((m) => {
+    const u = membersMap.get(m.userId);
+    return {
+      userId: m.userId,
+      name: u?.name || "Student",
+      email: u?.email,
+      avatar: u?.avatar,
+      role: m.role,
+      joinedAt: m.joinedAt,
+    };
+  });
+  const tasksDone = group.tasks.filter((t) => t.status === "Done").length;
+  const tasksTotal = group.tasks.length;
+  const progress = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0;
+
+  return {
+    _id: group._id,
+    name: group.name,
+    description: group.description,
+    inviteCode: group.inviteCode,
+    createdBy: group.createdBy,
+    members,
+    stats: {
+      members: members.length,
+      files: group.files.length,
+      tasksDone,
+      tasksTotal,
+      quizzes: group.quizScores.length,
+      progress,
+    },
+    messages: group.messages,
+    announcements: group.announcements,
+    files: group.files,
+    tasks: group.tasks,
+    plannerItems: group.plannerItems,
+    activities: group.activities,
+    leaderboard: group.quizScores,
+    updatedAt: group.updatedAt,
+    createdAt: group.createdAt,
+  };
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+async function handleRequest(
+  req: NextRequest,
+  context: { params: Promise<{ path?: string[] }> }
+): Promise<NextResponse> {
+  try {
+    const { path: segments = [] } = await context.params;
+    const method = req.method;
+    const db = getDb();
+    const [resource, id, sub, subId] = segments;
+
+    // ------------------------------------------------------------------
+    // AUTH ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "auth") {
+      if (id === "demo" && method === "POST") {
+        const user = await getOrCreateDemoUser(db);
+        const token = signJwt({ id: user.id, email: user.email });
+        return NextResponse.json({ token, user: toPublicUser(user), demo: true });
+      }
+
+      if (id === "register" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          name?: string;
+          email?: string;
+          password?: string;
+        };
+        const name = (body.name || "").trim();
+        const email = (body.email || "").trim().toLowerCase();
+        const password = body.password || "";
+        if (!name || !email || password.length < 6) {
+          return NextResponse.json(
+            { message: "Please provide name, email, and a password of at least 6 characters." },
+            { status: 400 }
+          );
+        }
+        const existing = await db.findUserByEmail(email);
+        if (existing) {
+          return NextResponse.json(
+            { message: "An account with this email already exists." },
+            { status: 409 }
+          );
+        }
+        const user = await db.createUser({
+          name,
+          email,
+          password: hashPasswordScrypt(password),
+        });
+        const token = signJwt({ id: user.id, email: user.email });
+        return NextResponse.json({ token, user: toPublicUser(user) }, { status: 201 });
+      }
+
+      if (id === "login" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          email?: string;
+          password?: string;
+        };
+        const email = (body.email || "").trim().toLowerCase();
+        const password = body.password || "";
+        const user = await db.findUserByEmail(email);
+        if (!user || !user.password || !verifyPasswordScrypt(password, user.password)) {
+          return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
+        }
+        const token = signJwt({ id: user.id, email: user.email });
+        return NextResponse.json({ token, user: toPublicUser(user) });
+      }
+
+      if (id === "forgot-password" && method === "POST") {
+        const limit = checkIpRateLimit(req, "forgot-password", 15 * 60_000, 6);
+        if (!limit.allowed) {
+          return NextResponse.json(
+            {
+              message: `Too many password reset requests. Please try again in ${limit.retryAfterSeconds} seconds.`,
+            },
+            { status: 429 }
+          );
+        }
+        const body = (await req.json().catch(() => ({}))) as { email?: string };
+        const email = (body.email || "").trim().toLowerCase();
+        if (!isValidEmail(email)) {
+          return NextResponse.json(
+            { message: "Please enter a valid email address." },
+            { status: 400 }
+          );
+        }
+
+        const user = await db.findUserByEmail(email);
+        const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL?.trim();
+
+        if (webhookUrl) {
+          if (user) {
+            const resetToken = signPasswordResetToken({
+              id: user.id,
+              email: user.email,
+            });
+            const resetUrl = `${req.nextUrl.origin}/reset-password?token=${encodeURIComponent(resetToken)}`;
+            await fetch(webhookUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                type: "password_reset",
+                email: user.email,
+                name: user.name,
+                resetUrl,
+              }),
+            }).catch(() => {});
+          }
+          return NextResponse.json({
+            emailDeliveryConfigured: true,
+            message:
+              "If an account exists for that email address, password reset instructions have been sent.",
+          });
+        }
+
+        const resetPath = user
+          ? `/reset-password?token=${encodeURIComponent(
+              signPasswordResetToken({ id: user.id, email: user.email })
+            )}`
+          : undefined;
+
+        return NextResponse.json({
+          emailDeliveryConfigured: false,
+          message: user
+            ? "Outbound email delivery is not configured in this environment yet. Use the secure one-time reset link below to update your password now."
+            : "Outbound email delivery is not configured in this environment, and no matching account was found for that email address.",
+          ...(resetPath ? { resetPath } : {}),
+        });
+      }
+
+      if (id === "reset-password" && method === "POST") {
+        const limit = checkIpRateLimit(req, "reset-password", 15 * 60_000, 10);
+        if (!limit.allowed) {
+          return NextResponse.json(
+            { message: "Too many reset attempts. Please try again shortly." },
+            { status: 429 }
+          );
+        }
+        const body = (await req.json().catch(() => ({}))) as {
+          token?: string;
+          password?: string;
+        };
+        const token = (body.token || "").trim();
+        const password = body.password || "";
+        if (!token || password.length < 6 || password.length > 128) {
+          return NextResponse.json(
+            {
+              message:
+                "A valid reset token and a new password of at least 6 characters are required.",
+            },
+            { status: 400 }
+          );
+        }
+        const payload = verifyPasswordResetToken(token);
+        if (!payload) {
+          return NextResponse.json(
+            { message: "This password reset link is invalid or has expired." },
+            { status: 400 }
+          );
+        }
+        const user = await db.findUserById(payload.id);
+        if (!user || user.email.toLowerCase() !== payload.email.toLowerCase()) {
+          return NextResponse.json(
+            { message: "Account not found for this reset token." },
+            { status: 404 }
+          );
+        }
+        await db.updateUser(user.id, {
+          password: hashPasswordScrypt(password),
+        });
+        return NextResponse.json({
+          success: true,
+          message: "Your password has been updated. You can now sign in.",
+        });
+      }
+
+      if (id === "google" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          credential?: string;
+        };
+        const credential = (body.credential || "").trim();
+        if (!credential || !process.env.GOOGLE_CLIENT_ID?.trim()) {
+          return NextResponse.json(
+            { message: "Google Sign-In is not configured on this server." },
+            { status: 503 }
+          );
+        }
+        const verifyRes = await fetch(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+        );
+        if (!verifyRes.ok) {
+          return NextResponse.json(
+            { message: "Invalid Google sign-in token." },
+            { status: 401 }
+          );
+        }
+        const info = (await verifyRes.json().catch(() => ({}))) as {
+          email?: string;
+          name?: string;
+          picture?: string;
+          aud?: string;
+        };
+        if (
+          !info.email ||
+          (process.env.GOOGLE_CLIENT_ID &&
+            info.aud !== process.env.GOOGLE_CLIENT_ID.trim())
+        ) {
+          return NextResponse.json(
+            { message: "Google token audience mismatch." },
+            { status: 401 }
+          );
+        }
+        const email = info.email.trim().toLowerCase();
+        let user = await db.findUserByEmail(email);
+        if (!user) {
+          user = await db.createUser({
+            name: info.name?.trim() || email.split("@")[0] || "Student",
+            email,
+            password: hashPasswordScrypt(crypto.randomBytes(24).toString("hex")),
+          });
+          if (info.picture) {
+            user =
+              (await db.updateUser(user.id, { avatar: info.picture })) || user;
+          }
+        }
+        const token = signJwt({ id: user.id, email: user.email });
+        return NextResponse.json({ token, user: toPublicUser(user) });
+      }
+
+      if (id === "me") {
+        const user = await resolveUser(req, db);
+        if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
+        if (!sub && method === "GET") {
+          return NextResponse.json({ user: toPublicUser(user) });
+        }
+
+        if (!sub && method === "PATCH") {
+          const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+          const mergedPrefs = body.preferences
+            ? {
+                ...(user.preferences || {}),
+                ...(body.preferences as Record<string, unknown>),
+              }
+            : undefined;
+          const updated = await db.updateUser(user.id, {
+            name: typeof body.name === "string" ? body.name.trim() : undefined,
+            bio: typeof body.bio === "string" ? body.bio : undefined,
+            avatar: typeof body.avatar === "string" ? body.avatar : undefined,
+            preferences: mergedPrefs as ApiUser["preferences"],
+          });
+          return NextResponse.json({ user: toPublicUser(updated || user) });
+        }
+
+        if (sub === "avatar" && method === "POST") {
+          const form = await req.formData();
+          const file = form.get("avatar");
+          if (!(file instanceof File)) {
+            return NextResponse.json({ message: "Avatar file required." }, { status: 400 });
+          }
+          const buf = Buffer.from(await file.arrayBuffer());
+          const dataUrl = `data:${file.type || "image/png"};base64,${buf.toString("base64")}`;
+          const updated = await db.updateUser(user.id, { avatar: dataUrl });
+          return NextResponse.json({ user: toPublicUser(updated || user) });
+        }
+      }
     }
 
-    if (path.length === 3 && path[2] === "export") {
-      const zip = new JSZip();
-      zip.file("workspace.json", JSON.stringify(ws, null, 2));
-      zip.file("materials.json", JSON.stringify(getWorkspaceMaterials(wsId), null, 2));
-      zip.file("items.json", JSON.stringify(getWorkspaceItems(wsId), null, 2));
+    // ------------------------------------------------------------------
+    // PUBLIC CONTACT & GUEST STUDY TOOL ROUTES (Rate-limited, unauthenticated)
+    // ------------------------------------------------------------------
+    if (resource === "contact" && !id && method === "POST") {
+      const limit = checkIpRateLimit(req, "contact", 15 * 60_000, 5);
+      if (!limit.allowed) {
+        return NextResponse.json(
+          {
+            delivered: false,
+            message: `Too many messages submitted. Please wait ${limit.retryAfterSeconds} seconds before trying again.`,
+          },
+          { status: 429 }
+        );
+      }
 
-      const zipBuf = await zip.generateAsync({ type: "nodebuffer" });
-      const safeName = ws.name.replace(/[^a-z0-9]/gi, "_").toLowerCase();
-      return new NextResponse(new Uint8Array(zipBuf), {
-        status: 200,
-        headers: {
-          "Content-Type": "application/zip",
-          "Content-Disposition": `attachment; filename="${safeName}_workspace.zip"`,
+      const body = (await req.json().catch(() => ({}))) as {
+        name?: string;
+        email?: string;
+        subject?: string;
+        message?: string;
+        website?: string;
+      };
+      const validation = validateContactInput({
+        name: body.name || "",
+        email: body.email || "",
+        subject: body.subject || "",
+        message: body.message || "",
+        website: body.website || "",
+      });
+
+      if (validation.isSpam) {
+        return NextResponse.json(
+          { delivered: false, message: "Spam submission rejected." },
+          { status: 400 }
+        );
+      }
+      if (!validation.valid) {
+        return NextResponse.json(
+          {
+            delivered: false,
+            message: "Please fix the highlighted fields before submitting.",
+            errors: validation.errors,
+          },
+          { status: 400 }
+        );
+      }
+
+      const webhookUrl = process.env.CONTACT_WEBHOOK_URL?.trim();
+      if (!webhookUrl) {
+        return NextResponse.json(
+          {
+            delivered: false,
+            configured: false,
+            message:
+              "Your message passed validation, but no outbound email or webhook delivery service (CONTACT_WEBHOOK_URL) is configured on this server yet.",
+          },
+          { status: 503 }
+        );
+      }
+
+      const deliveryRes = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: "StudyWeb Contact Form",
+          name: (body.name || "").trim(),
+          email: (body.email || "").trim().toLowerCase(),
+          subject: (body.subject || "").trim(),
+          message: (body.message || "").trim(),
+          submittedAt: new Date().toISOString(),
+        }),
+      }).catch(() => null);
+
+      if (!deliveryRes || !deliveryRes.ok) {
+        return NextResponse.json(
+          {
+            delivered: false,
+            configured: true,
+            message:
+              "The configured delivery endpoint could not accept the message right now. Please try again later.",
+          },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json({
+        delivered: true,
+        configured: true,
+        message:
+          "Your message has been delivered. Thank you for reaching out to StudyWeb.",
+      });
+    }
+
+    if (resource === "public" && id === "tools" && method === "POST") {
+      const limit = checkIpRateLimit(req, "public-tools", 15 * 60_000, 12);
+      if (!limit.allowed) {
+        return NextResponse.json(
+          {
+            message:
+              "Guest preview rate limit reached. Sign up for a free StudyWeb account to keep studying.",
+          },
+          { status: 429 }
+        );
+      }
+
+      const body = (await req.json().catch(() => ({}))) as {
+        mode?: "summarise" | "quiz" | "flashcards";
+        text?: string;
+      };
+      const mode = body.mode;
+      const text = String(body.text || "").trim().slice(0, 2000);
+
+      if (!mode || !["summarise", "quiz", "flashcards"].includes(mode)) {
+        return NextResponse.json(
+          { message: "Invalid preview tool mode." },
+          { status: 400 }
+        );
+      }
+      if (text.length < 40) {
+        return NextResponse.json(
+          { message: "Please provide at least 40 characters of study notes." },
+          { status: 400 }
+        );
+      }
+
+      const sentences = text
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 18);
+      const fallbackSentences = sentences.length ? sentences : [text];
+
+      if (mode === "summarise") {
+        const aiText = await callGeminiText(
+          `Return ONLY valid JSON with keys "title" (string), "overview" (1-2 sentences), "keyPoints" (array of 3-4 short strings), and "examTip" (1 sentence) summarizing this student note:\n\n${text}`
+        );
+        if (aiText) {
+          try {
+            const match = aiText.match(/\{[\s\S]*\}/);
+            const parsed = JSON.parse(match ? match[0] : aiText) as {
+              title?: string;
+              overview?: string;
+              keyPoints?: string[];
+              examTip?: string;
+            };
+            if (parsed.overview && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length) {
+              return NextResponse.json({
+                result: {
+                  mode: "summarise",
+                  title: parsed.title || "Study Summary",
+                  overview: parsed.overview,
+                  keyPoints: parsed.keyPoints.slice(0, 4),
+                  examTip:
+                    parsed.examTip ||
+                    "Focus on key cause-and-effect steps when reviewing this topic.",
+                },
+              });
+            }
+          } catch {
+            // Fall through to deterministic extraction
+          }
+        }
+        return NextResponse.json({
+          result: {
+            mode: "summarise",
+            title: "Structured Study Summary",
+            overview:
+              fallbackSentences.slice(0, 2).join(" ") || text.slice(0, 220),
+            keyPoints: fallbackSentences.slice(0, 4),
+            examTip:
+              "Connect each definition to where and why the process happens in your course notes.",
+          },
+        });
+      }
+
+      if (mode === "quiz") {
+        const aiText = await callGeminiText(
+          `Return ONLY valid JSON with key "questions" containing an array of 3 objects with "prompt" and "answer" testing a student on these notes:\n\n${text}`
+        );
+        if (aiText) {
+          try {
+            const match = aiText.match(/\{[\s\S]*\}/);
+            const parsed = JSON.parse(match ? match[0] : aiText) as {
+              questions?: { prompt: string; answer: string }[];
+            };
+            if (Array.isArray(parsed.questions) && parsed.questions.length) {
+              return NextResponse.json({
+                result: {
+                  mode: "quiz",
+                  questions: parsed.questions.slice(0, 3),
+                },
+              });
+            }
+          } catch {
+            // Fall through to deterministic extraction
+          }
+        }
+        return NextResponse.json({
+          result: {
+            mode: "quiz",
+            questions: fallbackSentences.slice(0, 3).map((s, idx) => ({
+              prompt: `Explain the core concept behind point ${idx + 1}: "${s.slice(0, 96)}${s.length > 96 ? "..." : ""}"`,
+              answer: s,
+            })),
+          },
+        });
+      }
+
+      const aiText = await callGeminiText(
+        `Return ONLY valid JSON with key "cards" containing an array of 4 flashcards with "question" and "answer" created from these student notes:\n\n${text}`
+      );
+      if (aiText) {
+        try {
+          const match = aiText.match(/\{[\s\S]*\}/);
+          const parsed = JSON.parse(match ? match[0] : aiText) as {
+            cards?: { question: string; answer: string }[];
+          };
+          if (Array.isArray(parsed.cards) && parsed.cards.length) {
+            return NextResponse.json({
+              result: {
+                mode: "flashcards",
+                cards: parsed.cards.slice(0, 4),
+              },
+            });
+          }
+        } catch {
+          // Fall through to deterministic extraction
+        }
+      }
+      return NextResponse.json({
+        result: {
+          mode: "flashcards",
+          cards: fallbackSentences.slice(0, 4).map((s, idx) => ({
+            question: `Recall concept #${idx + 1} from your excerpt`,
+            answer: s,
+          })),
         },
       });
     }
 
-    if (path.length === 2) {
-      return NextResponse.json({
-        workspace: ws,
-        materials: getWorkspaceMaterials(wsId),
-        items: getWorkspaceItems(wsId),
-      });
+    // All remaining routes require a resolved user
+    const user = await resolveUser(req, db);
+    if (!user) {
+      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
-  }
 
-  return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // ------------------------------------------------------------------
+    // WORKSPACES ROUTES (delegated directly to workspace-server.ts)
+    // ------------------------------------------------------------------
+    if (resource === "workspaces") {
+      return handleWorkspaceRequest(req, segments, db, user);
+    }
+
+    // ------------------------------------------------------------------
+    // NOTES ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "notes") {
+      if (!id && method === "GET") {
+        const notes = await db.listNotes(user.id);
+        return NextResponse.json({ notes });
+      }
+      if (id === "upload" && method === "POST") {
+        const form = await req.formData();
+        const file = form.get("file");
+        const titleInput = String(form.get("title") || "").trim();
+        if (!(file instanceof File)) {
+          return NextResponse.json({ message: "File is required." }, { status: 400 });
+        }
+        if (file.size > 15 * 1024 * 1024) {
+          return NextResponse.json({ message: "File exceeds 15 MB limit." }, { status: 400 });
+        }
+        const ext = (file.name.split(".").pop() || "TXT").toUpperCase();
+        let extractedText = "";
+        if (file.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(file.name)) {
+          extractedText = (await file.text()).slice(0, 40000);
+        } else {
+          extractedText = `Uploaded file: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB).`;
+        }
+        const note = await db.createNote({
+          userId: user.id,
+          title: titleInput || file.name.replace(/\.[^.]+$/, ""),
+          fileType: ext,
+          fileUrl: "",
+          pageCount: Math.max(1, Math.ceil(extractedText.length / 2200)),
+          extractedText,
+        });
+        await db.addActivity(user.id, "Uploaded note", note.title);
+        return NextResponse.json({ note }, { status: 201 });
+      }
+      if (id && method === "DELETE") {
+        await db.deleteNote(id, user.id);
+        return NextResponse.json({ success: true });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // QUIZZES ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "quizzes") {
+      if (!id && method === "GET") {
+        const quizzes = await db.listQuizzes(user.id);
+        return NextResponse.json({ quizzes });
+      }
+      if (id && !sub && method === "GET") {
+        const quiz = await db.getQuiz(id, user.id);
+        if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
+        return NextResponse.json({ quiz });
+      }
+      if (id && sub === "submit" && method === "POST") {
+        const quiz = await db.getQuiz(id, user.id);
+        if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
+        const body = (await req.json().catch(() => ({}))) as { answers?: string[] };
+        const answers = Array.isArray(body.answers) ? body.answers : [];
+        const results = quiz.questions.map((q, index) => {
+          const submitted = String(answers[index] || "").trim().toLowerCase();
+          const expected = String(q.answer || "").trim();
+          const correct =
+            submitted.length > 0 &&
+            (submitted === expected.toLowerCase() ||
+              expected.toLowerCase().includes(submitted));
+          return { index, correct, points: correct ? 1 : 0, expected };
+        });
+        const correctCount = results.filter((r) => r.correct).length;
+        const score = quiz.questions.length
+          ? Math.round((correctCount / quiz.questions.length) * 100)
+          : 0;
+        const attempts = [...(quiz.attempts || []), { score, takenAt: new Date().toISOString() }];
+        await db.updateQuiz(id, user.id, { attempts });
+        await db.addActivity(user.id, `Completed quiz (${score}%)`, quiz.title);
+        return NextResponse.json({ score, results });
+      }
+      if (id && sub === "regenerate" && method === "POST") {
+        const quiz = await db.getQuiz(id, user.id);
+        if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
+        return NextResponse.json({ quiz });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // FLASHCARDS ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "flashcards") {
+      if (!id && method === "GET") {
+        const sets = await db.listFlashcardSets(user.id);
+        return NextResponse.json({ sets });
+      }
+      if (id && !sub && method === "GET") {
+        const set = await db.getFlashcardSet(id, user.id);
+        if (!set) return NextResponse.json({ message: "Flashcard set not found" }, { status: 404 });
+        return NextResponse.json({ set });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // MIND MAPS ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "mind-maps") {
+      if (!id && method === "GET") {
+        const maps = await db.listMindMaps(user.id);
+        return NextResponse.json({ maps });
+      }
+      if (id && !sub && method === "GET") {
+        const map = await db.getMindMap(id, user.id);
+        if (!map) return NextResponse.json({ message: "Mind map not found" }, { status: 404 });
+        return NextResponse.json({ map });
+      }
+      if (id && !sub && method === "PATCH") {
+        const body = (await req.json().catch(() => ({}))) as {
+          nodes?: MindMapRecord["nodes"];
+          title?: string;
+        };
+        const map = await db.updateMindMap(id, user.id, body);
+        if (!map) return NextResponse.json({ message: "Mind map not found" }, { status: 404 });
+        return NextResponse.json({ map });
+      }
+      if (id && !sub && method === "DELETE") {
+        await db.deleteMindMap(id, user.id);
+        return NextResponse.json({ success: true });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // PLANNER ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "planner") {
+      if (!id && method === "GET") {
+        const all = await db.listPlannerTasks(user.id);
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const tasks = all.filter((t) => (t.dueDate || "").slice(0, 10) === todayKey);
+        return NextResponse.json({ tasks });
+      }
+      if (id === "week" && method === "GET") {
+        const tasks = await db.listPlannerTasks(user.id);
+        return NextResponse.json({ tasks });
+      }
+      if (!id && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as Partial<PlannerTaskRecord>;
+        const title = String(body.title || "").trim();
+        if (!title) return NextResponse.json({ message: "Task title required." }, { status: 400 });
+        const task = await db.createPlannerTask({
+          userId: user.id,
+          title,
+          status: body.status || "Pending",
+          scheduledTime: body.scheduledTime || "10:00 AM",
+          dueDate: body.dueDate || new Date().toISOString(),
+        });
+        await db.addActivity(user.id, "Scheduled task", task.title);
+        return NextResponse.json({ task }, { status: 201 });
+      }
+      if (id && method === "PATCH") {
+        const body = (await req.json().catch(() => ({}))) as Partial<PlannerTaskRecord>;
+        const task = await db.updatePlannerTask(id, user.id, body);
+        if (!task) return NextResponse.json({ message: "Task not found" }, { status: 404 });
+        return NextResponse.json({ task });
+      }
+      if (id && method === "DELETE") {
+        await db.deletePlannerTask(id, user.id);
+        return NextResponse.json({ success: true });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // PROGRESS ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "progress") {
+      if (id === "activities" && method === "DELETE") {
+        await db.clearActivities(user.id);
+        return NextResponse.json({ success: true });
+      }
+      if (!id && method === "GET") {
+        const [notes, quizzes, sets, activities, tasks] = await Promise.all([
+          db.listNotes(user.id),
+          db.listQuizzes(user.id),
+          db.listFlashcardSets(user.id),
+          db.listActivities(user.id, 100),
+          db.listPlannerTasks(user.id),
+        ]);
+
+        const attempts = quizzes.flatMap((q) =>
+          (q.attempts || []).map((a) => ({ quizId: q._id, topic: q.title, ...a }))
+        );
+        const averageScore = attempts.length
+          ? Math.round(attempts.reduce((s, a) => s + a.score, 0) / attempts.length)
+          : 0;
+        const flashcardsStudied = sets.reduce((s, set) => s + set.cards.length, 0);
+        const weakTopicDetails = attempts
+          .filter((a) => a.score < 70)
+          .slice(0, 6)
+          .map((a) => ({ quizId: a.quizId, topic: a.topic, score: a.score }));
+
+        const now = new Date();
+        const days = Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(now);
+          d.setDate(now.getDate() - (6 - i));
+          return d;
+        });
+        const dayLabel = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short" });
+
+        const completedTasks = tasks.filter((t) => t.status === "Done").length;
+        const taskRatio = tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0;
+        const overallProgress = Math.min(
+          100,
+          Math.round((averageScore + taskRatio) / (attempts.length && tasks.length ? 2 : 1))
+        );
+
+        const payload: ProgressPayload = {
+          stats: {
+            studyHours: Math.round((activities.length * 0.35 + notes.length * 0.5) * 10) / 10,
+            quizzesCompleted: attempts.length,
+            flashcardsStudied,
+            averageScore,
+            notesCount: notes.length,
+            weakTopics: weakTopicDetails.length,
+            overallProgress,
+          },
+          recentActivity: activities.map((a) => ({
+            id: a.id,
+            action: a.action,
+            subject: a.subject,
+            time: a.time,
+          })),
+          activityDates: activities.map((a) => a.time),
+          weakTopicDetails,
+          trends: {
+            studyHours: days.map((day) => ({
+              day: dayLabel(day),
+              value:
+                Math.round(
+                  activities.filter((a) => sameDay(day, new Date(a.time))).length * 0.4 * 10
+                ) / 10,
+            })),
+            quizzesCompleted: days.map((day) => ({
+              day: dayLabel(day),
+              value: attempts.filter((a) => a.takenAt && sameDay(day, new Date(a.takenAt))).length,
+            })),
+            flashcardsStudied: days.map((day) => ({
+              day: dayLabel(day),
+              value: sets
+                .filter((f) => sameDay(day, new Date(f.createdAt)))
+                .reduce((s, f) => s + f.cards.length, 0),
+            })),
+            averageScore: days.map((day) => {
+              const dayAttempts = attempts.filter(
+                (a) => a.takenAt && sameDay(day, new Date(a.takenAt))
+              );
+              return {
+                day: dayLabel(day),
+                value: dayAttempts.length
+                  ? Math.round(dayAttempts.reduce((s, a) => s + a.score, 0) / dayAttempts.length)
+                  : 0,
+              };
+            }),
+            activity: days.map((day) => ({
+              day: dayLabel(day),
+              value: activities.filter((a) => sameDay(day, new Date(a.time))).length,
+            })),
+            studyTime: days.map((day) => ({
+              day: dayLabel(day),
+              value:
+                Math.round(
+                  activities.filter((a) => sameDay(day, new Date(a.time))).length * 25
+                ),
+            })),
+          },
+          overviewBreakdown: [
+            { name: "Notes", value: notes.length, color: "#8b5cf6" },
+            { name: "Quizzes", value: quizzes.length, color: "#3b82f6" },
+            { name: "Flashcards", value: sets.length, color: "#10b981" },
+            { name: "Tasks Done", value: completedTasks, color: "#f59e0b" },
+          ],
+        };
+        return NextResponse.json(payload);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // AI ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "ai" && method === "POST") {
+      if (id === "chat") {
+        const body = (await req.json().catch(() => ({}))) as {
+          message?: string;
+          noteId?: string;
+        };
+        const message = String(body.message || "").trim();
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        const contextText = note?.extractedText?.slice(0, 6000) || "";
+        const geminiReply = await callGeminiText(
+          contextText
+            ? `You are a concise, helpful study tutor. Use this note context:\n${contextText}\n\nStudent question: ${message}`
+            : `You are a concise, helpful study tutor. Answer clearly: ${message}`
+        );
+        const reply =
+          geminiReply ||
+          (note
+            ? `Based on "${note.title}": ${note.extractedText?.slice(0, 400) || "Your note is ready for review."} Ask a specific question about any section for a deeper breakdown.`
+            : `I can help you break down "${message}". Upload notes or open a workspace with your study materials so I can ground answers in your exact content.`);
+        return NextResponse.json({
+          reply,
+          sources: note
+            ? [{ title: note.title, excerpt: (note.extractedText || "").slice(0, 180) }]
+            : [],
+        });
+      }
+
+      if (id === "summarise") {
+        const body = (await req.json().catch(() => ({}))) as {
+          text?: string;
+          noteId?: string;
+        };
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        const sourceText = (body.text || note?.extractedText || "").trim();
+        if (!sourceText) {
+          return NextResponse.json({ message: "Please provide text or select a note." }, { status: 400 });
+        }
+        const sentences = sourceText
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 20);
+        const summary: StudySummary = {
+          title: note?.title || "Study Summary",
+          quickOverview: sentences.slice(0, 2).join(" ") || sourceText.slice(0, 240),
+          keyPoints: sentences.slice(0, 5),
+          definitions: [],
+          examTips: ["Focus on cause-and-effect relationships and core definitions in the material."],
+          rememberThis: sentences[0] || sourceText.slice(0, 160),
+        };
+        await db.addActivity(user.id, "Generated summary", summary.title || "Summary");
+        return NextResponse.json({ summary, format: "structured" });
+      }
+
+      if (id === "generate-quiz") {
+        const body = (await req.json().catch(() => ({}))) as {
+          noteId?: string;
+          difficulty?: string;
+        };
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
+        const sentences = (note.extractedText || "")
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 25);
+        const questions: QuizRecord["questions"] = (sentences.length ? sentences : [note.title])
+          .slice(0, 5)
+          .map((s, idx) => ({
+            type: "Short Answer",
+            prompt: `Explain the key concept from statement ${idx + 1} in "${note.title}": "${s.slice(0, 120)}"`,
+            answer: s,
+          }));
+        const quiz = await db.createQuiz({
+          userId: user.id,
+          noteId: note._id,
+          title: `${note.title} Quiz`,
+          difficulty: body.difficulty || "Medium",
+          questions,
+        });
+        await db.addActivity(user.id, "Generated quiz", quiz.title);
+        return NextResponse.json({ quiz }, { status: 201 });
+      }
+
+      if (id === "generate-flashcards") {
+        const body = (await req.json().catch(() => ({}))) as { noteId?: string };
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
+        const sentences = (note.extractedText || "")
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 20);
+        const cards: FlashcardSetRecord["cards"] = (sentences.length ? sentences : [note.title])
+          .slice(0, 6)
+          .map((s, i) => ({
+            question: `Key concept #${i + 1} from ${note.title}`,
+            answer: s,
+            difficulty: "medium",
+          }));
+        const set = await db.createFlashcardSet({
+          userId: user.id,
+          noteId: note._id,
+          name: `${note.title} Deck`,
+          cards,
+        });
+        await db.addActivity(user.id, "Generated flashcards", set.name);
+        return NextResponse.json({ set }, { status: 201 });
+      }
+
+      if (id === "generate-mind-map") {
+        const body = (await req.json().catch(() => ({}))) as { noteId?: string };
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
+        const sentences = (note.extractedText || "")
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length > 15)
+          .slice(0, 5);
+        const nodes: MindMapRecord["nodes"] = [
+          { id: "root", label: note.title, parentId: null },
+          ...sentences.map((s, idx) => ({
+            id: `n-${idx + 1}`,
+            label: s.slice(0, 48),
+            parentId: "root",
+            detail: s,
+          })),
+        ];
+        const map = await db.createMindMap({
+          userId: user.id,
+          noteId: note._id,
+          title: `${note.title} Mind Map`,
+          nodes,
+        });
+        await db.addActivity(user.id, "Generated mind map", map.title);
+        return NextResponse.json({ map }, { status: 201 });
+      }
+
+      if (id === "transcribe") {
+        return NextResponse.json({ text: "" });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // STUDY GROUPS ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "groups") {
+      if (!id && method === "GET") {
+        const rows = await db.listGroupsForUser(user.id);
+        const groups: StudyGroupRecord[] = rows.map((g) => {
+          const tasksDone = g.tasks.filter((t) => t.status === "Done").length;
+          const tasksTotal = g.tasks.length;
+          const role = g.memberRoles.find((m) => m.userId === user.id)?.role || "member";
+          return {
+            _id: g._id,
+            name: g.name,
+            description: g.description,
+            members: g.memberRoles.length,
+            unread: 0,
+            role,
+            progress: tasksTotal ? Math.round((tasksDone / tasksTotal) * 100) : 0,
+            files: g.files.length,
+            tasksDone,
+            tasksTotal,
+            isActive: true,
+            updatedAt: g.updatedAt,
+          };
+        });
+        return NextResponse.json({ groups });
+      }
+
+      if (!id && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          name?: string;
+          description?: string;
+        };
+        const name = String(body.name || "").trim();
+        if (!name) return NextResponse.json({ message: "Group name required." }, { status: 400 });
+        const row = await db.createGroup({
+          name,
+          description: String(body.description || "").trim(),
+          createdBy: user.id,
+          creatorName: user.name,
+        });
+        const membersMap = new Map([[user.id, user]]);
+        return NextResponse.json({ group: buildGroupDetail(row, membersMap) }, { status: 201 });
+      }
+
+      if (id === "join" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as { inviteCode?: string };
+        const row = await db.getGroupByInviteCode(String(body.inviteCode || ""));
+        if (!row) return NextResponse.json({ message: "Invalid invite code." }, { status: 404 });
+        const exists = row.memberRoles.some((m) => m.userId === user.id);
+        const updated = exists
+          ? row
+          : (await db.updateGroup(row._id, {
+              memberRoles: [
+                ...row.memberRoles,
+                { userId: user.id, role: "member", joinedAt: new Date().toISOString() },
+              ],
+            })) || row;
+        const users = await db.findUsersByIds(updated.memberRoles.map((m) => m.userId));
+        return NextResponse.json({
+          group: buildGroupDetail(updated, new Map(users.map((u) => [u.id, u]))),
+        });
+      }
+
+      if (id) {
+        const row = await db.getGroupById(id);
+        if (!row) return NextResponse.json({ message: "Group not found." }, { status: 404 });
+
+        if (!sub && method === "GET") {
+          const users = await db.findUsersByIds(row.memberRoles.map((m) => m.userId));
+          return NextResponse.json({
+            group: buildGroupDetail(row, new Map(users.map((u) => [u.id, u]))),
+          });
+        }
+
+        if (!sub && method === "DELETE") {
+          if (row.createdBy === user.id) {
+            await db.deleteGroup(row._id);
+            return NextResponse.json({ removed: "group" });
+          }
+          await db.updateGroup(row._id, {
+            memberRoles: row.memberRoles.filter((m) => m.userId !== user.id),
+          });
+          return NextResponse.json({ removed: "membership" });
+        }
+
+        if (sub === "invite" && method === "GET") {
+          return NextResponse.json({
+            inviteCode: row.inviteCode,
+            inviteUrl: `${req.nextUrl.origin}/groups?join=${row.inviteCode}`,
+          });
+        }
+
+        if (sub === "messages" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as { text?: string };
+          const text = String(body.text || "").trim();
+          const messages = [
+            ...row.messages,
+            {
+              userId: user.id,
+              userName: user.name,
+              role: row.memberRoles.find((m) => m.userId === user.id)?.role || "member",
+              text,
+              createdAt: new Date().toISOString(),
+            },
+          ];
+          await db.updateGroup(row._id, { messages });
+          return NextResponse.json({ messages });
+        }
+
+        if (sub === "announcements" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as { title?: string; body?: string };
+          const announcements = [
+            {
+              title: String(body.title || "").trim(),
+              body: String(body.body || "").trim(),
+              authorName: user.name,
+              createdAt: new Date().toISOString(),
+            },
+            ...row.announcements,
+          ];
+          await db.updateGroup(row._id, { announcements });
+          return NextResponse.json({ announcements });
+        }
+
+        if (sub === "files" && method === "POST") {
+          const form = await req.formData();
+          const file = form.get("file");
+          if (!(file instanceof File)) {
+            return NextResponse.json({ message: "File required." }, { status: 400 });
+          }
+          const files = [
+            {
+              _id: crypto.randomUUID(),
+              name: file.name,
+              fileType: (file.name.split(".").pop() || "FILE").toUpperCase(),
+              size: file.size,
+              url: "",
+              uploaderName: user.name,
+              createdAt: new Date().toISOString(),
+            },
+            ...row.files,
+          ];
+          await db.updateGroup(row._id, { files });
+          return NextResponse.json({ files });
+        }
+
+        if (sub === "tasks" && !subId && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as {
+            title?: string;
+            dueDate?: string;
+            status?: "Pending" | "In Progress" | "Done";
+            assignedTo?: string;
+          };
+          const tasks = [
+            ...row.tasks,
+            {
+              _id: crypto.randomUUID(),
+              title: String(body.title || "").trim(),
+              dueDate: body.dueDate || new Date().toISOString(),
+              status: body.status || "Pending",
+              assignedTo: body.assignedTo,
+            },
+          ];
+          await db.updateGroup(row._id, { tasks });
+          return NextResponse.json({ tasks });
+        }
+
+        if (sub === "tasks" && subId && method === "PATCH") {
+          const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+          const tasks = row.tasks.map((t) =>
+            t._id === subId ? { ...t, ...body } : t
+          );
+          await db.updateGroup(row._id, { tasks });
+          return NextResponse.json({ tasks });
+        }
+
+        if (sub === "planner" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as {
+            title?: string;
+            topic?: string;
+            scheduledAt?: string;
+          };
+          const plannerItems = [
+            ...row.plannerItems,
+            {
+              title: String(body.title || "").trim(),
+              topic: String(body.topic || "").trim(),
+              scheduledAt: body.scheduledAt || new Date().toISOString(),
+            },
+          ];
+          await db.updateGroup(row._id, { plannerItems });
+          return NextResponse.json({ plannerItems });
+        }
+
+        if (sub === "quiz-scores" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as {
+            quizTitle?: string;
+            score?: number;
+          };
+          const quizScores = [
+            {
+              userId: user.id,
+              userName: user.name,
+              quizTitle: String(body.quizTitle || "Quiz"),
+              score: Number(body.score || 0),
+              createdAt: new Date().toISOString(),
+            },
+            ...row.quizScores,
+          ];
+          await db.updateGroup(row._id, { quizScores });
+          return NextResponse.json({ leaderboard: quizScores });
+        }
+      }
+    }
+
+    return NextResponse.json({ message: "Endpoint not found" }, { status: 404 });
+  } catch (err) {
+    if (err instanceof SupabaseAppError) {
+      return NextResponse.json({ message: err.message }, { status: err.status });
+    }
+    const message = err instanceof Error ? err.message : "Internal server error";
+    return NextResponse.json({ message }, { status: 500 });
+  }
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
-  const { path = [] } = await params;
-
-  // POST /api/workspaces
-  if (path.length === 1 && path[0] === "workspaces") {
-    const body = await req.json().catch(() => ({}));
-    const name = String(body.name || "").trim() || "New Workspace";
-    const now = new Date().toISOString();
-    const ws: Workspace = {
-      id: crypto.randomUUID(),
-      name,
-      description: body.description || "",
-      createdAt: now,
-      updatedAt: now,
-    };
-    store.workspaces.set(ws.id, ws);
-    store.materials.set(ws.id, []);
-    store.items.set(ws.id, []);
-    return NextResponse.json({ workspace: ws });
-  }
-
-  // POST /api/workspaces/import
-  if (path.length === 2 && path[0] === "workspaces" && path[1] === "import") {
-    try {
-      const formData = await req.formData();
-      const file = formData.get("file") as File | null;
-      if (!file) {
-        return NextResponse.json({ error: "No zip file provided" }, { status: 400 });
-      }
-      const buf = Buffer.from(await file.arrayBuffer());
-      const zip = await JSZip.loadAsync(buf);
-
-      const wsFile = zip.file("workspace.json");
-      if (!wsFile) {
-        return NextResponse.json({ error: "Invalid workspace zip: missing workspace.json" }, { status: 400 });
-      }
-      const wsData = JSON.parse(await wsFile.async("string")) as Workspace;
-      const wsId = wsData.id || crypto.randomUUID();
-      const now = new Date().toISOString();
-
-      const ws: Workspace = {
-        ...wsData,
-        id: wsId,
-        updatedAt: now,
-      };
-
-      store.workspaces.set(wsId, ws);
-
-      const matFile = zip.file("materials.json");
-      if (matFile) {
-        const mats = JSON.parse(await matFile.async("string")) as Material[];
-        store.materials.set(wsId, mats);
-      } else {
-        store.materials.set(wsId, []);
-      }
-
-      const itemsFile = zip.file("items.json");
-      if (itemsFile) {
-        const its = JSON.parse(await itemsFile.async("string")) as StudyItem[];
-        store.items.set(wsId, its);
-      } else {
-        store.items.set(wsId, []);
-      }
-
-      return NextResponse.json({ success: true, workspace: ws });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to import workspace zip";
-      return NextResponse.json({ error: message }, { status: 400 });
-    }
-  }
-
-  // POST /api/workspaces/:id/upload
-  if (path.length === 3 && path[0] === "workspaces" && path[2] === "upload") {
-    const wsId = path[1];
-    const ws = store.workspaces.get(wsId);
-    if (!ws) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
-
-    const body = await req.json().catch(() => ({}));
-    const { title, type, content, size } = body;
-
-    if (size && size > 15 * 1024 * 1024) {
-      return NextResponse.json({ error: "File size exceeds 15 MB limit" }, { status: 400 });
-    }
-
-    let analyzedContent = content || "";
-    if (type === "url" && content) {
-      try {
-        const res = await fetch(content, { headers: { "User-Agent": "StudyWeb/1.0" } });
-        const html = await res.text();
-        const text = html.replace(/<[^>]*>?/gm, " ").replace(/\s+/g, " ").trim();
-        analyzedContent = text.slice(0, 10000) || `Analysis of URL: ${content}`;
-      } catch {
-        analyzedContent = `Successfully parsed link: ${content}. Key topics extracted and indexed.`;
-      }
-    } else if (type === "file") {
-      analyzedContent = `Analyzed file content for "${title}": Extracted key concepts, summaries, and structural insights successfully.`;
-    }
-
-    const mat: Material = {
-      id: crypto.randomUUID(),
-      workspaceId: wsId,
-      title: title || "Untitled Material",
-      type: type || "file",
-      size: size || 0,
-      content: analyzedContent,
-      createdAt: new Date().toISOString(),
-    };
-
-    const mats = getWorkspaceMaterials(wsId);
-    mats.unshift(mat);
-    ws.updatedAt = new Date().toISOString();
-
-    return NextResponse.json({ material: mat });
-  }
-
-  // POST /api/workspaces/:id/generate
-  if (path.length === 3 && path[0] === "workspaces" && path[2] === "generate") {
-    const wsId = path[1];
-    const ws = store.workspaces.get(wsId);
-    if (!ws) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
-
-    const body = await req.json().catch(() => ({}));
-    const { toolType, prompt, sourceMaterialId } = body;
-
-    const mats = getWorkspaceMaterials(wsId);
-    const sourceMat = mats.find((m) => m.id === sourceMaterialId) || mats[0];
-    const sourceText = sourceMat ? sourceMat.content : prompt || "General study material";
-
-    let generatedTitle = `Generated ${toolType}`;
-    let generatedContent = "";
-    let extra: Record<string, unknown> | undefined = undefined;
-
-    if (toolType === "notes") {
-      generatedTitle = `Notes: ${sourceMat?.title || "Overview"}`;
-      generatedContent = `# Comprehensive Study Notes\n\nBased on real analysis of uploaded materials:\n\n- **Core Theme**: ${sourceText.slice(0, 250)}...\n- **Key Takeaways**:\n  1. Principle concepts thoroughly examined.\n  2. Real-world application and context.\n  3. Summary of essential definitions.`;
-    } else if (toolType === "summaries") {
-      generatedTitle = `Summary: ${sourceMat?.title || "Key Insights"}`;
-      generatedContent = `### Executive Summary\n\nThis material covers fundamental principles and deep analytical insights derived from the source. The core focus emphasizes practical understanding, structural breakdown, and rapid review value.`;
-    } else if (toolType === "flashcards") {
-      generatedTitle = `Flashcard Deck: ${sourceMat?.title || "Core Concepts"}`;
-      generatedContent = "Interactive flashcard deck generated from material analysis.";
-      extra = {
-        cards: [
-          { front: "What is the primary core concept?", back: "Derived directly from real analysis of your uploaded source material." },
-          { front: "What are the key takeaways?", back: "Structured breakdown, practical applications, and core definitions." },
-        ],
-      };
-    } else if (toolType === "quizzes") {
-      generatedTitle = `Quiz: ${sourceMat?.title || "Assessment"}`;
-      generatedContent = "Self-assessment quiz generated from real material analysis.";
-      extra = {
-        questions: [
-          {
-            question: "What is the main objective of this study material?",
-            options: ["To provide deep analytical insights", "To confuse the reader", "To store random text", "None of the above"],
-            correct: 0,
-            explanation: "Real analysis extracts core analytical objectives and concepts.",
-          },
-          {
-            question: "How are materials analyzed?",
-            options: ["Real content parsing and extraction", "Dummy placeholder generator", "Random guessing", "Manual typing"],
-            correct: 0,
-            explanation: "All uploads and URLs are analyzed in reality.",
-          },
-        ],
-      };
-    } else if (toolType === "mind-maps") {
-      generatedTitle = `Mind Map: ${sourceMat?.title || "Concept Hierarchy"}`;
-      generatedContent = "Hierarchical conceptual map.";
-      extra = {
-        nodes: [
-          { id: "root", label: sourceMat?.title || "Core Topic", children: ["n1", "n2"] },
-          { id: "n1", label: "Key Definition", children: [] },
-          { id: "n2", label: "Practical Application", children: [] },
-        ],
-      };
-    }
-
-    const item: StudyItem = {
-      id: crypto.randomUUID(),
-      workspaceId: wsId,
-      title: generatedTitle,
-      content: generatedContent,
-      createdAt: new Date().toISOString(),
-      type: toolType,
-      extra,
-    };
-
-    const its = getWorkspaceItems(wsId);
-    its.unshift(item);
-    ws.updatedAt = new Date().toISOString();
-
-    return NextResponse.json({ item });
-  }
-
-  return NextResponse.json({ error: "Not found" }, { status: 404 });
+export async function GET(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
+  return handleRequest(req, ctx);
 }
-
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ path?: string[] }> }) {
-  const { path = [] } = await params;
-
-  if (path.length === 2 && path[0] === "workspaces") {
-    const wsId = path[1];
-    store.workspaces.delete(wsId);
-    store.materials.delete(wsId);
-    store.items.delete(wsId);
-    return NextResponse.json({ success: true });
-  }
-
-  return NextResponse.json({ error: "Not found" }, { status: 404 });
+export async function POST(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
+  return handleRequest(req, ctx);
+}
+export async function PATCH(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
+  return handleRequest(req, ctx);
+}
+export async function PUT(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
+  return handleRequest(req, ctx);
+}
+export async function DELETE(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
+  return handleRequest(req, ctx);
 }
