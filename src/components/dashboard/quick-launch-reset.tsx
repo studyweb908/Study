@@ -140,7 +140,7 @@ export function QuickLaunchReset({
           </Link>
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
           {QUICK_LAUNCH_ITEMS.map((item) => {
             const Icon = item.icon;
             const theme = SECTION_THEMES[item.sectionId];
@@ -149,14 +149,13 @@ export function QuickLaunchReset({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className={cn(
-                  "group flex flex-col justify-between rounded-xl border p-3.5 transition duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-                  theme.tileClass
-                )}
+                className="group flex flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3.5 transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[var(--section-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Icon className={cn("h-4 w-4", theme.iconClass)} />
-                  <ArrowUpRight className={cn("h-3.5 w-3.5 opacity-70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100", theme.iconClass)} />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]">
+                    <Icon className={cn("h-4 w-4", theme.iconClass)} />
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted opacity-65 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground group-hover:opacity-100" />
                 </div>
                 <div className="mt-3">
                   <p className="text-sm font-semibold text-foreground">{item.title}</p>

@@ -1,6 +1,12 @@
+export type ChatSource = {
+  title: string;
+  excerpt: string;
+};
+
 export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  sources?: ChatSource[];
 };
 
 export type ChatThread = {
@@ -37,7 +43,11 @@ export function loadChatThreads(userId: string): ChatThread[] {
 
 export function persistChatThreads(userId: string, threads: ChatThread[]) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(storageKey(userId), JSON.stringify(threads.slice(0, 100)));
+  try {
+    localStorage.setItem(storageKey(userId), JSON.stringify(threads.slice(0, 100)));
+  } catch {
+    // Ignore storage quota errors so chat continues working in memory.
+  }
 }
 
 export function createThread(noteId?: string): ChatThread {

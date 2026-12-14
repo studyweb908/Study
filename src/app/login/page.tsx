@@ -7,7 +7,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Login — StudyWeb",
+  title: "Login",
   description:
     "Sign in to your StudyWeb student account to access your dashboard, workspaces, AI Tutor, notes, quizzes, and flashcards.",
   alternates: { canonical: `${baseUrl}/login` },

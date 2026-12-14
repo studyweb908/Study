@@ -7,7 +7,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "About Us — StudyWeb Mission & Vision",
+  title: "About Us — Mission & Vision",
   description:
     "Learn about StudyWeb's mission to make intelligent, organized, and effective AI-assisted learning accessible to every student.",
   alternates: { canonical: `${baseUrl}/about` },

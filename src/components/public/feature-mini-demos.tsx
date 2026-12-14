@@ -78,15 +78,17 @@ function VoiceTutorMiniDemo() {
           {speaking ? "Listening..." : "Tap to speak"}
         </button>
       </div>
-      <div className="mt-2.5 flex items-end gap-1 h-6">
-        {[40, 75, 55, 95, 65, 85, 45, 70, 50, 80].map((h, i) => (
+      <div className="mt-2.5 flex h-7 items-end gap-1">
+        {[0.4, 0.75, 0.55, 0.95, 0.65, 0.85, 0.45, 0.7, 0.5, 0.8].map((h, i) => (
           <span
             key={i}
             className={cn(
-              "flex-1 rounded-full bg-purple-500/70 transition-all duration-300",
+              "h-full flex-1 origin-bottom rounded-full bg-purple-500/75 transition-transform duration-300",
               speaking ? "opacity-100" : "opacity-35"
             )}
-            style={{ height: speaking ? `${h}%` : `${Math.round(h * 0.4)}%` }}
+            style={{
+              transform: `scaleY(${speaking ? h : Number((h * 0.4).toFixed(2))})`,
+            }}
           />
         ))}
       </div>
@@ -304,7 +306,7 @@ function QuizzesMiniDemo() {
       <p className="font-semibold text-foreground">
         Quick Quiz: Where does oxidative phosphorylation occur?
       </p>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
+      <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
         {options.map((opt, i) => {
           const isCorrect = i === 0;
           const isPicked = picked === i;
@@ -314,7 +316,7 @@ function QuizzesMiniDemo() {
               type="button"
               onClick={() => setPicked(i)}
               className={cn(
-                "rounded-lg border px-2 py-1.5 text-[11px] font-medium transition",
+                "min-h-9 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 sm:text-[11px]",
                 isPicked && isCorrect
                   ? "border-emerald-600 bg-emerald-600 text-white"
                   : isPicked && !isCorrect
@@ -408,30 +410,50 @@ function PlannerMiniDemo() {
 
 function ProgressMiniDemo() {
   const [metric, setMetric] = useState<"scores" | "hours">("scores");
-  const bars =
-    metric === "scores" ? [68, 74, 81, 86, 92] : [45, 70, 60, 85, 95];
+  const data =
+    metric === "scores"
+      ? [
+          { day: "Mon", value: 68, label: "68%" },
+          { day: "Tue", value: 74, label: "74%" },
+          { day: "Wed", value: 81, label: "81%" },
+          { day: "Thu", value: 86, label: "86%" },
+          { day: "Fri", value: 92, label: "92%" },
+        ]
+      : [
+          { day: "Mon", value: 45, label: "1.4h" },
+          { day: "Tue", value: 70, label: "2.2h" },
+          { day: "Wed", value: 60, label: "1.9h" },
+          { day: "Thu", value: 85, label: "2.7h" },
+          { day: "Fri", value: 95, label: "3.1h" },
+        ];
   return (
     <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-300">
           <TrendingUp className="h-3.5 w-3.5" />
-          Weekly Trend
+          Weekly {metric === "scores" ? "Quiz Mastery" : "Study Hours"}
         </span>
         <button
           type="button"
           onClick={() => setMetric((m) => (m === "scores" ? "hours" : "scores"))}
-          className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-blue-500"
+          className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors duration-150 hover:bg-blue-500"
         >
-          {metric === "scores" ? "Quiz % → Hours" : "Hours → Quiz %"}
+          {metric === "scores" ? "Show Hours" : "Show Quiz %"}
         </button>
       </div>
-      <div className="mt-2.5 flex h-10 items-end gap-1.5">
-        {bars.map((val, i) => (
-          <div key={i} className="flex flex-1 flex-col items-center gap-1">
-            <span
-              className="w-full rounded-t bg-blue-600/80 transition-all duration-300 dark:bg-blue-400/80"
-              style={{ height: `${Math.round(val * 0.36)}px` }}
-            />
+      <div className="mt-3 grid grid-cols-5 gap-2">
+        {data.map((item) => (
+          <div key={item.day} className="flex flex-col items-center gap-1">
+            <span className="font-mono text-[10px] font-semibold tabular-nums text-foreground">
+              {item.label}
+            </span>
+            <div className="flex h-10 w-full items-end overflow-hidden rounded bg-blue-500/12">
+              <span
+                className="h-full w-full origin-bottom rounded-t bg-blue-600/85 transition-transform duration-300 dark:bg-blue-400/85"
+                style={{ transform: `scaleY(${item.value / 100})` }}
+              />
+            </div>
+            <span className="font-mono text-[10px] text-muted">{item.day}</span>
           </div>
         ))}
       </div>

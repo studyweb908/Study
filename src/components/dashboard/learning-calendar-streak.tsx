@@ -200,7 +200,7 @@ export function LearningCalendarStreak({
                     aria-label={ariaDesc}
                     aria-pressed={isSelected}
                     className={cn(
-                      "relative flex h-10 flex-col items-center justify-center rounded-xl border text-xs font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                      "relative flex min-h-10 flex-col items-center justify-center rounded-xl border text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-11",
                       cell.inCurrentMonth ? "opacity-100" : "opacity-35",
                       INTENSITY_STYLES[cell.intensity],
                       isSelected
@@ -426,8 +426,8 @@ export function LearningCalendarStreak({
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
             <div
-              className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-              style={{ width: `${weekPercent}%` }}
+              className="h-full w-full origin-left rounded-full bg-[var(--primary)] transition-transform duration-300"
+              style={{ transform: `scaleX(${weekPercent / 100})` }}
             />
           </div>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -32,6 +33,7 @@ const EMPTY_STREAK: StreakSummary = {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const prefersReduced = useReducedMotion();
   const [progress, setProgress] = useState<ProgressPayload | null>(null);
   const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>([]);
   const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
@@ -153,42 +155,66 @@ export default function DashboardPage() {
       }
     >
       <div className="mx-auto max-w-7xl space-y-6 pb-8">
-        <WelcomeHero
-          firstName={firstName}
-          today={today}
-          currentStreak={streak.currentStreak}
-          activeToday={streak.activeToday}
-          pendingCount={pendingTasks.length}
-          doneCount={doneCount}
-          totalTasksCount={todayTasks.length}
-          nextTaskTitle={pendingTasks[0]?.title}
-        />
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <WelcomeHero
+            firstName={firstName}
+            today={today}
+            currentStreak={streak.currentStreak}
+            activeToday={streak.activeToday}
+            pendingCount={pendingTasks.length}
+            doneCount={doneCount}
+            totalTasksCount={todayTasks.length}
+            nextTaskTitle={pendingTasks[0]?.title}
+          />
+        </motion.div>
 
-        <LearningCalendarStreak
-          today={today}
-          viewYear={viewYear}
-          viewMonth={viewMonth}
-          selectedDateKey={selectedDateKey}
-          onChangeMonth={(year, month) => {
-            setMonthOverride({ year, month });
-          }}
-          onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
-          onResetToToday={handleResetCalendarToToday}
-          activityMap={activityMap}
-          streak={streak}
-        />
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <LearningCalendarStreak
+            today={today}
+            viewYear={viewYear}
+            viewMonth={viewMonth}
+            selectedDateKey={selectedDateKey}
+            onChangeMonth={(year, month) => {
+              setMonthOverride({ year, month });
+            }}
+            onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
+            onResetToToday={handleResetCalendarToToday}
+            activityMap={activityMap}
+            streak={streak}
+          />
+        </motion.div>
 
-        <TodaysPlanSection
-          tasks={todayTasks}
-          onCycleStatus={handleCycleTaskStatus}
-          onAddTask={handleAddTodayTask}
-        />
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <TodaysPlanSection
+            tasks={todayTasks}
+            onCycleStatus={handleCycleTaskStatus}
+            onAddTask={handleAddTodayTask}
+          />
+        </motion.div>
 
-        <QuickLaunchReset
-          recentActivity={progress?.recentActivity ?? []}
-          onResetRecent={handleResetRecent}
-          onResetView={handleResetCalendarToToday}
-        />
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <QuickLaunchReset
+            recentActivity={progress?.recentActivity ?? []}
+            onResetRecent={handleResetRecent}
+            onResetView={handleResetCalendarToToday}
+          />
+        </motion.div>
       </div>
     </PageShell>
   );

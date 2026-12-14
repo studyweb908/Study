@@ -292,11 +292,18 @@ export const notesApi = {
 };
 
 export const aiApi = {
-  chat: (message: string, noteId?: string) =>
-    api<{ reply: string; sources: { title: string; excerpt: string }[] }>("/ai/chat", {
-      method: "POST",
-      body: JSON.stringify({ message, noteId }),
-    }),
+  chat: (
+    message: string,
+    noteId?: string,
+    history?: { role: "user" | "assistant"; content: string }[]
+  ) =>
+    api<{ reply: string; sources: { title: string; excerpt: string }[]; model?: string }>(
+      "/ai/chat",
+      {
+        method: "POST",
+        body: JSON.stringify({ message, noteId, history }),
+      }
+    ),
   transcribe: (audio: Blob) => {
     const form = new FormData();
     const type = (audio.type || "audio/webm").split(";")[0] || "audio/webm";

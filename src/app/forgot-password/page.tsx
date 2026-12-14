@@ -6,7 +6,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Forgot Password — StudyWeb",
+  title: "Forgot Password",
   description:
     "Request a secure password reset for your StudyWeb student account.",
   alternates: { canonical: `${baseUrl}/forgot-password` },

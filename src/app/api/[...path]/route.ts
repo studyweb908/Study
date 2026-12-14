@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import {
   hashPasswordScrypt,
   isSupabaseConfigured,
@@ -30,6 +29,19 @@ import {
   stripPrivatePreferences,
 } from "@/lib/workspace-server";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
+import {
+  MAX_TUTOR_MESSAGE_CHARS,
+  OPENROUTER_CHAT_COMPLETIONS_URL,
+  buildOpenRouterMessages,
+  buildTutorSystemInstruction,
+  classifyOpenRouterError,
+  extractOpenRouterReplyText,
+  extractRelevantNoteSources,
+  resolveOpenRouterMaxTokens,
+  resolveOpenRouterModel,
+  sanitizeChatHistory,
+  type TutorHistoryItem,
+} from "@/lib/ai-tutor";
 import type {
   ApiUser,
   FlashcardSetRecord,
@@ -466,19 +478,205 @@ function checkIpRateLimit(
   return result;
 }
 
-async function callGeminiText(prompt: string): Promise<string | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
+class OpenRouterTutorError extends Error {
+  status: number;
+  code: string;
+  retryable: boolean;
+
+  constructor(status: number, code: string, message: string, retryable: boolean) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+  }
+}
+
+function getOpenRouterReferer(): string {
+  return (
+    process.env.CLIENT_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "https://studyweb.app"
+  );
+}
+
+async function sleepMs(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callOpenRouterText(prompt: string): Promise<string | null> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) return null;
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: prompt,
+    const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": getOpenRouterReferer(),
+        "X-Title": "StudyWeb Preview Tools",
+      },
+      body: JSON.stringify({
+        model: resolveOpenRouterModel(process.env.OPENROUTER_MODEL),
+        max_tokens: resolveOpenRouterMaxTokens(process.env.OPENROUTER_MAX_TOKENS, 1200),
+        messages: [{ role: "user", content: prompt }],
+      }),
+      signal: AbortSignal.timeout(30000),
     });
-    return response.text || null;
-  } catch {
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      console.error("[OpenRouter text error]", res.status, errText.slice(0, 240));
+      return null;
+    }
+    const payload = await res.json().catch(() => null);
+    const { text } = extractOpenRouterReplyText(payload);
+    return text || null;
+  } catch (err) {
+    console.error("[OpenRouter text error]", err instanceof Error ? err.message : String(err));
     return null;
   }
+}
+
+async function callOpenRouterTutorChat(params: {
+  message: string;
+  history: TutorHistoryItem[];
+  note?: NoteRecord | null;
+}): Promise<{ reply: string; model: string }> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!apiKey) {
+    throw new OpenRouterTutorError(
+      503,
+      "OPENROUTER_NOT_CONFIGURED",
+      "AI Tutor requires OPENROUTER_API_KEY to be configured on the server.",
+      false
+    );
+  }
+
+  const model = resolveOpenRouterModel(process.env.OPENROUTER_MODEL);
+  const maxTokens = resolveOpenRouterMaxTokens(process.env.OPENROUTER_MAX_TOKENS, 1400);
+  const systemInstruction = buildTutorSystemInstruction(params.note);
+  const messages = buildOpenRouterMessages(systemInstruction, params.history, params.message);
+  const backoffDelays = [350, 900];
+
+  let lastError: OpenRouterTutorError | null = null;
+
+  for (let attempt = 0; attempt <= backoffDelays.length; attempt += 1) {
+    let res: Response;
+    try {
+      res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": getOpenRouterReferer(),
+          "X-Title": "StudyWeb AI Tutor",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          temperature: 0.45,
+          messages,
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+    } catch (err) {
+      const classified = classifyOpenRouterError(
+        undefined,
+        err instanceof Error ? err.message : String(err)
+      );
+      console.error(
+        `[AI Tutor OpenRouter network error attempt=${attempt + 1}]`,
+        err instanceof Error ? err.message : String(err)
+      );
+      const wrapped = new OpenRouterTutorError(
+        classified.status,
+        classified.code,
+        classified.message,
+        classified.retryable
+      );
+      if (!wrapped.retryable || attempt === backoffDelays.length) {
+        throw wrapped;
+      }
+      lastError = wrapped;
+      await sleepMs(backoffDelays[attempt]);
+      continue;
+    }
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error(
+        `[AI Tutor OpenRouter HTTP error attempt=${attempt + 1}]`,
+        res.status,
+        errBody.slice(0, 300)
+      );
+      const classified = classifyOpenRouterError(res.status, errBody);
+      const wrapped = new OpenRouterTutorError(
+        classified.status,
+        classified.code,
+        classified.message,
+        classified.retryable
+      );
+      if (!wrapped.retryable || attempt === backoffDelays.length) {
+        throw wrapped;
+      }
+      lastError = wrapped;
+      await sleepMs(backoffDelays[attempt]);
+      continue;
+    }
+
+    const payload = await res.json().catch(() => null);
+    const { text, upstreamError } = extractOpenRouterReplyText(payload);
+
+    if (upstreamError) {
+      console.error(
+        `[AI Tutor OpenRouter payload error attempt=${attempt + 1}]`,
+        upstreamError.code,
+        upstreamError.message
+      );
+      const classified = classifyOpenRouterError(
+        upstreamError.code,
+        upstreamError.message
+      );
+      const wrapped = new OpenRouterTutorError(
+        classified.status,
+        classified.code,
+        classified.message,
+        classified.retryable
+      );
+      if (!wrapped.retryable || attempt === backoffDelays.length) {
+        throw wrapped;
+      }
+      lastError = wrapped;
+      await sleepMs(backoffDelays[attempt]);
+      continue;
+    }
+
+    if (!text) {
+      const emptyErr = new OpenRouterTutorError(
+        502,
+        "OPENROUTER_EMPTY_RESPONSE",
+        "OpenRouter returned an empty response for the AI Tutor. Please retry.",
+        true
+      );
+      if (attempt === backoffDelays.length) {
+        throw emptyErr;
+      }
+      lastError = emptyErr;
+      await sleepMs(backoffDelays[attempt]);
+      continue;
+    }
+
+    return { reply: text, model };
+  }
+
+  throw (
+    lastError ||
+    new OpenRouterTutorError(
+      502,
+      "OPENROUTER_REQUEST_FAILED",
+      "OpenRouter could not generate an AI Tutor response right now. Please try again.",
+      false
+    )
+  );
 }
 
 function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): GroupDetail {
@@ -930,7 +1128,7 @@ async function handleRequest(
       const fallbackSentences = sentences.length ? sentences : [text];
 
       if (mode === "summarise") {
-        const aiText = await callGeminiText(
+        const aiText = await callOpenRouterText(
           `Return ONLY valid JSON with keys "title" (string), "overview" (1-2 sentences), "keyPoints" (array of 3-4 short strings), and "examTip" (1 sentence) summarizing this student note:\n\n${text}`
         );
         if (aiText) {
@@ -973,7 +1171,7 @@ async function handleRequest(
       }
 
       if (mode === "quiz") {
-        const aiText = await callGeminiText(
+        const aiText = await callOpenRouterText(
           `Return ONLY valid JSON with key "questions" containing an array of 3 objects with "prompt" and "answer" testing a student on these notes:\n\n${text}`
         );
         if (aiText) {
@@ -1005,7 +1203,7 @@ async function handleRequest(
         });
       }
 
-      const aiText = await callGeminiText(
+      const aiText = await callOpenRouterText(
         `Return ONLY valid JSON with key "cards" containing an array of 4 flashcards with "question" and "answer" created from these student notes:\n\n${text}`
       );
       if (aiText) {
@@ -1338,28 +1536,54 @@ async function handleRequest(
     if (resource === "ai" && method === "POST") {
       if (id === "chat") {
         const body = (await req.json().catch(() => ({}))) as {
-          message?: string;
-          noteId?: string;
+          message?: unknown;
+          noteId?: unknown;
+          history?: unknown;
         };
-        const message = String(body.message || "").trim();
-        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        const contextText = note?.extractedText?.slice(0, 6000) || "";
-        const geminiReply = await callGeminiText(
-          contextText
-            ? `You are a concise, helpful study tutor. Use this note context:\n${contextText}\n\nStudent question: ${message}`
-            : `You are a concise, helpful study tutor. Answer clearly: ${message}`
-        );
-        const reply =
-          geminiReply ||
-          (note
-            ? `Based on "${note.title}": ${note.extractedText?.slice(0, 400) || "Your note is ready for review."} Ask a specific question about any section for a deeper breakdown.`
-            : `I can help you break down "${message}". Upload notes or open a workspace with your study materials so I can ground answers in your exact content.`);
-        return NextResponse.json({
-          reply,
-          sources: note
-            ? [{ title: note.title, excerpt: (note.extractedText || "").slice(0, 180) }]
-            : [],
-        });
+        const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+        if (!rawMessage) {
+          return NextResponse.json(
+            { message: "Please enter a question for the AI Tutor." },
+            { status: 400 }
+          );
+        }
+        const message = rawMessage.slice(0, MAX_TUTOR_MESSAGE_CHARS);
+        const noteId = typeof body.noteId === "string" && body.noteId.trim() ? body.noteId.trim() : undefined;
+        const history = sanitizeChatHistory(body.history);
+        const note = noteId ? await db.getNote(noteId, user.id) : null;
+
+        try {
+          const { reply, model } = await callOpenRouterTutorChat({ message, history, note });
+          const sources = extractRelevantNoteSources(note, message);
+          return NextResponse.json({
+            reply,
+            sources,
+            model,
+          });
+        } catch (err) {
+          if (err instanceof OpenRouterTutorError) {
+            return NextResponse.json(
+              {
+                message: err.message,
+                code: err.code,
+                retryable: err.retryable,
+              },
+              { status: err.status }
+            );
+          }
+          const classified = classifyOpenRouterError(
+            undefined,
+            err instanceof Error ? err.message : String(err)
+          );
+          return NextResponse.json(
+            {
+              message: classified.message,
+              code: classified.code,
+              retryable: classified.retryable,
+            },
+            { status: classified.status }
+          );
+        }
       }
 
       if (id === "summarise") {

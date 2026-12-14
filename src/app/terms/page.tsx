@@ -8,7 +8,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Terms and Conditions — StudyWeb",
+  title: "Terms and Conditions",
   description:
     "Review the Terms and Conditions governing student accounts, acceptable academic use, user-owned study content, pricing, and AI-assisted study tools on StudyWeb.",
   alternates: { canonical: `${baseUrl}/terms` },

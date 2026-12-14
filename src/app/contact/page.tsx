@@ -9,7 +9,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Contact Us — StudyWeb Support & Inquiries",
+  title: "Contact Us — Support & Inquiries",
   description:
     "Send questions, feedback, or technical support inquiries to the StudyWeb team through our validated contact form.",
   alternates: { canonical: `${baseUrl}/contact` },

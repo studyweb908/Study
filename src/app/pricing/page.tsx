@@ -10,7 +10,7 @@ import {
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Pricing — StudyWeb Free, Pro & Study Squad Plans",
+  title: "Pricing — Free, Pro & Study Squad Plans",
   description:
     "Compare StudyWeb Free ($0), Pro Student, and Study Squad plans. Start free with AI Tutor, Subject Workspaces, Notes, Quizzes, Flashcards, and Mind Maps.",
   alternates: { canonical: `${baseUrl}/pricing` },

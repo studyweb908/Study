@@ -12,7 +12,7 @@ import {
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "FAQ — StudyWeb Frequently Asked Questions",
+  title: "FAQ — Frequently Asked Questions",
   description:
     "Find answers to common questions about StudyWeb's AI Tutor, document uploads, quizzes, flashcards, accounts, pricing, and security.",
   alternates: { canonical: `${baseUrl}/faq` },

@@ -14,7 +14,7 @@ import {
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Features — StudyWeb AI Learning Tools & Workspaces",
+  title: "Features — AI Learning Tools & Workspaces",
   description:
     "Explore StudyWeb's real student learning tools: AI Tutor, Voice Tutor, Subject Workspaces, Smart Notes, Summariser, Quiz Generator, Flashcards, Mind Maps, Planner, Progress Analytics, and Study Groups.",
   alternates: { canonical: `${baseUrl}/features` },

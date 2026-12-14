@@ -9,21 +9,8 @@ export function AmbientGlassCanvas() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-    >
-      <div
-        className="ambient-orb-a absolute -left-24 -top-24 h-[460px] w-[460px] rounded-full blur-[96px]"
-        style={{ background: "var(--orb-1)" }}
-      />
-      <div
-        className="ambient-orb-b absolute -right-28 top-1/4 h-[520px] w-[520px] rounded-full blur-[110px]"
-        style={{ background: "var(--orb-2)" }}
-      />
-      <div
-        className="ambient-orb-c absolute -bottom-32 left-1/3 h-[480px] w-[480px] rounded-full blur-[104px]"
-        style={{ background: "var(--orb-3)" }}
-      />
-    </div>
+      className="editorial-grid-bg pointer-events-none fixed inset-0 z-0 opacity-55 dark:opacity-35"
+    />
   );
 }
 

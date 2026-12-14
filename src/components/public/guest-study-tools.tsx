@@ -122,15 +122,15 @@ export function GuestStudyTools() {
       <div className="mx-auto max-w-7xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-2xl">
-            <p className="text-sm font-medium text-muted">
-              Interactive Preview &middot; {remaining} of {MAX_GUEST_USES} guest
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">
+              Live Tool Trial &middot; {remaining} of {MAX_GUEST_USES} guest
               tries left
             </p>
             <h2
               id="guest-tools-heading"
-              className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+              className="font-display mt-2.5 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl"
             >
-              Try StudyWeb Tools on Your Own Notes
+              Try StudyWeb tools on your own notes.
             </h2>
             <p className="mt-3 text-base leading-relaxed text-muted">
               Paste a short paragraph from your notes to preview how StudyWeb

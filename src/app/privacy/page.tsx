@@ -8,7 +8,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — StudyWeb",
+  title: "Privacy Policy",
   description:
     "Read how StudyWeb handles student account information, uploaded study materials, AI processing, authentication sessions, and data protection.",
   alternates: { canonical: `${baseUrl}/privacy` },

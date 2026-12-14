@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   CalendarClock,
@@ -37,6 +38,7 @@ export function TodaysPlanSection({
   onCycleStatus,
   onAddTask,
 }: TodaysPlanSectionProps) {
+  const prefersReduced = useReducedMotion();
   const [title, setTitle] = useState("");
   const [scheduledTime, setScheduledTime] = useState("06:00 PM");
   const [submitting, setSubmitting] = useState(false);
@@ -110,14 +112,14 @@ export function TodaysPlanSection({
 
         <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
           <div
-            className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-            style={{ width: `${percent}%` }}
+            className="h-full w-full origin-left rounded-full bg-[var(--primary)] transition-transform duration-300"
+            style={{ transform: `scaleX(${percent / 100})` }}
           />
         </div>
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mb-4 flex flex-col gap-2 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:items-center"
+          className="mb-4 flex flex-col gap-2.5 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:items-center sm:gap-2"
         >
           <label htmlFor="dashboard-quick-task-title" className="sr-only">
             New study task title
@@ -128,10 +130,10 @@ export function TodaysPlanSection({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Add a study session for today..."
             disabled={submitting}
-            className="h-10 flex-1 text-sm"
+            className="min-h-11 flex-1 text-sm sm:h-10 sm:min-h-0"
           />
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <label htmlFor="dashboard-quick-task-time" className="sr-only">
               Scheduled time
             </label>
@@ -140,7 +142,7 @@ export function TodaysPlanSection({
               value={scheduledTime}
               onChange={(e) => setScheduledTime(e.target.value)}
               disabled={submitting}
-              className="form-select h-10 w-32 text-xs font-mono"
+              className="form-select min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 font-mono text-xs text-foreground sm:h-10 sm:min-h-0 sm:w-32"
             >
               <option value="09:00 AM">09:00 AM</option>
               <option value="11:00 AM">11:00 AM</option>
@@ -153,7 +155,7 @@ export function TodaysPlanSection({
             <Button
               type="submit"
               disabled={submitting || !title.trim()}
-              className="h-10 shrink-0 whitespace-nowrap px-4"
+              className="min-h-11 w-full shrink-0 whitespace-nowrap px-4 sm:h-10 sm:min-h-0 sm:w-auto"
             >
               <Plus className="h-4 w-4" />
               Add task
@@ -173,19 +175,26 @@ export function TodaysPlanSection({
           </div>
         ) : (
           <ul className="divide-y divide-[var(--panel-divider)]">
-            {tasks.map((task) => {
+            {tasks.map((task, idx) => {
               const busy = busyTaskId === task._id;
               return (
-                <li
+                <motion.li
                   key={task._id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.2,
+                    delay: Math.min(idx * 0.03, 0.18),
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-3"
                 >
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleToggle(task)}
                     aria-label={`Mark "${task.title}" next status (currently ${task.status})`}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 text-left transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-60"
+                    className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-60"
                   >
                     <StatusIcon status={task.status} />
                     <span
@@ -198,13 +207,13 @@ export function TodaysPlanSection({
                     </span>
                   </button>
 
-                  <div className="flex shrink-0 items-center gap-3 text-xs">
+                  <div className="flex shrink-0 items-center gap-2.5 text-xs sm:gap-3">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleToggle(task)}
                       className={cn(
-                        "rounded-lg px-2 py-1 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                        "rounded-lg px-2 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                         task.status === "Done"
                           ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                           : task.status === "In Progress"
@@ -218,7 +227,7 @@ export function TodaysPlanSection({
                       {task.scheduledTime}
                     </span>
                   </div>
-                </li>
+                </motion.li>
               );
             })}
           </ul>

@@ -5,12 +5,14 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
+  BookOpen,
   Bot,
   FileText,
   History,
   Loader2,
   MessageSquarePlus,
   Mic,
+  RotateCcw,
   Send,
   Trash2,
   Volume2,
@@ -18,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { ChatMarkdown } from "@/components/chat/chat-markdown";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -58,6 +61,8 @@ export default function AssistantPage() {
   const userId = user?.id || "guest";
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const sendingRef = useRef(false);
+  const activeIdRef = useRef<string | null>(null);
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -67,9 +72,20 @@ export default function AssistantPage() {
   const [noteId, setNoteId] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [failedRequest, setFailedRequest] = useState<{
+    threadId: string | null;
+    message: string;
+    noteId?: string;
+    history: { role: "user" | "assistant"; content: string }[];
+    messagesWithUser: ChatMessage[];
+  } | null>(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => getAiSoundEnabled());
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
   const upsertThreads = useCallback(
     (next: ChatThread[]) => {
@@ -82,12 +98,12 @@ export default function AssistantPage() {
     [userId]
   );
 
-  const saveActiveThread = useCallback(
-    (nextMessages: ChatMessage[], nextNoteId?: string) => {
-      if (!activeId) return;
+  const saveThreadById = useCallback(
+    (targetThreadId: string | null, nextMessages: ChatMessage[], nextNoteId?: string) => {
+      if (!targetThreadId) return;
       setThreads((prev) => {
         const next = prev.map((t) =>
-          t.id === activeId
+          t.id === targetThreadId
             ? {
                 ...t,
                 messages: nextMessages,
@@ -104,7 +120,7 @@ export default function AssistantPage() {
         return sorted;
       });
     },
-    [activeId, userId]
+    [userId]
   );
 
   useEffect(() => {
@@ -153,6 +169,7 @@ export default function AssistantPage() {
     setMessages(fresh.messages);
     setInput("");
     setError("");
+    setFailedRequest(null);
     setShowAllHistory(false);
     setMobileHistoryOpen(false);
   }
@@ -160,7 +177,9 @@ export default function AssistantPage() {
   function openThread(thread: ChatThread) {
     setActiveId(thread.id);
     setMessages(thread.messages);
-    if (thread.noteId) setNoteId(thread.noteId);
+    setNoteId(thread.noteId || "");
+    setError("");
+    setFailedRequest(null);
     setShowAllHistory(false);
     setMobileHistoryOpen(false);
   }
@@ -173,6 +192,8 @@ export default function AssistantPage() {
       upsertThreads([fresh]);
       setActiveId(fresh.id);
       setMessages(fresh.messages);
+      setError("");
+      setFailedRequest(null);
       return;
     }
     upsertThreads(next);
@@ -181,33 +202,83 @@ export default function AssistantPage() {
     }
   }
 
-  async function sendMessage(text: string) {
-    const message = text.trim();
-    if (!message || pending) return;
-    if (soundEnabled) {
-      primeNotificationAudio();
-    }
-    setInput("");
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
-    const withUser = [...messages, { role: "user" as const, content: message }];
-    setMessages(withUser);
-    saveActiveThread(withUser, noteId || undefined);
+  async function executeChatRequest(params: {
+    threadId: string | null;
+    message: string;
+    noteId?: string;
+    history: { role: "user" | "assistant"; content: string }[];
+    messagesWithUser: ChatMessage[];
+  }) {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     setPending(true);
     setError("");
+    setFailedRequest(null);
+
     try {
-      const { reply } = await aiApi.chat(message, noteId || undefined);
-      const withReply = [...withUser, { role: "assistant" as const, content: reply }];
-      setMessages(withReply);
-      saveActiveThread(withReply, noteId || undefined);
+      const { reply, sources } = await aiApi.chat(
+        params.message,
+        params.noteId,
+        params.history
+      );
+      const assistantMessage: ChatMessage = {
+        role: "assistant",
+        content: reply,
+        sources: sources?.length ? sources : undefined,
+      };
+      const withReply = [...params.messagesWithUser, assistantMessage];
+      saveThreadById(params.threadId, withReply, params.noteId);
+      if (activeIdRef.current === params.threadId) {
+        setMessages(withReply);
+      }
       notify({
         ...createAiCompletionNotification(reply),
         playSound: soundEnabled,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chat failed");
+      const messageText =
+        err instanceof Error ? err.message : "Could not reach the AI Tutor. Please retry.";
+      if (activeIdRef.current === params.threadId) {
+        setError(messageText);
+        setFailedRequest(params);
+      }
     } finally {
+      sendingRef.current = false;
       setPending(false);
     }
+  }
+
+  async function sendMessage(text: string) {
+    const message = text.trim();
+    if (!message || pending || sendingRef.current) return;
+    if (soundEnabled) {
+      primeNotificationAudio();
+    }
+    setInput("");
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+
+    const currentThreadId = activeId;
+    const currentNoteId = noteId || undefined;
+    const priorHistory = messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+    const withUser: ChatMessage[] = [...messages, { role: "user", content: message }];
+    setMessages(withUser);
+    saveThreadById(currentThreadId, withUser, currentNoteId);
+
+    await executeChatRequest({
+      threadId: currentThreadId,
+      message,
+      noteId: currentNoteId,
+      history: priorHistory,
+      messagesWithUser: withUser,
+    });
+  }
+
+  async function retryLastMessage() {
+    if (!failedRequest || pending || sendingRef.current) return;
+    await executeChatRequest(failedRequest);
   }
 
   async function onSend(e?: FormEvent) {
@@ -234,12 +305,46 @@ export default function AssistantPage() {
       bodyClassName="p-2 sm:px-5 sm:py-3"
       header={<TopBar title="AI Assistant" subtitle="Study conversations grounded in your notes" />}
     >
-      <div className="glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-3xl">
-        {error ? (
-          <div className="shrink-0 border-b border-red-500/20 bg-red-500/8 px-4 py-2 text-sm text-red-600 dark:text-red-400">
-            {error}
-          </div>
-        ) : null}
+      <FeatureErrorBoundary
+        title="AI Tutor encountered a display issue"
+        description="Your other StudyWeb tools are unaffected. Reload the tutor panel to continue."
+        resetLabel="Reload AI Tutor"
+      >
+        <div className="glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-3xl">
+          {error ? (
+            <div
+              role="alert"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-red-500/20 bg-red-500/8 px-4 py-2.5 text-sm text-red-700 dark:text-red-300"
+            >
+              <span className="min-w-0 flex-1">{error}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {failedRequest ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-7 gap-1 px-2.5 text-xs"
+                    disabled={pending}
+                    onClick={() => void retryLastMessage()}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Retry
+                  </Button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setFailedRequest(null);
+                  }}
+                  aria-label="Dismiss error"
+                  className="rounded-lg p-1 text-red-600/80 transition hover:bg-red-500/10 hover:text-red-700 dark:text-red-300"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : null}
 
         <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
           <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
@@ -410,7 +515,30 @@ export default function AssistantPage() {
                     {m.role === "user" ? (
                       <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
                     ) : (
-                      <ChatMarkdown content={m.content} />
+                      <div className="space-y-3">
+                        <ChatMarkdown content={m.content} />
+                        {m.sources && m.sources.length > 0 ? (
+                          <div className="border-t border-[var(--panel-divider)] pt-2.5">
+                            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                              <BookOpen className="h-3 w-3" />
+                              Referenced from your note
+                            </p>
+                            <div className="space-y-1.5">
+                              {m.sources.map((src, idx) => (
+                                <div
+                                  key={`${src.title}-${idx}`}
+                                  className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-3 py-2 text-xs"
+                                >
+                                  <p className="font-medium text-foreground">{src.title}</p>
+                                  <p className="mt-0.5 line-clamp-3 leading-relaxed text-muted">
+                                    {src.excerpt}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
                     )}
                   </div>
                   {m.role === "user" ? (
@@ -577,6 +705,7 @@ export default function AssistantPage() {
           </aside>
         </div>
       </div>
+      </FeatureErrorBoundary>
     </PageShell>
   );
 }

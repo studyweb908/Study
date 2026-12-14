@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   ClipboardList,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/providers/auth-provider";
-import { ScrollReveal } from "@/components/public/scroll-reveal";
+import { ScrollParallax, ScrollReveal } from "@/components/public/scroll-reveal";
 import { FeatureMiniDemo } from "@/components/public/feature-mini-demos";
 
 type PreviewTab = {
@@ -152,6 +153,7 @@ const PREVIEW_TABS: PreviewTab[] = [
 export function ProductPreviewSection() {
   const [activeId, setActiveId] = useState<string>("dashboard");
   const { user } = useAuth();
+  const prefersReduced = useReducedMotion();
   const current =
     PREVIEW_TABS.find((t) => t.id === activeId) ?? PREVIEW_TABS[0];
   const ActiveIcon = current.icon;
@@ -159,20 +161,20 @@ export function ProductPreviewSection() {
   return (
     <section
       id="product-preview"
-      className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-20 sm:px-6 lg:px-8"
+      className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-18 sm:px-6 md:py-22 lg:px-8"
     >
       <div className="mx-auto max-w-7xl">
         <ScrollReveal>
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Interactive Product Preview
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">
+              05 &middot; Interactive Product Preview
             </p>
-            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Every Study Section Has Its Own Distinct Color Palette
+            <h2 className="font-display mt-2.5 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+              Every study section has its own purposeful identity.
             </h2>
             <p className="mt-3 text-base leading-relaxed text-muted">
               Switch tabs below to preview how each module inside StudyWeb blends
-              a unified outer frame with its own purposeful color identity.
+              a unified outer frame with its own focused workflow.
             </p>
           </div>
         </ScrollReveal>
@@ -180,7 +182,7 @@ export function ProductPreviewSection() {
         <div
           role="tablist"
           aria-label="StudyWeb module previews"
-          className="mt-8 flex flex-wrap gap-2"
+          className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
         >
           {PREVIEW_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -193,13 +195,13 @@ export function ProductPreviewSection() {
                 aria-selected={selected}
                 onClick={() => setActiveId(tab.id)}
                 className={cn(
-                  "inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                  "inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:justify-start sm:px-4",
                   selected
-                    ? cn("border-transparent shadow-sm", tab.accentBg)
-                    : "border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground hover:bg-[var(--panel-hover)]"
+                    ? cn("border-transparent", tab.accentBg)
+                    : "border-[var(--panel-border)] bg-[var(--background)] text-foreground hover:bg-[var(--panel-hover)]"
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-4 w-4 shrink-0" />
                 {tab.label}
               </button>
             );
@@ -209,7 +211,7 @@ export function ProductPreviewSection() {
         <ScrollReveal delay={0.08}>
           <div
             role="tabpanel"
-            className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
+            className="mt-8 grid items-stretch gap-6 lg:grid-cols-12 lg:gap-8"
           >
             <div
               className={cn(
@@ -278,70 +280,79 @@ export function ProductPreviewSection() {
               </div>
             </div>
 
-            <div
-              className={cn(
-                "glass-panel flex flex-col justify-between overflow-hidden rounded-2xl border p-5 sm:p-6 lg:col-span-7",
-                current.accentBorder
-              )}
-            >
-              <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3 text-xs text-muted">
-                <span className="font-semibold text-foreground">
-                  Live Module Stage · {current.label}
-                </span>
-                <span className={cn("font-mono font-semibold", current.accentText)}>
-                  {current.paletteName}
-                </span>
-              </div>
-
-              {current.id === "dashboard" ? (
-                <div className="space-y-4">
-                  <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/12 via-sky-500/10 to-emerald-500/10 p-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                          Good evening · 7-day streak
-                        </p>
-                        <p className="mt-1 text-xl font-bold text-foreground">
-                          Welcome back to StudyWeb
-                        </p>
-                      </div>
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-400">
-                        <Flame className="h-5 w-5" />
-                      </span>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {[
-                      { name: "AI Tutor", tone: "border-violet-500/25 bg-violet-500/10 text-violet-800 dark:text-violet-200" },
-                      { name: "Workspaces", tone: "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-200" },
-                      { name: "Smart Notes", tone: "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200" },
-                      { name: "Quizzes", tone: "border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-200" },
-                      { name: "Flashcards", tone: "border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-200" },
-                      { name: "Planner", tone: "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" },
-                    ].map((tile) => (
-                      <div
-                        key={tile.name}
-                        className={cn(
-                          "rounded-xl border p-3 text-xs font-semibold",
-                          tile.tone
-                        )}
-                      >
-                        {tile.name}
-                      </div>
-                    ))}
-                  </div>
+            <ScrollParallax offsetY={14} className="lg:col-span-7">
+              <div className="glass-panel flex h-full flex-col justify-between overflow-hidden rounded-2xl p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3 text-xs text-muted">
+                  <span className="font-semibold text-foreground">
+                    Live Module Stage &middot; {current.label}
+                  </span>
+                  <span className={cn("font-mono font-semibold", current.accentText)}>
+                    {current.paletteName}
+                  </span>
                 </div>
-              ) : (
-                <div className="my-auto py-4">
-                  <FeatureMiniDemo featureId={current.id} />
-                </div>
-              )}
 
-              <div className="mt-5 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
-                <span>Interactive preview — click controls above to test</span>
-                <span className="font-mono">{current.route}</span>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={current.id}
+                    initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="my-auto"
+                  >
+                    {current.id === "dashboard" ? (
+                      <div className="space-y-4">
+                        <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                                Good evening &middot; 7-day streak
+                              </p>
+                              <p className="font-display mt-1 text-xl font-semibold text-foreground">
+                                Welcome back to StudyWeb
+                              </p>
+                            </div>
+                            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400">
+                              <Flame className="h-5 w-5" />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {[
+                            { name: "AI Tutor", dot: "bg-violet-500" },
+                            { name: "Workspaces", dot: "bg-sky-500" },
+                            { name: "Smart Notes", dot: "bg-amber-500" },
+                            { name: "Quizzes", dot: "bg-rose-500" },
+                            { name: "Flashcards", dot: "bg-orange-500" },
+                            { name: "Planner", dot: "bg-emerald-500" },
+                          ].map((tile) => (
+                            <div
+                              key={tile.name}
+                              className="flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3 text-xs font-semibold text-foreground"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn("h-2 w-2 rounded-full", tile.dot)}
+                              />
+                              {tile.name}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="py-4">
+                        <FeatureMiniDemo featureId={current.id} />
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+
+                <div className="mt-5 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
+                  <span>Interactive preview — click controls above to test</span>
+                  <span className="font-mono">{current.route}</span>
+                </div>
               </div>
-            </div>
+            </ScrollParallax>
           </div>
         </ScrollReveal>
       </div>

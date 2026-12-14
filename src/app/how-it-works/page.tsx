@@ -7,7 +7,7 @@ import { getSiteBaseUrl, STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 const baseUrl = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: "How It Works — StudyWeb Student Workflow",
+  title: "How It Works — Student Workflow",
   description:
     "See how StudyWeb takes you from registration to organized Subject Workspaces, grounded AI tutoring, quizzes, flashcards, and progress tracking.",
   alternates: { canonical: `${baseUrl}/how-it-works` },
