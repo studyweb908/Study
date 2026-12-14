@@ -35,7 +35,7 @@ export function MiniSparkline({ data }: { data: number[] }) {
           <Line
             type="monotone"
             dataKey="v"
-            stroke="var(--foreground)"
+            stroke="var(--chart-stroke)"
             strokeWidth={2}
             dot={false}
           />
@@ -59,8 +59,8 @@ export function WeeklyActivityChart({
       <AreaChart data={chartData}>
         <defs>
           <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--foreground)" stopOpacity={0.22} />
-            <stop offset="100%" stopColor="var(--foreground)" stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--chart-fill-start)" stopOpacity={0.28} />
+            <stop offset="100%" stopColor="var(--chart-fill-end)" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
@@ -70,9 +70,9 @@ export function WeeklyActivityChart({
         <Area
           type="monotone"
           dataKey="value"
-          stroke="var(--foreground)"
+          stroke="var(--chart-stroke)"
           fill="url(#activityFill)"
-          strokeWidth={2}
+          strokeWidth={2.2}
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -121,7 +121,7 @@ export function WeeklyStudyBar({
         <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
         <YAxis stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
         <Tooltip contentStyle={tooltipStyle} />
-        <Bar dataKey="value" fill="var(--foreground)" fillOpacity={0.82} radius={[8, 8, 2, 2]} />
+        <Bar dataKey="value" fill="var(--chart-bar)" fillOpacity={0.86} radius={[8, 8, 2, 2]} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -209,7 +209,7 @@ export function ProgressRing({ value, label = "Overall" }: { value: number; labe
             dataKey="value"
             stroke="none"
           >
-            <Cell fill="var(--foreground)" />
+            <Cell fill="var(--chart-stroke)" />
             <Cell fill="var(--panel-border)" />
           </Pie>
         </PieChart>

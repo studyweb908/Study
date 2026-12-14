@@ -17,12 +17,15 @@ import {
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { SECTION_THEMES, type SectionThemeId } from "@/lib/section-themes";
+import { cn } from "@/lib/utils";
 
 type QuickLaunchItem = {
   title: string;
   description: string;
   href: string;
   icon: typeof Sparkles;
+  sectionId: SectionThemeId;
 };
 
 const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
@@ -31,36 +34,42 @@ const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
     description: "Notes-aware study chat",
     href: "/assistant",
     icon: Sparkles,
+    sectionId: "assistant",
   },
   {
     title: "Voice Tutor",
     description: "Spoken study practice",
     href: "/voice-tutor",
     icon: Mic,
+    sectionId: "voice-tutor",
   },
   {
     title: "Workspaces",
     description: "Courses & study decks",
     href: "/workspace",
     icon: FolderKanban,
+    sectionId: "workspace",
   },
   {
     title: "Smart Notes",
     description: "PDFs, slides & docs",
     href: "/notes",
     icon: FileText,
+    sectionId: "notes",
   },
   {
     title: "Flashcards",
     description: "Active recall review",
     href: "/flashcards",
     icon: Layers,
+    sectionId: "flashcards",
   },
   {
     title: "Quizzes",
     description: "Practice & mastery",
     href: "/quizzes",
     icon: HelpCircle,
+    sectionId: "quizzes",
   },
 ];
 
@@ -110,7 +119,7 @@ export function QuickLaunchReset({
       <GlassCard className="p-5 sm:p-6 lg:col-span-7">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
               <Zap className="h-4 w-4" />
             </span>
             <div>
@@ -124,7 +133,7 @@ export function QuickLaunchReset({
           <Link
             href="/summariser"
             prefetch={false}
-            className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground"
+            className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-teal-700 transition hover:opacity-80 dark:text-teal-300"
           >
             <BookOpen className="h-3.5 w-3.5" />
             Summariser
@@ -134,16 +143,20 @@ export function QuickLaunchReset({
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {QUICK_LAUNCH_ITEMS.map((item) => {
             const Icon = item.icon;
+            const theme = SECTION_THEMES[item.sectionId];
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className="group flex flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3.5 transition-colors hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className={cn(
+                  "group flex flex-col justify-between rounded-xl border p-3.5 transition duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                  theme.tileClass
+                )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Icon className="h-4 w-4 text-foreground/80" />
-                  <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                  <Icon className={cn("h-4 w-4", theme.iconClass)} />
+                  <ArrowUpRight className={cn("h-3.5 w-3.5 opacity-70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100", theme.iconClass)} />
                 </div>
                 <div className="mt-3">
                   <p className="text-sm font-semibold text-foreground">{item.title}</p>
@@ -161,7 +174,7 @@ export function QuickLaunchReset({
         <div>
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/12 text-slate-700 dark:border-slate-400/25 dark:bg-slate-400/15 dark:text-slate-300">
                 <History className="h-4 w-4" />
               </span>
               <div>
@@ -177,7 +190,7 @@ export function QuickLaunchReset({
             <Link
               href="/activity"
               prefetch={false}
-              className="whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground"
+              className="whitespace-nowrap text-xs font-semibold text-[var(--primary)] transition hover:opacity-80"
             >
               All activity
             </Link>

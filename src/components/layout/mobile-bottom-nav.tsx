@@ -9,6 +9,7 @@ import {
   getMobilePrimaryItems,
   isRouteActive,
 } from "@/lib/mobile-nav";
+import { getSectionTheme, SECTION_THEMES } from "@/lib/section-themes";
 import { cn } from "@/lib/utils";
 
 const primaryItems = getMobilePrimaryItems(mainNav);
@@ -34,6 +35,7 @@ export function MobileBottomNav() {
           {primaryItems.map((item) => {
             const active = isRouteActive(pathname, item.href);
             const Icon = item.icon;
+            const sectionTheme = getSectionTheme(item.href);
             return (
               <Link
                 key={item.href}
@@ -48,7 +50,7 @@ export function MobileBottomNav() {
                 <span
                   className={cn(
                     "relative z-10 flex h-8 w-11 items-center justify-center rounded-2xl transition-colors",
-                    active ? "text-[var(--primary-fg)]" : "text-current"
+                    active ? "text-[var(--primary-fg)]" : sectionTheme.iconClass
                   )}
                 >
                   {active ? (
@@ -92,7 +94,9 @@ export function MobileBottomNav() {
             <span
               className={cn(
                 "relative z-10 flex h-8 w-11 items-center justify-center rounded-2xl transition-colors",
-                settingsActive ? "text-[var(--primary-fg)]" : "text-current"
+                settingsActive
+                  ? "text-[var(--primary-fg)]"
+                  : SECTION_THEMES.settings.iconClass
               )}
             >
               {settingsActive ? (

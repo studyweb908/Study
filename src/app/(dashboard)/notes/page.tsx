@@ -35,7 +35,7 @@ function NoteListCard({
   }, [menuOpen]);
 
   return (
-    <GlassCard className="relative p-4 transition hover:border-[#c9a84c]/35">
+    <GlassCard className="relative p-4 transition hover:border-[var(--primary)]/40">
       <div ref={menuRef} className="absolute right-2 top-2 z-20">
         <button
           type="button"
@@ -177,7 +177,7 @@ export default function NotesPage() {
             if (file) void handleUpload(file);
           }}
         >
-          <Upload className="mb-3 h-7 w-7 text-[#c9a84c]" />
+          <Upload className="mb-3 h-7 w-7 text-[var(--primary)]" />
           <p className="text-sm font-medium">Upload notes</p>
           <p className="mt-1 text-xs text-muted">Drop PDF, DOCX, PPT, or images here</p>
           <Button className="mt-4" disabled={uploading} onClick={() => inputRef.current?.click()}>
@@ -197,7 +197,7 @@ export default function NotesPage() {
                 className={cn(
                   "rounded-xl px-3 py-1.5 text-xs transition sm:px-4 sm:py-2 sm:text-sm",
                   active === f
-                    ? "btn-gold text-[#1a1408] font-medium"
+                    ? "btn-gold font-semibold"
                     : "glass-panel text-muted hover:text-foreground"
                 )}
               >

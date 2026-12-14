@@ -9,6 +9,7 @@ import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { mainNav } from "@/lib/navigation";
+import { getSectionTheme, SECTION_THEMES } from "@/lib/section-themes";
 import {
   evaluateSidebarProximity,
   isPointerOverAnchor,
@@ -251,6 +252,7 @@ export function Sidebar() {
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
+            const sectionTheme = getSectionTheme(item.href);
             return (
               <Link
                 key={item.href}
@@ -263,7 +265,7 @@ export function Sidebar() {
                   "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                   active
                     ? "text-foreground"
-                    : "text-foreground/72 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                    : "text-foreground/78 hover:bg-[var(--panel-hover)] hover:text-foreground"
                 )}
               >
                 <span className="flex h-10 w-12 shrink-0 items-center justify-center">
@@ -272,7 +274,7 @@ export function Sidebar() {
                       "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
                       active
                         ? "text-[var(--primary-fg)]"
-                        : "text-current group-hover/item:scale-105"
+                        : cn(sectionTheme.iconClass, "group-hover/item:scale-105")
                     )}
                   >
                     {active ? (
@@ -327,7 +329,7 @@ export function Sidebar() {
                   "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
                   settingsActive
                     ? "text-[var(--primary-fg)]"
-                    : "text-current group-hover/item:scale-105"
+                    : cn(SECTION_THEMES.settings.iconClass, "group-hover/item:scale-105")
                 )}
               >
                 {settingsActive ? (

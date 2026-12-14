@@ -9,6 +9,7 @@ import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { mainNav } from "@/lib/navigation";
+import { getSectionTheme } from "@/lib/section-themes";
 import { cn } from "@/lib/utils";
 
 interface MobileSidebarProps {
@@ -72,6 +73,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                 const active =
                   pathname === item.href || pathname.startsWith(`${item.href}/`);
                 const Icon = item.icon;
+                const sectionTheme = getSectionTheme(item.href);
                 return (
                   <Link
                     key={item.href}
@@ -81,10 +83,15 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                       "flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
                       active
                         ? "bg-[var(--primary)] text-[var(--primary-fg)] font-semibold shadow-sm"
-                        : "text-foreground/80 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        : "text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
                     )}
                   >
-                    <Icon className="h-5 w-5 shrink-0" />
+                    <Icon
+                      className={cn(
+                        "h-5 w-5 shrink-0",
+                        !active && sectionTheme.iconClass
+                      )}
+                    />
                     <span>{item.label}</span>
                   </Link>
                 );

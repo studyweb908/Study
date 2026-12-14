@@ -78,7 +78,7 @@ export function TodaysPlanSection({
       <GlassCard className="p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300">
               <CalendarClock className="h-4 w-4" />
             </span>
             <div>
@@ -100,7 +100,7 @@ export function TodaysPlanSection({
             <Link
               href="/planner"
               prefetch={false}
-              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-foreground transition hover:opacity-75"
+              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700 transition hover:opacity-80 dark:text-emerald-300"
             >
               Open planner
               <ArrowRight className="h-3.5 w-3.5" />

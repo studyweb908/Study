@@ -123,7 +123,7 @@ export function WorkspaceProgressSection({
                     </p>
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--panel-border)]">
                       <div
-                        className="h-full rounded-full bg-foreground transition-all"
+                        className="h-full rounded-full bg-[var(--primary)] transition-all"
                         style={{ width: `${item.value ?? 0}%` }}
                       />
                     </div>
@@ -184,7 +184,7 @@ export function WorkspaceProgressSection({
                       fontSize: 12,
                     }}
                   />
-                  <Bar dataKey="score" fill="#c9a84c" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="score" fill="var(--chart-bar)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

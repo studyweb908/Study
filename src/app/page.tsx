@@ -9,12 +9,14 @@ import {
   FinalCtaSection,
   HomeHowItWorksSection,
   LearningBenefitsSection,
+  PricingAndPoliciesSection,
   ValuePropositionSection,
   WhyStudyWebSection,
 } from "@/components/public/home-sections";
 import { ProductPreviewSection } from "@/components/public/product-preview";
 import { GuestStudyTools } from "@/components/public/guest-study-tools";
 import { FaqAccordion } from "@/components/public/faq-accordion";
+import { ScrollReveal } from "@/components/public/scroll-reveal";
 import {
   getSiteBaseUrl,
   STUDYWEB_BRAND,
@@ -95,33 +97,40 @@ export default function HomePage() {
         compact
         fallbackTitle="Interactive preview is temporarily unavailable"
       >
-        <GuestStudyTools />
+        <ScrollReveal>
+          <GuestStudyTools />
+        </ScrollReveal>
       </PublicErrorBoundary>
 
       <LearningBenefitsSection />
+      <PricingAndPoliciesSection />
 
       <section
         id="faq"
         className="border-t border-[var(--panel-divider)] px-4 py-20 sm:px-6 lg:px-8"
       >
-        <div className="mx-auto max-w-4xl">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-sm font-medium text-muted">FAQ</p>
-              <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                Frequently Asked Questions
-              </h2>
+        <ScrollReveal>
+          <div className="mx-auto max-w-4xl">
+            <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  FAQ
+                </p>
+                <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                  Frequently Asked Questions
+                </h2>
+              </div>
+              <Link
+                href="/faq"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+              >
+                Browse searchable FAQ
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
-            <Link
-              href="/faq"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline"
-            >
-              Browse searchable FAQ
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <FaqAccordion />
           </div>
-          <FaqAccordion />
-        </div>
+        </ScrollReveal>
       </section>
 
       <FinalCtaSection />

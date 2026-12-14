@@ -1,12 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowRight,
   ClipboardList,
   FileText,
+  Flame,
   FolderKanban,
   Layers,
   LayoutDashboard,
@@ -14,11 +14,17 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/providers/auth-provider";
+import { ScrollReveal } from "@/components/public/scroll-reveal";
+import { FeatureMiniDemo } from "@/components/public/feature-mini-demos";
 
 type PreviewTab = {
   id: string;
   label: string;
   route: string;
+  paletteName: string;
+  accentBg: string;
+  accentText: string;
+  accentBorder: string;
   icon: typeof LayoutDashboard;
   heading: string;
   description: string;
@@ -31,21 +37,29 @@ const PREVIEW_TABS: PreviewTab[] = [
     id: "dashboard",
     label: "Dashboard",
     route: "/dashboard",
+    paletteName: "Royal Indigo Aurora",
+    accentBg: "bg-indigo-600 text-white",
+    accentText: "text-indigo-700 dark:text-indigo-300",
+    accentBorder: "border-indigo-500/30",
     icon: LayoutDashboard,
-    heading: "One command center for your entire study week",
+    heading: "One vibrant command center for your entire study week",
     description:
-      "Review study hours, quiz averages, flashcards studied, scheduled tasks, calendar activity, and recent study actions the moment you sign in.",
+      "Review study streaks, scheduled blocks, learning calendar activity, quick-launch modules, and recent study actions the moment you sign in.",
     capabilities: [
       "Live stats aggregated from your real notes, quizzes, and tasks",
-      "7-day trend charts and weak-topic attention alerts",
-      "Quick access to every StudyWeb module from the adaptive sidebar",
+      "Color-coded Quick Launch tiles previewing every module",
+      "Interactive learning calendar and weekly streak tracker",
     ],
-    workflowNote: "Primary landing destination after login and sign up.",
+    workflowNote: "Primary showpiece destination after login and sign up.",
   },
   {
     id: "ai-tutor",
     label: "AI Tutor",
     route: "/assistant",
+    paletteName: "Electric Violet",
+    accentBg: "bg-violet-600 text-white",
+    accentText: "text-violet-700 dark:text-violet-300",
+    accentBorder: "border-violet-500/30",
     icon: MessageSquare,
     heading: "Contextual tutoring grounded in your own materials",
     description:
@@ -61,6 +75,10 @@ const PREVIEW_TABS: PreviewTab[] = [
     id: "workspace",
     label: "Workspace",
     route: "/workspace",
+    paletteName: "Ocean Sapphire",
+    accentBg: "bg-sky-600 text-white",
+    accentText: "text-sky-700 dark:text-sky-300",
+    accentBorder: "border-sky-500/30",
     icon: FolderKanban,
     heading: "Dedicated spaces for each subject and exam",
     description:
@@ -68,7 +86,7 @@ const PREVIEW_TABS: PreviewTab[] = [
     capabilities: [
       "Search, filter by subject, duplicate, or archive courses",
       "Pin and favorite high-priority study notes",
-      "Export and import complete subject workspaces as ZIP archives",
+      "Export and import complete subject workspaces",
     ],
     workflowNote: "Organizes every study tool under one subject umbrella.",
   },
@@ -76,12 +94,16 @@ const PREVIEW_TABS: PreviewTab[] = [
     id: "notes",
     label: "Notes",
     route: "/notes",
+    paletteName: "Warm Marigold",
+    accentBg: "bg-amber-700 text-white",
+    accentText: "text-amber-800 dark:text-amber-300",
+    accentBorder: "border-amber-500/30",
     icon: FileText,
     heading: "Upload once, study across every tool",
     description:
       "Store PDFs, documents, presentations, and text files in your library with automatic text extraction ready for AI generation.",
     capabilities: [
-      "Upload documents up to 15 MB per file",
+      "Upload documents and filter by PDF, Slides, Docs, or Images",
       "Automatic text extraction for downstream summaries and quizzes",
       "Launch AI chat, flashcards, or mind maps from any note",
     ],
@@ -91,6 +113,10 @@ const PREVIEW_TABS: PreviewTab[] = [
     id: "quizzes",
     label: "Quizzes",
     route: "/quizzes",
+    paletteName: "Vibrant Rose",
+    accentBg: "bg-rose-600 text-white",
+    accentText: "text-rose-700 dark:text-rose-300",
+    accentBorder: "border-rose-500/30",
     icon: ClipboardList,
     heading: "Active recall testing with automatic grading",
     description:
@@ -106,6 +132,10 @@ const PREVIEW_TABS: PreviewTab[] = [
     id: "flashcards",
     label: "Flashcards",
     route: "/flashcards",
+    paletteName: "Tangerine Sunset",
+    accentBg: "bg-orange-600 text-white",
+    accentText: "text-orange-800 dark:text-orange-300",
+    accentBorder: "border-orange-500/30",
     icon: Layers,
     heading: "Rapid Q&A revision decks built from your notes",
     description:
@@ -132,16 +162,20 @@ export function ProductPreviewSection() {
       className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-20 sm:px-6 lg:px-8"
     >
       <div className="mx-auto max-w-7xl">
-        <div className="max-w-2xl">
-          <p className="text-sm font-medium text-muted">Product Preview</p>
-          <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            Inside the StudyWeb Application
-          </h2>
-          <p className="mt-3 text-base leading-relaxed text-muted">
-            Explore the actual modules waiting inside your StudyWeb account once
-            you sign in.
-          </p>
-        </div>
+        <ScrollReveal>
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+              Interactive Product Preview
+            </p>
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              Every Study Section Has Its Own Distinct Color Palette
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-muted">
+              Switch tabs below to preview how each module inside StudyWeb blends
+              a unified outer frame with its own purposeful color identity.
+            </p>
+          </div>
+        </ScrollReveal>
 
         <div
           role="tablist"
@@ -159,9 +193,9 @@ export function ProductPreviewSection() {
                 aria-selected={selected}
                 onClick={() => setActiveId(tab.id)}
                 className={cn(
-                  "inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                  "inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                   selected
-                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                    ? cn("border-transparent shadow-sm", tab.accentBg)
                     : "border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground hover:bg-[var(--panel-hover)]"
                 )}
               >
@@ -172,72 +206,144 @@ export function ProductPreviewSection() {
           })}
         </div>
 
-        <div
-          role="tabpanel"
-          className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
-        >
-          <div className="glass-panel flex flex-col justify-between rounded-2xl p-6 sm:p-8 lg:col-span-5">
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground">
-                  <ActiveIcon className="h-5 w-5" />
+        <ScrollReveal delay={0.08}>
+          <div
+            role="tabpanel"
+            className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
+          >
+            <div
+              className={cn(
+                "glass-panel flex flex-col justify-between rounded-2xl border p-6 sm:p-8 lg:col-span-5",
+                current.accentBorder
+              )}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div
+                    className={cn(
+                      "flex h-11 w-11 items-center justify-center rounded-xl",
+                      current.accentBg
+                    )}
+                  >
+                    <ActiveIcon className="h-5 w-5" />
+                  </div>
+                  <div className="text-right">
+                    <p className={cn("text-xs font-bold", current.accentText)}>
+                      {current.paletteName}
+                    </p>
+                    <span className="font-mono text-[11px] text-muted">
+                      {current.route}
+                    </span>
+                  </div>
                 </div>
-                <span className="font-mono text-xs text-muted">
-                  {current.route}
+
+                <h3 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+                  {current.heading}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+                  {current.description}
+                </p>
+
+                <ul className="mt-6 space-y-3 border-t border-[var(--panel-divider)] pt-6 text-sm text-foreground">
+                  {current.capabilities.map((cap) => (
+                    <li key={cap} className="flex items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]"
+                      />
+                      <span>{cap}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-8 flex flex-col gap-4 border-t border-[var(--panel-divider)] pt-5">
+                <p className="text-xs text-muted">{current.workflowNote}</p>
+                <Link
+                  href={
+                    user
+                      ? current.route
+                      : `/signup?next=${encodeURIComponent(current.route)}`
+                  }
+                  className={cn(
+                    "inline-flex h-11 w-fit items-center gap-2 rounded-xl px-5 text-sm font-semibold transition hover:opacity-92",
+                    current.accentBg
+                  )}
+                >
+                  {user
+                    ? `Open ${current.label}`
+                    : `Try ${current.label} in StudyWeb`}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div
+              className={cn(
+                "glass-panel flex flex-col justify-between overflow-hidden rounded-2xl border p-5 sm:p-6 lg:col-span-7",
+                current.accentBorder
+              )}
+            >
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3 text-xs text-muted">
+                <span className="font-semibold text-foreground">
+                  Live Module Stage · {current.label}
+                </span>
+                <span className={cn("font-mono font-semibold", current.accentText)}>
+                  {current.paletteName}
                 </span>
               </div>
 
-              <h3 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
-                {current.heading}
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-                {current.description}
-              </p>
+              {current.id === "dashboard" ? (
+                <div className="space-y-4">
+                  <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/12 via-sky-500/10 to-emerald-500/10 p-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                          Good evening · 7-day streak
+                        </p>
+                        <p className="mt-1 text-xl font-bold text-foreground">
+                          Welcome back to StudyWeb
+                        </p>
+                      </div>
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500/15 text-orange-600 dark:text-orange-400">
+                        <Flame className="h-5 w-5" />
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {[
+                      { name: "AI Tutor", tone: "border-violet-500/25 bg-violet-500/10 text-violet-800 dark:text-violet-200" },
+                      { name: "Workspaces", tone: "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:text-sky-200" },
+                      { name: "Smart Notes", tone: "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200" },
+                      { name: "Quizzes", tone: "border-rose-500/25 bg-rose-500/10 text-rose-800 dark:text-rose-200" },
+                      { name: "Flashcards", tone: "border-orange-500/25 bg-orange-500/10 text-orange-800 dark:text-orange-200" },
+                      { name: "Planner", tone: "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" },
+                    ].map((tile) => (
+                      <div
+                        key={tile.name}
+                        className={cn(
+                          "rounded-xl border p-3 text-xs font-semibold",
+                          tile.tone
+                        )}
+                      >
+                        {tile.name}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="my-auto py-4">
+                  <FeatureMiniDemo featureId={current.id} />
+                </div>
+              )}
 
-              <ul className="mt-6 space-y-3 border-t border-[var(--panel-divider)] pt-6 text-sm text-foreground">
-                {current.capabilities.map((cap) => (
-                  <li key={cap} className="flex items-start gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]"
-                    />
-                    <span>{cap}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-8 flex flex-col gap-4 border-t border-[var(--panel-divider)] pt-5">
-              <p className="text-xs text-muted">{current.workflowNote}</p>
-              <Link
-                href={user ? current.route : `/signup?next=${encodeURIComponent(current.route)}`}
-                className="inline-flex h-11 w-fit items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
-              >
-                {user ? `Open ${current.label}` : `Try ${current.label} in StudyWeb`}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              <div className="mt-5 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
+                <span>Interactive preview — click controls above to test</span>
+                <span className="font-mono">{current.route}</span>
+              </div>
             </div>
           </div>
-
-          <div className="glass-panel flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 lg:col-span-7">
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-1 pb-2.5 text-xs text-muted">
-              <span className="font-medium text-foreground">
-                StudyWeb Interface Preview &middot; {current.label}
-              </span>
-              <span className="font-mono">{current.route}</span>
-            </div>
-            <div className="relative aspect-[16/10] w-full flex-1 overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]">
-              <Image
-                src="/studymind-showcase.png"
-                alt={`StudyWeb ${current.label} module preview`}
-                fill
-                referrerPolicy="no-referrer"
-                sizes="(max-width: 1024px) 100vw, 58vw"
-                className="object-cover"
-              />
-            </div>
-          </div>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

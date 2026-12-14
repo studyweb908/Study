@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Menu } from "lucide-react";
@@ -20,6 +21,7 @@ import {
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { NotificationProvider } from "@/components/providers/notification-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { getSectionThemeId } from "@/lib/section-themes";
 import { cn } from "@/lib/utils";
 
 function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => void }) {
@@ -32,6 +34,10 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
         pageHeader ? "flex" : "flex md:hidden"
       )}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--primary)] opacity-85 transition-colors duration-300"
+      />
       <button
         type="button"
         onClick={onOpenMobileSidebar}
@@ -62,6 +68,8 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
 }
 
 export function DashboardChrome({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const sectionId = getSectionThemeId(pathname);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   return (
@@ -70,10 +78,14 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         <ThemeProvider>
           <NotificationProvider>
             <PageHeaderProvider>
-              <div className="relative flex h-dvh max-h-dvh w-full overflow-hidden bg-[var(--background)]">
+              <div
+                data-section={sectionId}
+                data-testid="dashboard-chrome"
+                className="relative flex h-dvh max-h-dvh w-full overflow-hidden bg-[var(--background)]"
+              >
                 <AmbientGlassCanvas />
                 <Sidebar />
-                <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)]">
+                <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
                   <DashboardTopBar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
                   <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
                     <RouteSlideViewport>{children}</RouteSlideViewport>

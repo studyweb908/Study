@@ -116,7 +116,7 @@ export function LearningCalendarStreak({
       <GlassCard className="p-5 sm:p-6 lg:col-span-7" data-testid="learning-calendar-card">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
               <CalendarDays className="h-4 w-4" />
             </span>
             <div>
@@ -301,7 +301,7 @@ export function LearningCalendarStreak({
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300">
                 <Flame className="h-4 w-4" />
               </span>
               <div>
@@ -317,7 +317,7 @@ export function LearningCalendarStreak({
             <Link
               href="/progress"
               prefetch={false}
-              className="whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground"
+              className="whitespace-nowrap text-xs font-semibold text-indigo-600 transition hover:opacity-80 dark:text-indigo-400"
             >
               Progress
             </Link>

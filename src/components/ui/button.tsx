@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "btn-gold font-semibold",
+          "bg-[var(--primary)] text-[var(--primary-fg)] font-semibold shadow-sm hover:opacity-92",
         secondary:
           "glass-panel text-foreground hover:bg-[var(--panel-hover)]",
         ghost: "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground",

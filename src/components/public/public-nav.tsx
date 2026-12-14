@@ -8,11 +8,21 @@ import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
-const NAV_LINKS = [
+const DESKTOP_NAV_LINKS = [
+  { label: "Features", href: "/features" },
+  { label: "How It Works", href: "/how-it-works" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "Terms", href: "/terms" },
+  { label: "Privacy", href: "/privacy" },
+];
+
+const MOBILE_NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Features", href: "/features" },
   { label: "How It Works", href: "/how-it-works" },
   { label: "Pricing", href: "/pricing" },
+  { label: "Terms & Conditions", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
   { label: "About Us", href: "/about" },
   { label: "Contact Us", href: "/contact" },
 ];
@@ -48,10 +58,11 @@ export function PublicNav() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[var(--panel-border)] bg-[var(--surface-elevated)] backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
+      <div className="h-[2px] w-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500" />
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:gap-6 lg:px-8">
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-lg"
+          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           <BrandEmblem className="h-8 w-8 shrink-0" />
           <span className="text-base font-bold tracking-tight text-foreground">
@@ -60,10 +71,11 @@ export function PublicNav() {
         </Link>
 
         <nav
+          data-testid="desktop-public-nav"
           aria-label="Primary public navigation"
-          className="hidden items-center gap-6 lg:flex"
+          className="hidden items-center gap-4 md:flex lg:gap-6"
         >
-          {NAV_LINKS.map((item) => {
+          {DESKTOP_NAV_LINKS.map((item) => {
             const active =
               item.href === "/"
                 ? pathname === "/"
@@ -74,9 +86,9 @@ export function PublicNav() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "whitespace-nowrap shrink-0 text-sm font-medium transition-colors",
+                  "shrink-0 whitespace-nowrap text-sm font-medium transition-colors",
                   active
-                    ? "text-foreground underline decoration-[var(--primary)] decoration-2 underline-offset-8"
+                    ? "font-semibold text-[var(--primary)] underline decoration-[var(--primary)] decoration-2 underline-offset-8"
                     : "text-muted hover:text-foreground"
                 )}
               >
@@ -86,37 +98,37 @@ export function PublicNav() {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 lg:gap-3">
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           >
-            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-600" />}
           </button>
 
           {!loading && user ? (
             <Link
               href="/dashboard"
-              className="hidden h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:inline-flex"
+              className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--primary)] px-3.5 text-sm font-semibold text-[var(--primary-fg)] shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] md:inline-flex lg:h-10 lg:px-4"
             >
               Open StudyWeb
               <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
-            <div className="hidden items-center gap-2 sm:flex">
+            <div className="hidden items-center gap-1.5 md:flex lg:gap-2">
               <Link
                 href="/login"
-                className="inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-xl px-3.5 text-sm font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-xl px-3 text-sm font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] lg:h-10 lg:px-3.5"
               >
                 Login
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--primary)] px-3.5 text-sm font-semibold text-[var(--primary-fg)] shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] lg:h-10 lg:px-4"
               >
-                Get Started Free
+                Get Started
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -124,10 +136,11 @@ export function PublicNav() {
 
           <button
             type="button"
+            data-testid="mobile-menu-button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition hover:bg-[var(--panel-hover)] lg:hidden"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition hover:bg-[var(--panel-hover)] md:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -135,9 +148,12 @@ export function PublicNav() {
       </div>
 
       {mobileOpen ? (
-        <div className="border-t border-[var(--panel-border)] bg-[var(--surface-solid)] px-4 pb-5 pt-3 lg:hidden">
+        <div
+          data-testid="mobile-public-drawer"
+          className="border-t border-[var(--panel-border)] bg-[var(--surface-solid)] px-4 pb-5 pt-3 md:hidden"
+        >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-            {NAV_LINKS.map((item) => {
+            {MOBILE_NAV_LINKS.map((item) => {
               const active =
                 item.href === "/"
                   ? pathname === "/"
@@ -150,7 +166,7 @@ export function PublicNav() {
                   className={cn(
                     "flex h-11 items-center rounded-xl px-3 text-sm font-medium transition-colors",
                     active
-                      ? "bg-[var(--panel-subtle)] font-semibold text-foreground"
+                      ? "bg-[var(--section-tint)] font-semibold text-[var(--primary)]"
                       : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
                   )}
                 >
