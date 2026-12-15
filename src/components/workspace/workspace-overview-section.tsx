@@ -125,14 +125,14 @@ export function WorkspaceOverviewSection({
           format: "Quick Summary",
           title: `${workspace.name} — Summary`,
         });
-        setNotice("Generated real AI summary from your workspace materials!");
+        setNotice("Generated AI summary from your workspace materials!");
       } else if (type === "quiz") {
         await workspacesApi.generateQuiz(workspace.id, {
           difficulty: "Medium",
           questionCount: 5,
           title: `${workspace.name} — Practice Quiz`,
         });
-        setNotice("Generated real practice quiz!");
+        setNotice("Generated practice quiz!");
         onNavigate("quizzes");
       } else if (type === "flashcards") {
         await workspacesApi.generateFlashcards(workspace.id, {
@@ -156,44 +156,86 @@ export function WorkspaceOverviewSection({
     }
   }
 
+  const quickTools: {
+    section: WorkspaceResourceSection;
+    title: string;
+    subtitle: string;
+    count: number;
+    icon: typeof HelpCircle;
+    iconBg: string;
+  }[] = [
+    {
+      section: "quizzes",
+      title: "Quizzes",
+      subtitle: "Timed practice tests",
+      count: quizzes.length,
+      icon: HelpCircle,
+      iconBg: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+    },
+    {
+      section: "flashcards",
+      title: "Flashcards",
+      subtitle: "Active recall cards",
+      count: totalFlashcards,
+      icon: Layers,
+      iconBg: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+    },
+    {
+      section: "mind-maps",
+      title: "Mind Maps",
+      subtitle: "Visual concept trees",
+      count: mindMaps.length,
+      icon: GitBranch,
+      iconBg: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300",
+    },
+    {
+      section: "planner",
+      title: "Planner",
+      subtitle: "Upcoming study tasks",
+      count: upcomingTasks.length,
+      icon: CalendarClock,
+      iconBg: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Workspace Name & Summary Header */}
-      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-6 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 items-center gap-4">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
+      {/* Workspace Header & Mastery Meter */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:flex-row sm:items-center sm:rounded-3xl sm:p-6">
+        <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
           <div
             className={cn(
-              "flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-xs",
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs sm:h-14 sm:w-14",
               color.bandClass
             )}
           >
-            <WorkspaceIconGlyph icon={workspace.icon} className="h-6 w-6" />
+            <WorkspaceIconGlyph icon={workspace.icon} className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-bold tracking-tight text-foreground sm:text-2xl">
               {workspace.name}
             </h1>
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-0.5 line-clamp-2 text-xs text-muted">
               {workspace.subject || "General study"}
               {workspace.description ? ` · ${workspace.description}` : ""}
             </p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-4 sm:min-w-[220px]">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted">Mastery Progress</span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {progress.overallProgress}%
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--rail-bg)]">
-              <div
-                className="h-full rounded-full bg-[var(--primary)] transition-all"
-                style={{ width: `${Math.min(100, Math.max(0, progress.overallProgress))}%` }}
-              />
-            </div>
+        <div className="w-full shrink-0 sm:w-[220px]">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted">Mastery Progress</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {progress.overallProgress}%
+            </span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--rail-bg)]">
+            <div
+              className="h-full rounded-full bg-[var(--primary)] transition-all"
+              style={{
+                width: `${Math.min(100, Math.max(0, progress.overallProgress))}%`,
+              }}
+            />
           </div>
         </div>
       </section>
@@ -216,25 +258,62 @@ export function WorkspaceOverviewSection({
         </div>
       ) : null}
 
-      {/* Prominent Upload & URL Section (Primary Requirement) */}
-      <section className="rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-6 shadow-sm space-y-5">
+      {/* Quick Access Module Cards — 2x2 Grid on Mobile, 4 Columns on Desktop */}
+      <section aria-label="Workspace quick tools" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {quickTools.map((tool) => {
+          const Icon = tool.icon;
+          return (
+            <button
+              key={tool.section}
+              type="button"
+              onClick={() => onNavigate(tool.section)}
+              className="group flex min-w-0 flex-col items-start justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 text-left transition hover:border-[var(--primary)]/45 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-5"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                    tool.iconBg
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="font-mono text-sm font-bold tabular-nums text-foreground">
+                  {tool.count}
+                </span>
+              </div>
+              <div className="mt-3 min-w-0 w-full">
+                <h3 className="truncate text-sm font-semibold text-foreground">
+                  {tool.title}
+                </h3>
+                <p className="mt-0.5 line-clamp-1 text-xs text-muted">
+                  {tool.subtitle}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Upload & URL Section */}
+      <section className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:rounded-3xl sm:p-6">
         <div>
-          <h2 className="text-base font-semibold text-foreground">Upload study materials</h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Upload any file (images, PDFs, documents up to 15 MB) or paste a URL link. Materials get analyzed instantly to generate real notes, quizzes, and flashcards.
+          <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">
+            Upload a file (PDF, slides, docs, or image up to 15 MB) or paste an article link to generate quizzes, flashcards, and mind maps.
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           {/* File Upload Box */}
-          <div className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-5 text-center">
+          <div className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 text-center sm:p-5">
             <div>
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--surface-solid)] text-foreground shadow-xs">
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
                 <FileUp className="h-5 w-5" />
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-foreground">Upload Files</h3>
+              <h3 className="mt-3 text-sm font-semibold text-foreground">Upload File</h3>
               <p className="mt-1 text-xs text-muted">
-                Images, PDFs, Word docs, text, or spreadsheets (max 15 MB)
+                PDF, DOCX, PPTX, TXT, or images (max 15 MB)
               </p>
             </div>
             <div className="mt-4">
@@ -247,14 +326,14 @@ export function WorkspaceOverviewSection({
               />
               <Button
                 type="button"
-                className="w-full"
+                className="min-h-11 w-full"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
               >
                 {uploading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Analyzing &amp; Uploading...
+                    Analyzing…
                   </>
                 ) : (
                   <>
@@ -269,15 +348,15 @@ export function WorkspaceOverviewSection({
           {/* URL Link Upload Box */}
           <form
             onSubmit={handleUrlSubmit}
-            className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-5"
+            className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
           >
             <div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--surface-solid)] text-foreground shadow-xs">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
                 <LinkIcon className="h-5 w-5" />
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-foreground">Upload URL Link</h3>
+              <h3 className="mt-3 text-sm font-semibold text-foreground">Paste URL Link</h3>
               <p className="mt-1 text-xs text-muted">
-                Paste any web link or article URL to extract and analyze content.
+                Extract and analyze any web article or lecture page.
               </p>
               <div className="mt-3">
                 <Input
@@ -285,15 +364,21 @@ export function WorkspaceOverviewSection({
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="https://example.com/study-article"
                   disabled={urlLoading}
+                  className="min-h-10"
                 />
               </div>
             </div>
             <div className="mt-4">
-              <Button type="submit" variant="outline" className="w-full" disabled={urlLoading || !urlInput.trim()}>
+              <Button
+                type="submit"
+                variant="outline"
+                className="min-h-11 w-full"
+                disabled={urlLoading || !urlInput.trim()}
+              >
                 {urlLoading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Fetching &amp; Analyzing...
+                    Analyzing…
                   </>
                 ) : (
                   <>
@@ -307,64 +392,76 @@ export function WorkspaceOverviewSection({
         </div>
       </section>
 
-      {/* Uploaded Materials & Instant AI Creation Section */}
-      <section className="rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Uploaded Materials & Instant AI Creation */}
+      <section className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:rounded-3xl sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-semibold text-foreground">Workspace Materials &amp; Analysis</h2>
+            <h2 className="text-base font-semibold text-foreground">Workspace Materials</h2>
             <p className="mt-0.5 text-xs text-muted">
-              {notes.length} uploaded file{notes.length === 1 ? "" : "s"} &amp; link{notes.length === 1 ? "" : "s"} ready for analysis
+              {notes.length} uploaded file{notes.length === 1 ? "" : "s"} &amp; link{notes.length === 1 ? "" : "s"} ready for study tools
             </p>
           </div>
 
           {notes.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
               <Button
                 size="sm"
                 variant="outline"
+                className="min-h-10"
                 disabled={generatingType !== null}
                 onClick={() => void handleInstantGenerate("summary")}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                {generatingType === "summary" ? "Generating..." : "Create Summary"}
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {generatingType === "summary" ? "Working..." : "Summary"}
+                </span>
               </Button>
               <Button
                 size="sm"
                 variant="outline"
+                className="min-h-10"
                 disabled={generatingType !== null}
                 onClick={() => void handleInstantGenerate("quiz")}
               >
-                <HelpCircle className="h-3.5 w-3.5" />
-                {generatingType === "quiz" ? "Generating..." : "Create Quiz"}
+                <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {generatingType === "quiz" ? "Working..." : "Quiz"}
+                </span>
               </Button>
               <Button
                 size="sm"
                 variant="outline"
+                className="min-h-10"
                 disabled={generatingType !== null}
                 onClick={() => void handleInstantGenerate("flashcards")}
               >
-                <Layers className="h-3.5 w-3.5" />
-                {generatingType === "flashcards" ? "Generating..." : "Create Flashcards"}
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {generatingType === "flashcards" ? "Working..." : "Flashcards"}
+                </span>
               </Button>
               <Button
                 size="sm"
                 variant="outline"
+                className="min-h-10"
                 disabled={generatingType !== null}
                 onClick={() => void handleInstantGenerate("mind-map")}
               >
-                <GitBranch className="h-3.5 w-3.5" />
-                {generatingType === "mind-map" ? "Generating..." : "Create Mind Map"}
+                <GitBranch className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {generatingType === "mind-map" ? "Working..." : "Mind Map"}
+                </span>
               </Button>
             </div>
           ) : null}
         </div>
 
         {notes.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--panel-border)] px-6 py-12 text-center">
+          <div className="rounded-2xl border border-dashed border-[var(--panel-border)] px-4 py-10 text-center sm:px-6">
             <FileText className="mx-auto h-8 w-8 text-muted" />
-            <h3 className="mt-3 text-sm font-semibold text-foreground">No files uploaded yet</h3>
-            <p className="mt-1 max-w-sm mx-auto text-xs text-muted">
-              Upload a document, PDF, image, or paste a URL above to start analyzing content and generating study materials.
+            <h3 className="mt-3 text-sm font-semibold text-foreground">No materials uploaded yet</h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+              Upload a PDF, document, image, or paste a URL above to unlock AI summaries, quizzes, and flashcards.
             </p>
           </div>
         ) : (
@@ -372,98 +469,39 @@ export function WorkspaceOverviewSection({
             {notes.map((note) => (
               <div
                 key={note.id}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-4 transition hover:shadow-xs"
+                className="flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-4 transition hover:shadow-xs"
               >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                <div className="min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <FileText className="h-4 w-4 shrink-0 text-muted" />
                       <h3 className="truncate text-sm font-semibold text-foreground">{note.title}</h3>
                     </div>
                     <button
                       type="button"
+                      aria-label={`Delete ${note.title}`}
                       onClick={() => void handleDeleteNote(note.id, note.title)}
-                      className="text-muted hover:text-red-600 transition"
-                      title="Delete material"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
-                  <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted font-mono">
+                  <p className="mt-2 line-clamp-3 font-mono text-xs leading-relaxed text-muted">
                     {note.content || "Analyzed file content ready."}
                   </p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
-                  <span>
-                    {note.fileType} · {note.pageCount} page{note.pageCount === 1 ? "" : "s"}
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
+                  <span className="truncate">
+                    {note.fileType} &middot; {note.pageCount} page{note.pageCount === 1 ? "" : "s"}
                   </span>
-                  <span className="tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
+                  <span className="shrink-0 tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
-
-      {/* Quick Access to Quizzes, Flashcards, Mind Maps, Planner */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div
-          onClick={() => onNavigate("quizzes")}
-          className="group cursor-pointer rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <HelpCircle className="h-5 w-5 text-muted group-hover:text-foreground" />
-            <span className="text-xs font-semibold tabular-nums text-foreground">
-              {quizzes.length}
-            </span>
-          </div>
-          <h3 className="mt-3 text-sm font-semibold text-foreground">Quizzes</h3>
-          <p className="mt-1 text-xs text-muted">Test your knowledge with AI quizzes</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate("flashcards")}
-          className="group cursor-pointer rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <Layers className="h-5 w-5 text-muted group-hover:text-foreground" />
-            <span className="text-xs font-semibold tabular-nums text-foreground">
-              {totalFlashcards}
-            </span>
-          </div>
-          <h3 className="mt-3 text-sm font-semibold text-foreground">Flashcards</h3>
-          <p className="mt-1 text-xs text-muted">Spaced-repetition active recall decks</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate("mind-maps")}
-          className="group cursor-pointer rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <GitBranch className="h-5 w-5 text-muted group-hover:text-foreground" />
-            <span className="text-xs font-semibold tabular-nums text-foreground">
-              {mindMaps.length}
-            </span>
-          </div>
-          <h3 className="mt-3 text-sm font-semibold text-foreground">Mind Maps</h3>
-          <p className="mt-1 text-xs text-muted">Visual conceptual connections</p>
-        </div>
-
-        <div
-          onClick={() => onNavigate("planner")}
-          className="group cursor-pointer rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 transition hover:border-[var(--primary)]/40 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <CalendarClock className="h-5 w-5 text-muted group-hover:text-foreground" />
-            <span className="text-xs font-semibold tabular-nums text-foreground">
-              {upcomingTasks.length}
-            </span>
-          </div>
-          <h3 className="mt-3 text-sm font-semibold text-foreground">Study Planner</h3>
-          <p className="mt-1 text-xs text-muted">Manage tasks and schedules</p>
-        </div>
       </section>
     </div>
   );

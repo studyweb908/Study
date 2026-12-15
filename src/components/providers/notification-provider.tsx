@@ -11,7 +11,6 @@ import {
   useState,
 } from "react";
 import { BellRing, Sparkles, Volume2, X } from "lucide-react";
-import { io, type Socket } from "socket.io-client";
 import { getToken } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { playCompletionChime } from "@/lib/notification-sound";
@@ -161,38 +160,47 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       return;
     }
 
-    void refreshFromProgress();
+    let cancelled = false;
+    const progressTimer = setTimeout(() => {
+      if (!cancelled) {
+        void refreshFromProgress();
+      }
+    }, 250);
 
     const token = getToken();
-    if (!token) return;
-
     const socketUrl = socketBaseUrl();
-    if (!socketUrl) return;
+    let activeSocket: { disconnect: () => void } | null = null;
 
-    let socket: Socket | null = null;
-    try {
-      socket = io(socketUrl, {
-        auth: { token },
-        transports: ["websocket", "polling"],
-        reconnection: true,
-      });
-
-      socket.on("notification", (payload: AppNotification) => {
-        if (dismissedIds.current.has(payload.id)) return;
-        setNotifications((prev) => {
-          const next = [payload, ...prev.filter((p) => p.id !== payload.id)];
-          return next.slice(0, 20);
+    if (token && socketUrl) {
+      void import("socket.io-client")
+        .then(({ io }) => {
+          if (cancelled) return;
+          const socket = io(socketUrl, {
+            auth: { token },
+            transports: ["websocket", "polling"],
+            reconnection: true,
+          });
+          activeSocket = socket;
+          socket.on("notification", (payload: AppNotification) => {
+            if (dismissedIds.current.has(payload.id)) return;
+            setNotifications((prev) => {
+              const next = [payload, ...prev.filter((p) => p.id !== payload.id)];
+              return next.slice(0, 20);
+            });
+            if (payload.kind === "reminder" || /reminder/i.test(payload.action || "")) {
+              showToast(payload);
+            }
+          });
+        })
+        .catch(() => {
+          /* no socket */
         });
-        if (payload.kind === "reminder" || /reminder/i.test(payload.action || "")) {
-          showToast(payload);
-        }
-      });
-    } catch {
-      /* no socket */
     }
 
     return () => {
-      socket?.disconnect();
+      cancelled = true;
+      clearTimeout(progressTimer);
+      activeSocket?.disconnect();
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, [userId, refreshFromProgress, showToast]);

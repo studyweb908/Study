@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -22,7 +22,8 @@ const railNavItems = mainNav.filter((item) => item.href !== "/settings");
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const prefersReduced = useReducedMotion();
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
@@ -222,7 +223,6 @@ export function Sidebar() {
         <div className="shrink-0 pb-2">
           <Link
             href="/dashboard"
-            prefetch={false}
             aria-label="StudyWeb Home"
             title={isExpanded ? undefined : "StudyWeb"}
             className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
@@ -257,7 +257,6 @@ export function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={false}
                 title={isExpanded ? undefined : item.label}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
@@ -312,7 +311,6 @@ export function Sidebar() {
         <div className="shrink-0 space-y-1 border-t border-[var(--panel-divider)] pt-2.5 transition-colors duration-200">
           <Link
             href="/settings"
-            prefetch={false}
             aria-label="Settings"
             title={isExpanded ? undefined : "Settings"}
             aria-current={settingsActive ? "page" : undefined}
@@ -363,7 +361,6 @@ export function Sidebar() {
 
           <Link
             href="/settings"
-            prefetch={false}
             aria-label="Profile settings"
             title={isExpanded ? undefined : user?.name || "Demo Student"}
             className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
@@ -393,6 +390,36 @@ export function Sidebar() {
               </span>
             </span>
           </Link>
+
+          <button
+            type="button"
+            data-testid="sidebar-logout-button"
+            aria-label="Log out"
+            title={isExpanded ? undefined : "Log out"}
+            onClick={() => {
+              collapseNow();
+              logout();
+              router.replace("/");
+            }}
+            className="group/logout flex h-10 w-full items-center rounded-2xl text-red-600 transition-colors duration-150 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400"
+          >
+            <span className="flex h-10 w-12 shrink-0 items-center justify-center">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl transition-transform duration-150 group-hover/logout:scale-105">
+                <LogOut className="h-[18px] w-[18px]" strokeWidth={2} />
+              </span>
+            </span>
+            <span
+              className={cn(
+                "whitespace-nowrap pr-3.5 text-[13.5px] font-medium leading-none",
+                "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+                isExpanded
+                  ? "translate-x-0 opacity-100"
+                  : "pointer-events-none -translate-x-2 opacity-0"
+              )}
+            >
+              Log out
+            </span>
+          </button>
         </div>
       </aside>
     </div>

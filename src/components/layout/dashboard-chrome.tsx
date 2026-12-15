@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Menu } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
@@ -30,7 +30,7 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
   return (
     <header
       className={cn(
-        "relative z-20 shrink-0 items-center gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-2.5 backdrop-blur-2xl sm:gap-3 sm:px-6",
+        "relative z-20 shrink-0 items-center gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--surface)]/95 px-4 py-2.5 backdrop-blur-md sm:gap-3 sm:px-6",
         pageHeader ? "flex" : "flex md:hidden"
       )}
     >
@@ -42,13 +42,12 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
         type="button"
         onClick={onOpenMobileSidebar}
         aria-label="Open navigation menu"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground md:hidden"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground md:hidden"
       >
         <Menu className="h-4 w-4" />
       </button>
       <Link
         href="/dashboard"
-        prefetch={false}
         aria-label="StudyWeb Dashboard"
         className="flex shrink-0 items-center gap-2 md:hidden"
       >
@@ -71,6 +70,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const sectionId = getSectionThemeId(pathname);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const handleOpenMobileSidebar = useCallback(() => setMobileSidebarOpen(true), []);
+  const handleCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -86,7 +87,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 <AmbientGlassCanvas />
                 <Sidebar />
                 <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
-                  <DashboardTopBar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
+                  <DashboardTopBar onOpenMobileSidebar={handleOpenMobileSidebar} />
                   <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
                     <RouteSlideViewport>{children}</RouteSlideViewport>
                   </main>
@@ -94,7 +95,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 <MobileBottomNav />
                 <MobileSidebar
                   isOpen={mobileSidebarOpen}
-                  onClose={() => setMobileSidebarOpen(false)}
+                  onClose={handleCloseMobileSidebar}
                 />
               </div>
             </PageHeaderProvider>

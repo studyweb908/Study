@@ -1,22 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LayoutDashboard, FolderKanban, MessageSquare, CalendarDays, ClipboardList, Settings } from "lucide-react";
+import {
+  LayoutDashboard,
+  FolderKanban,
+  MessageSquare,
+  CalendarDays,
+  ClipboardList,
+  Layers,
+  FileText,
+  Settings,
+} from "lucide-react";
 import type { NavItem } from "./navigation";
 import {
+  DEFAULT_MOBILE_NAV_ROUTES,
+  getCustomizableMobileNavItems,
   getMobileOverflowItems,
   getMobilePrimaryItems,
   isMoreRouteActive,
   isRouteActive,
+  moveMobileNavSlot,
+  normalizeMobileNavRoutes,
+  swapOrSetMobileNavSlot,
 } from "./mobile-nav";
 
 const sampleNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Workspace", href: "/workspace", icon: FolderKanban },
+  { label: "Notes", href: "/notes", icon: FileText },
   { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
   { label: "Quizzes", href: "/quizzes", icon: ClipboardList },
+  { label: "Flashcards", href: "/flashcards", icon: Layers },
   { label: "Study Planner", href: "/planner", icon: CalendarDays },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
+
+const allowedRoutes = sampleNav.map((i) => i.href);
 
 test("getMobilePrimaryItems returns the 4 primary tabs with concise labels", () => {
   const primary = getMobilePrimaryItems(sampleNav);
@@ -25,7 +43,7 @@ test("getMobilePrimaryItems returns the 4 primary tabs with concise labels", () 
     [
       { href: "/dashboard", label: "Home" },
       { href: "/workspace", label: "Workspace" },
-      { href: "/assistant", label: "AI Chat" },
+      { href: "/assistant", label: "Chat" },
       { href: "/planner", label: "Planner" },
     ]
   );
@@ -35,7 +53,7 @@ test("getMobileOverflowItems returns remaining routes for the More sheet", () =>
   const overflow = getMobileOverflowItems(sampleNav);
   assert.deepEqual(
     overflow.map((i) => i.href),
-    ["/quizzes", "/settings"]
+    ["/notes", "/quizzes", "/flashcards", "/settings"]
   );
 });
 
@@ -46,4 +64,75 @@ test("isRouteActive and isMoreRouteActive handle nested sub-routes accurately", 
   assert.equal(isMoreRouteActive("/quizzes/quiz-123", overflow), true);
   assert.equal(isMoreRouteActive("/settings", overflow), true);
   assert.equal(isMoreRouteActive("/planner/week", overflow), false);
+});
+
+test("normalizeMobileNavRoutes falls back to default 5 routes and deduplicates invalid entries", () => {
+  assert.deepEqual(
+    normalizeMobileNavRoutes(undefined, allowedRoutes),
+    [...DEFAULT_MOBILE_NAV_ROUTES]
+  );
+
+  assert.deepEqual(
+    normalizeMobileNavRoutes(
+      ["/quizzes", "/quizzes", "/nonexistent", "/flashcards"],
+      allowedRoutes
+    ),
+    ["/quizzes", "/flashcards", "/dashboard", "/workspace", "/assistant"]
+  );
+});
+
+test("swapOrSetMobileNavSlot replaces unassigned route or swaps existing route cleanly", () => {
+  const initial = [...DEFAULT_MOBILE_NAV_ROUTES];
+
+  const replaced = swapOrSetMobileNavSlot(initial, 3, "/quizzes");
+  assert.deepEqual(replaced, [
+    "/dashboard",
+    "/workspace",
+    "/assistant",
+    "/quizzes",
+    "/settings",
+  ]);
+
+  const swapped = swapOrSetMobileNavSlot(replaced, 0, "/quizzes");
+  assert.deepEqual(swapped, [
+    "/quizzes",
+    "/workspace",
+    "/assistant",
+    "/dashboard",
+    "/settings",
+  ]);
+});
+
+test("moveMobileNavSlot reorders slots cleanly and ignores out-of-bounds moves", () => {
+  const initial = [...DEFAULT_MOBILE_NAV_ROUTES];
+  const moved = moveMobileNavSlot(initial, 4, 2);
+  assert.deepEqual(moved, [
+    "/dashboard",
+    "/workspace",
+    "/settings",
+    "/assistant",
+    "/planner",
+  ]);
+
+  assert.deepEqual(moveMobileNavSlot(initial, 0, -1), initial);
+});
+
+test("getCustomizableMobileNavItems resolves 5 customized items with concise labels", () => {
+  const items = getCustomizableMobileNavItems(sampleNav, [
+    "/dashboard",
+    "/notes",
+    "/quizzes",
+    "/flashcards",
+    "/settings",
+  ]);
+  assert.deepEqual(
+    items.map((i) => ({ href: i.href, label: i.label })),
+    [
+      { href: "/dashboard", label: "Home" },
+      { href: "/notes", label: "Notes" },
+      { href: "/quizzes", label: "Quizzes" },
+      { href: "/flashcards", label: "Flashcards" },
+      { href: "/settings", label: "Profile" },
+    ]
+  );
 });

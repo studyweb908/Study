@@ -17,9 +17,40 @@ import {
 } from "@/lib/api";
 import { emitAuthToast } from "@/lib/auth-toast";
 
+const USER_CACHE_KEY = "studyweb_user_cache";
+
+function readCachedUser(): ApiUser | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(USER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ApiUser>;
+    if (parsed && typeof parsed.id === "string" && typeof parsed.email === "string") {
+      return toAuthUser(parsed as ApiUser);
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeCachedUser(user: ApiUser | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!user) {
+      localStorage.removeItem(USER_CACHE_KEY);
+    } else {
+      localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 type AuthContextValue = {
   user: ApiUser | null;
   loading: boolean;
+  justLoggedOut: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   googleLogin: (credential: string) => Promise<void>;
@@ -45,8 +76,15 @@ function toAuthUser(profile: ApiUser): ApiUser {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<ApiUser | null>(null);
+  const [user, setUserState] = useState<ApiUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [justLoggedOut, setJustLoggedOut] = useState(false);
+
+  const setUser = useCallback((next: ApiUser | null) => {
+    const normalized = next ? toAuthUser(next) : null;
+    setUserState(normalized);
+    writeCachedUser(normalized);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     const token = getToken();
@@ -61,29 +99,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearToken();
       setUser(null);
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     let cancelled = false;
     async function initSession() {
-      try {
-        const token = getToken();
-        if (!token) {
-          if (!cancelled) {
-            setUser(null);
-          }
-          return;
+      const token = getToken();
+      if (!token) {
+        writeCachedUser(null);
+        if (!cancelled) {
+          setUserState(null);
+          setLoading(false);
         }
-        try {
-          const { user: profile } = await authApi.me();
-          if (!cancelled) {
-            setUser(toAuthUser(profile));
-          }
-        } catch {
-          clearToken();
-          if (!cancelled) {
-            setUser(null);
-          }
+        return;
+      }
+
+      // Hydrate immediately from cached user so dashboard shell renders without a blocking spinner
+      const cached = readCachedUser();
+      if (cached && !cancelled) {
+        setUserState(cached);
+        setLoading(false);
+      }
+
+      try {
+        const { user: profile } = await authApi.me();
+        if (!cancelled) {
+          const normalized = toAuthUser(profile);
+          setUserState(normalized);
+          writeCachedUser(normalized);
+        }
+      } catch {
+        clearToken();
+        writeCachedUser(null);
+        if (!cancelled) {
+          setUserState(null);
         }
       } finally {
         if (!cancelled) {
@@ -97,20 +146,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { token, user: nextUser } = await authApi.login({ email, password });
-    setToken(token);
-    const normalized = toAuthUser(nextUser);
-    setUser(normalized);
-    emitAuthToast({
-      type: "success",
-      title: "Signed in",
-      message: `Welcome back, ${normalized.name}.`,
-    });
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      setJustLoggedOut(false);
+      const { token, user: nextUser } = await authApi.login({ email, password });
+      setToken(token);
+      const normalized = toAuthUser(nextUser);
+      setUser(normalized);
+      emitAuthToast({
+        type: "success",
+        title: "Signed in",
+        message: `Welcome back, ${normalized.name}.`,
+      });
+    },
+    [setUser]
+  );
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
+      setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.register({
         name,
         email,
@@ -125,30 +179,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         message: `Welcome to StudyWeb, ${normalized.name}.`,
       });
     },
-    []
+    [setUser]
   );
 
   const googleLogin = useCallback(
     async (credential: string) => {
+      setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.google(credential);
       setToken(token);
-      try {
-        await refreshUser();
-      } catch {
-        setUser(toAuthUser({ ...nextUser, authProvider: "google" }));
-      }
+      setUser(toAuthUser({ ...nextUser, authProvider: "google" }));
+      void refreshUser();
       emitAuthToast({
         type: "success",
         title: "Signed in with Google",
         message: `Welcome back, ${nextUser.name}.`,
       });
     },
-    [refreshUser]
+    [refreshUser, setUser]
   );
 
   const logout = useCallback(() => {
+    setJustLoggedOut(true);
     clearToken();
-    setUser(null);
+    writeCachedUser(null);
+    setUserState(null);
     emitAuthToast({
       type: "info",
       title: "Signed out",
@@ -160,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       loading,
+      justLoggedOut,
       login,
       register,
       googleLogin,
@@ -167,7 +222,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser,
       logout,
     }),
-    [user, loading, login, register, googleLogin, refreshUser, logout]
+    [
+      user,
+      loading,
+      justLoggedOut,
+      login,
+      register,
+      googleLogin,
+      refreshUser,
+      setUser,
+      logout,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

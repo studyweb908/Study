@@ -813,8 +813,8 @@ body {
 .glass-rail {
   background: var(--rail-bg);
   border-right: 1px solid var(--panel-divider);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .glass-rail-expanded {
@@ -825,8 +825,8 @@ body {
   background: var(--bottom-bar-bg);
   border-top: 1px solid var(--bottom-bar-border);
   box-shadow: var(--bottom-bar-shadow);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* Dropdowns */
@@ -835,8 +835,8 @@ body {
   background: var(--dropdown-bg);
   border: 1px solid var(--dropdown-border);
   box-shadow: 0 18px 42px -16px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-radius: 1rem;
 }
 

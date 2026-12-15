@@ -41,7 +41,7 @@ const AUTH_HIGHLIGHTS = [
 
 export function AuthPageShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="scrollbar-thin flex h-full w-full flex-col overflow-x-hidden overflow-y-auto bg-[var(--background)] text-foreground lg:flex-row">
+    <div className="scrollbar-thin flex min-h-dvh w-full flex-col overflow-x-hidden bg-[var(--background)] text-foreground lg:flex-row">
       <aside className="relative hidden w-full max-w-[440px] shrink-0 flex-col justify-between overflow-hidden border-r border-[var(--panel-border)] bg-[#141414] px-9 py-10 text-[#f4f2ee] lg:flex">
         <div
           aria-hidden="true"

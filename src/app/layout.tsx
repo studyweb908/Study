@@ -74,7 +74,7 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
-      <body className="h-full overflow-hidden">
+      <body className="min-h-full">
         <Script src="/theme-init.js" strategy="afterInteractive" />
         <AppProviders>{children}</AppProviders>
       </body>

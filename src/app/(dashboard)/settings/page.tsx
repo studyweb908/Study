@@ -1,8 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Eye, EyeOff, Lock, Moon, Palette, Sun, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Lock,
+  LogOut,
+  Moon,
+  Palette,
+  RotateCcw,
+  SlidersHorizontal,
+  Smartphone,
+  Sun,
+  User,
+  UserRound,
+} from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -11,28 +27,25 @@ import { Input } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { authApi } from "@/lib/api";
 import { isDemoEmail } from "@/lib/demo-seed";
-import { getIndexedDirection } from "@/lib/route-transition";
+import { mainNav } from "@/lib/navigation";
+import {
+  DEFAULT_MOBILE_NAV_ROUTES,
+  getCustomizableMobileNavItems,
+  MOBILE_PRIMARY_LABELS,
+  moveMobileNavSlot,
+  normalizeMobileNavRoutes,
+  readStoredMobileNavRoutes,
+  saveStoredMobileNavRoutes,
+  swapOrSetMobileNavSlot,
+} from "@/lib/mobile-nav";
+import { getSectionTheme } from "@/lib/section-themes";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useTheme, type ThemeMode } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
-type SettingsTab = "account" | "notifications";
-const TAB_ORDER: SettingsTab[] = ["account", "notifications"];
+type SettingsTab = "account" | "customization" | "notifications";
 
-const tabPanelVariants = {
-  enter: (direction: number) => ({
-    x: direction >= 0 ? 24 : -24,
-    opacity: 0,
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-  },
-  exit: (direction: number) => ({
-    x: direction >= 0 ? -24 : 24,
-    opacity: 0,
-  }),
-};
+const ALLOWED_NAV_ROUTES = mainNav.map((item) => item.href);
 
 function PasswordField({
   label,
@@ -72,22 +85,31 @@ function PasswordField({
 }
 
 export default function SettingsPage() {
-  const { user, setUser, refreshUser } = useAuth();
+  const router = useRouter();
+  const { user, setUser, refreshUser, logout } = useAuth();
   const { theme: themeMode, setTheme } = useTheme();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
-  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
-  const [name, setName] = useState("");
-  const [bio, setBio] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
-  const [authProvider, setAuthProvider] = useState<"google" | "local">("local");
+  const [name, setName] = useState(user?.name || "");
+  const [bio, setBio] = useState(user?.bio || "");
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar || "");
+  const [authProvider, setAuthProvider] = useState<"google" | "local">(
+    user?.authProvider || "local"
+  );
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingNav, setSavingNav] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  const [mobileNavRoutes, setMobileNavRoutes] = useState<string[]>([
+    ...DEFAULT_MOBILE_NAV_ROUTES,
+  ]);
+  const [selectedSlot, setSelectedSlot] = useState<number>(0);
+
   const [notifPrefs, setNotifPrefs] = useState({
     studyReminders: true,
     quizResults: true,
@@ -97,6 +119,29 @@ export default function SettingsPage() {
 
   const isGoogle = authProvider === "google";
   const isDemoUser = isDemoEmail(user?.email);
+
+  useEffect(() => {
+    if (user) {
+      setName((prev) => prev || user.name || "");
+      setBio((prev) => prev || user.bio || "");
+      setAvatarUrl(user.avatar || "");
+      setAuthProvider(user.authProvider || "local");
+    }
+  }, [user]);
+
+  useEffect(() => {
+    const stored = readStoredMobileNavRoutes(ALLOWED_NAV_ROUTES);
+    if (stored) {
+      setMobileNavRoutes(stored);
+    } else if (user?.preferences?.mobileNavRoutes?.length) {
+      setMobileNavRoutes(
+        normalizeMobileNavRoutes(
+          user.preferences.mobileNavRoutes,
+          ALLOWED_NAV_ROUTES
+        )
+      );
+    }
+  }, [user?.preferences?.mobileNavRoutes]);
 
   useEffect(() => {
     try {
@@ -110,33 +155,14 @@ export default function SettingsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    authApi
-      .me()
-      .then(({ user: profile }) => {
-        setName(profile.name);
-        setBio(profile.bio || "");
-        setAvatarUrl(profile.avatar || "");
-        setAuthProvider(profile.authProvider || "local");
-        setUser({
-          id: profile.id,
-          name: profile.name,
-          email: profile.email,
-          avatar: profile.avatar,
-          bio: profile.bio,
-          authProvider: profile.authProvider,
-          preferences: profile.preferences,
-        });
-      })
-      .catch(() => {});
-  }, [setUser]);
+  const previewItems = useMemo(
+    () => getCustomizableMobileNavItems(mainNav, mobileNavRoutes),
+    [mobileNavRoutes]
+  );
 
-  function handleTabChange(nextTab: SettingsTab) {
-    if (nextTab === activeTab) return;
-    setTabDirection(
-      getIndexedDirection(TAB_ORDER.indexOf(activeTab), TAB_ORDER.indexOf(nextTab))
-    );
-    setActiveTab(nextTab);
+  function handleLogout() {
+    logout();
+    router.replace("/");
   }
 
   async function saveAccount() {
@@ -170,6 +196,61 @@ export default function SettingsPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveMobileNavigation(routesToSave: string[] = mobileNavRoutes) {
+    setError("");
+    setMessage("");
+    setSavingNav(true);
+    const normalized = normalizeMobileNavRoutes(routesToSave, ALLOWED_NAV_ROUTES);
+    setMobileNavRoutes(normalized);
+    saveStoredMobileNavRoutes(normalized);
+
+    try {
+      const { user: updated } = await authApi.updateProfile({
+        preferences: {
+          mobileNavRoutes: normalized,
+        },
+      });
+      setUser({
+        id: updated.id,
+        name: updated.name,
+        email: updated.email,
+        avatar: updated.avatar,
+        bio: updated.bio,
+        authProvider: updated.authProvider,
+        preferences: updated.preferences,
+      });
+      setMessage("Bottom navigation bar saved.");
+    } catch {
+      // Local storage is already saved and live-applied even if network sync is offline
+      setMessage("Bottom navigation bar saved on this device.");
+    } finally {
+      setSavingNav(false);
+    }
+  }
+
+  function handleSlotChange(slotIndex: number, nextHref: string) {
+    setMobileNavRoutes((prev) =>
+      swapOrSetMobileNavSlot(prev, slotIndex, nextHref)
+    );
+    setSelectedSlot(slotIndex);
+    setMessage("");
+  }
+
+  function handleMoveSlot(fromIndex: number, delta: -1 | 1) {
+    const toIndex = fromIndex + delta;
+    if (toIndex < 0 || toIndex >= mobileNavRoutes.length) return;
+    setMobileNavRoutes((prev) => moveMobileNavSlot(prev, fromIndex, toIndex));
+    setSelectedSlot(toIndex);
+    setMessage("");
+  }
+
+  async function handleResetMobileNav() {
+    const defaults = [...DEFAULT_MOBILE_NAV_ROUTES];
+    setMobileNavRoutes(defaults);
+    setSelectedSlot(0);
+    await saveMobileNavigation(defaults);
   }
 
   async function onAvatarSelected(file: File | undefined) {
@@ -232,326 +313,536 @@ export default function SettingsPage() {
       header={
         <TopBar
           title="Settings"
-          subtitle="Manage your profile, appearance, and study notifications"
+          subtitle="Manage your account, bottom navigation, and preferences"
         />
       }
     >
-      <div className="mx-auto w-full max-w-3xl space-y-4 pb-3 sm:pb-2">
+      <div className="mx-auto w-full max-w-3xl space-y-4 pb-6 sm:pb-4">
         {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400"
+          >
             {error}
           </div>
         ) : null}
         {message ? (
-          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300">
+          <div
+            role="status"
+            className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300"
+          >
             {message}
           </div>
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <SlidingTabs<SettingsTab>
-            layoutId="settings-tab-indicator"
-            value={activeTab}
-            onChange={handleTabChange}
-            ariaLabel="Settings sections"
-            items={[
-              { value: "account", label: "Account" },
-              { value: "notifications", label: "Notifications" },
-            ]}
-          />
+          <div className="min-w-0 max-w-full">
+            <SlidingTabs<SettingsTab>
+              layoutId="settings-tab-indicator"
+              value={activeTab}
+              onChange={(next) => {
+                setActiveTab(next);
+                setError("");
+                setMessage("");
+              }}
+              ariaLabel="Settings sections"
+              items={[
+                { value: "account", label: "Account" },
+                { value: "customization", label: "Customization", icon: SlidersHorizontal },
+                { value: "notifications", label: "Notifications" },
+              ]}
+            />
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="settings-header-logout-button"
+            onClick={handleLogout}
+            className="border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+          >
+            <LogOut className="h-4 w-4" />
+            Log out
+          </Button>
         </div>
 
-        <div className="overflow-hidden">
-          <AnimatePresence mode="wait" initial={false} custom={tabDirection}>
-            {activeTab === "account" ? (
-              <motion.div
-                key="account"
-                custom={tabDirection}
-                variants={tabPanelVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <GlassCard className="p-5 sm:p-6">
-                  <div className="space-y-6">
-                    <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
-                      <div className="relative">
-                        <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
-                          {avatarUrl ? (
-                            <img
-                              src={avatarUrl}
-                              alt=""
-                              className="h-full w-full object-cover"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            initials
-                          )}
-                        </div>
-                        {!isGoogle ? (
-                          <button
-                            type="button"
-                            aria-label="Upload profile photo"
-                            disabled={uploading}
-                            onClick={() => fileRef.current?.click()}
-                            className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60"
-                          >
-                            <Camera className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
-                        <input
-                          ref={fileRef}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          className="hidden"
-                          onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
+        {activeTab === "account" ? (
+          <div className="space-y-4">
+            <GlassCard className="p-5 sm:p-6">
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
+                  <div className="relative">
+                    <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          referrerPolicy="no-referrer"
                         />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <h2 className="truncate text-base font-semibold text-foreground">
-                          {name || user?.name || "Your profile"}
-                        </h2>
-                        <p className="truncate text-sm text-muted">{user?.email}</p>
-                        <p className="mt-1 text-xs text-muted">
-                          {isGoogle
-                            ? "Signed in with Google — profile photo synced automatically."
-                            : avatarUrl
-                              ? "Custom profile photo"
-                              : "Upload a portrait to personalize your workspace."}
-                        </p>
-                        {!isGoogle ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            className="mt-2.5"
-                            disabled={uploading}
-                            onClick={() => fileRef.current?.click()}
-                          >
-                            <Camera className="h-3.5 w-3.5" />
-                            {uploading ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
-                          </Button>
-                        ) : (
-                          <span className="mt-2 inline-flex items-center rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-muted">
-                            Google account
-                          </span>
-                        )}
-                      </div>
+                      ) : (
+                        initials
+                      )}
                     </div>
-
-                    <section className="space-y-4">
-                      <div className="flex items-center gap-2">
-                        <UserRound className="h-4 w-4 text-muted" />
-                        <h3 className="text-sm font-semibold text-foreground">Personal details</h3>
-                      </div>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1.5 block text-xs font-medium text-muted">
-                            Full name
-                          </label>
-                          <Input
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            placeholder="Your name"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1.5 block text-xs font-medium text-muted">
-                            Email
-                          </label>
-                          <Input value={user?.email || ""} disabled />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
-                          <Input
-                            value={bio}
-                            onChange={(e) => setBio(e.target.value)}
-                            placeholder="A short note about your study goals"
-                          />
-                        </div>
-                      </div>
-                    </section>
-
-                    <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--panel-divider)] pt-5">
-                      <div className="flex items-start gap-2.5">
-                        <Palette className="mt-0.5 h-4 w-4 text-muted" />
-                        <div>
-                          <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
-                          <p className="mt-0.5 text-xs text-muted">
-                            Switch between daylight frosted glass and dark obsidian glass.
-                          </p>
-                        </div>
-                      </div>
-                      <SlidingTabs<ThemeMode>
-                        layoutId="settings-theme-indicator"
-                        value={themeMode}
-                        onChange={(mode) => setTheme(mode)}
-                        size="sm"
-                        ariaLabel="Workspace theme"
-                        items={[
-                          { value: "light", label: "Light", icon: Sun },
-                          { value: "dark", label: "Dark", icon: Moon },
-                        ]}
-                      />
-                    </section>
-
-                    {isGoogle ? (
-                      <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
-                        <div className="flex items-center gap-2">
-                          <Lock className="h-4 w-4 text-muted" />
-                          <h3 className="text-sm font-semibold text-foreground">Password</h3>
-                        </div>
-                        <p className="text-xs leading-relaxed text-muted">
-                          Password management is handled through your Google account.
-                        </p>
-                      </section>
-                    ) : isDemoUser ? (
-                      <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
-                        <div className="flex items-center gap-2">
-                          <Lock className="h-4 w-4 text-muted" />
-                          <h3 className="text-sm font-semibold text-foreground">Demo profile</h3>
-                        </div>
-                        <p className="text-xs leading-relaxed text-muted">
-                          You are signed in with the demo workspace. Profile details, photo, theme,
-                          and notification preferences can be edited freely.
-                        </p>
-                      </section>
-                    ) : (
-                      <section className="space-y-4 border-t border-[var(--panel-divider)] pt-5">
-                        <div className="flex items-center gap-2">
-                          <Lock className="h-4 w-4 text-muted" />
-                          <div>
-                            <h3 className="text-sm font-semibold text-foreground">Password</h3>
-                            <p className="text-xs text-muted">
-                              Leave blank to keep your current password.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <PasswordField
-                            label="Current password"
-                            value={password}
-                            onChange={setPassword}
-                            placeholder="Enter current password"
-                          />
-                          <PasswordField
-                            label="New password"
-                            value={newPassword}
-                            onChange={setNewPassword}
-                            placeholder="Enter new password"
-                          />
-                        </div>
-                      </section>
-                    )}
-
-                    <div className="flex justify-end border-t border-[var(--panel-divider)] pt-5">
-                      <Button
-                        className="w-full sm:w-auto"
-                        onClick={() => void saveAccount()}
-                        disabled={saving || !name.trim()}
+                    {!isGoogle ? (
+                      <button
+                        type="button"
+                        aria-label="Upload profile photo"
+                        disabled={uploading}
+                        onClick={() => fileRef.current?.click()}
+                        className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60"
                       >
-                        {saving ? "Saving…" : "Save changes"}
+                        <Camera className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      className="hidden"
+                      onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
+                    />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-base font-semibold text-foreground">
+                      {name || user?.name || "Your profile"}
+                    </h2>
+                    <p className="truncate text-sm text-muted">{user?.email}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      {isGoogle
+                        ? "Signed in with Google — profile photo synced automatically."
+                        : avatarUrl
+                          ? "Custom profile photo"
+                          : "Upload a portrait to personalize your workspace."}
+                    </p>
+                    {!isGoogle ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="mt-2.5"
+                        disabled={uploading}
+                        onClick={() => fileRef.current?.click()}
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        {uploading ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
                       </Button>
+                    ) : (
+                      <span className="mt-2 inline-block text-xs font-medium text-muted">
+                        Google account
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <section className="space-y-4">
+                  <div className="flex items-center gap-2">
+                    <UserRound className="h-4 w-4 text-muted" />
+                    <h3 className="text-sm font-semibold text-foreground">Personal details</h3>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-muted">
+                        Full name
+                      </label>
+                      <Input
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Your name"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-muted">
+                        Email
+                      </label>
+                      <Input value={user?.email || ""} disabled />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
+                      <Input
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                        placeholder="A short note about your study goals"
+                      />
                     </div>
                   </div>
-                </GlassCard>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="notifications"
-                custom={tabDirection}
-                variants={tabPanelVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <GlassCard className="p-5 sm:p-6">
-                  <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      Notification preferences
+                </section>
+
+                <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--panel-divider)] pt-5">
+                  <div className="flex items-start gap-2.5">
+                    <Palette className="mt-0.5 h-4 w-4 text-muted" />
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Switch between light and dark theme across StudyWeb.
+                      </p>
+                    </div>
+                  </div>
+                  <SlidingTabs<ThemeMode>
+                    layoutId="settings-theme-indicator"
+                    value={themeMode}
+                    onChange={(mode) => setTheme(mode)}
+                    size="sm"
+                    ariaLabel="Workspace theme"
+                    items={[
+                      { value: "light", label: "Light", icon: Sun },
+                      { value: "dark", label: "Dark", icon: Moon },
+                    ]}
+                  />
+                </section>
+
+                {isGoogle ? (
+                  <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-muted" />
+                      <h3 className="text-sm font-semibold text-foreground">Password</h3>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Password management is handled through your Google account.
+                    </p>
+                  </section>
+                ) : isDemoUser ? (
+                  <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-muted" />
+                      <h3 className="text-sm font-semibold text-foreground">Demo profile</h3>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      You are signed in with the demo workspace. Profile details, photo, theme,
+                      bottom navigation, and notification preferences can be edited freely.
+                    </p>
+                  </section>
+                ) : (
+                  <section className="space-y-4 border-t border-[var(--panel-divider)] pt-5">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-muted" />
+                      <div>
+                        <h3 className="text-sm font-semibold text-foreground">Password</h3>
+                        <p className="text-xs text-muted">
+                          Leave blank to keep your current password.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <PasswordField
+                        label="Current password"
+                        value={password}
+                        onChange={setPassword}
+                        placeholder="Enter current password"
+                      />
+                      <PasswordField
+                        label="New password"
+                        value={newPassword}
+                        onChange={setNewPassword}
+                        placeholder="Enter new password"
+                      />
+                    </div>
+                  </section>
+                )}
+
+                <div className="flex justify-end border-t border-[var(--panel-divider)] pt-5">
+                  <Button
+                    className="w-full sm:w-auto"
+                    onClick={() => void saveAccount()}
+                    disabled={saving || !name.trim()}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </Button>
+                </div>
+              </div>
+            </GlassCard>
+
+            {/* Explicit Account Session & Log Out Card */}
+            <GlassCard className="p-5 sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-foreground">Account session</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    Signed in as{" "}
+                    <span className="font-medium text-foreground">
+                      {user?.email || "your StudyWeb account"}
+                    </span>
+                    . Log out anytime to switch accounts or protect your device.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="settings-logout-button"
+                  onClick={handleLogout}
+                  className="w-full shrink-0 border-red-500/35 bg-red-500/8 text-red-600 hover:bg-red-500/15 hover:text-red-700 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Log out of StudyWeb
+                </Button>
+              </div>
+            </GlassCard>
+          </div>
+        ) : null}
+
+        {activeTab === "customization" ? (
+          <GlassCard className="p-5 sm:p-6">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
+                <div className="flex items-start gap-2.5">
+                  <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]" />
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">
+                      Bottom Navigation Bar
                     </h2>
-                    <p className="mt-1 text-xs text-muted">
-                      Choose which study alerts and summaries StudyWeb surfaces for you.
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      Choose which 5 destinations appear in your mobile bottom bar
+                      (defaults to Home, Workspace, Chat, Planner, and Profile).
                     </p>
                   </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleResetMobileNav()}
+                  disabled={savingNav}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset default
+                </Button>
+              </div>
 
-                  <div className="divide-y divide-[var(--panel-divider)]">
-                    {(
-                      [
-                        {
-                          key: "studyReminders" as const,
-                          title: "Study reminders",
-                          description:
-                            "Get notified when a scheduled planner task is approaching.",
-                        },
-                        {
-                          key: "quizResults" as const,
-                          title: "Quiz results",
-                          description:
-                            "Receive updates when a quiz finishes, including score and weak topics.",
-                        },
-                        {
-                          key: "groupMessages" as const,
-                          title: "Group messages",
-                          description:
-                            "Stay informed about new discussions, notes, and announcements in your study groups.",
-                        },
-                        {
-                          key: "weeklyReport" as const,
-                          title: "Weekly progress digest",
-                          description:
-                            "A concise recap of study hours, quiz mastery, and completed tasks each week.",
-                        },
-                      ]
-                    ).map((item) => {
-                      const on = notifPrefs[item.key];
+              {/* Live Preview of the 5-Slot Bottom Bar */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted">
+                  Live bottom bar preview (tap a slot to highlight)
+                </p>
+                <div
+                  data-testid="bottom-nav-preview"
+                  className="mx-auto max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2 shadow-sm"
+                >
+                  <div className="grid grid-cols-5 items-center gap-1">
+                    {previewItems.map((item, idx) => {
+                      const Icon = item.href === "/settings" ? User : item.icon;
+                      const isSelected = selectedSlot === idx;
+                      const sectionTheme = getSectionTheme(item.href);
                       return (
-                        <div
-                          key={item.key}
-                          className="flex items-start justify-between gap-4 py-4 first:pt-1 last:pb-1"
+                        <button
+                          key={`${item.href}-${idx}`}
+                          type="button"
+                          onClick={() => setSelectedSlot(idx)}
+                          aria-pressed={isSelected}
+                          className={cn(
+                            "flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors",
+                            isSelected
+                              ? "bg-[var(--section-tint)] text-foreground ring-1 ring-[var(--primary)]/40"
+                              : "text-muted hover:text-foreground"
+                          )}
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-foreground">{item.title}</p>
-                            <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                              {item.description}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={on}
-                            aria-label={`${item.title}: ${on ? "On" : "Off"}`}
-                            onClick={() => toggleNotif(item.key)}
+                          <span
                             className={cn(
-                              "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors",
-                              on
-                                ? "border-[var(--primary)] bg-[var(--primary)]"
-                                : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
+                              "flex h-7 w-10 items-center justify-center rounded-xl",
+                              isSelected
+                                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                                : sectionTheme.iconClass
                             )}
                           >
-                            <motion.span
-                              layout
-                              transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                              className={cn(
-                                "inline-block h-4 w-4 rounded-full shadow-sm",
-                                on
-                                  ? "ml-auto bg-[var(--primary-fg)]"
-                                  : "mr-auto bg-foreground/45"
-                              )}
-                            />
-                          </button>
-                        </div>
+                            <Icon className="h-4 w-4 shrink-0" />
+                          </span>
+                          <span className="max-w-full truncate text-[10px] font-semibold leading-none">
+                            {item.label}
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
-                </GlassCard>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+                </div>
+              </div>
+
+              {/* Editable Slots 1-5 */}
+              <div className="space-y-2.5">
+                {previewItems.map((item, idx) => {
+                  const Icon = item.href === "/settings" ? User : item.icon;
+                  const sectionTheme = getSectionTheme(item.href);
+                  const isHighlighted = selectedSlot === idx;
+                  return (
+                    <div
+                      key={idx}
+                      className={cn(
+                        "flex flex-col gap-2.5 rounded-2xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                        isHighlighted
+                          ? "border-[var(--primary)]/50 bg-[var(--section-tint)]/60"
+                          : "border-[var(--panel-border)] bg-[var(--background)]"
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="font-mono text-xs font-semibold tabular-nums text-muted">
+                          0{idx + 1}
+                        </span>
+                        <span
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]",
+                            sectionTheme.iconClass
+                          )}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-foreground">
+                            Slot {idx + 1}
+                          </p>
+                          <p className="truncate text-xs text-muted">
+                            Currently: {item.label}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label={`Bottom bar slot ${idx + 1}`}
+                          data-testid={`mobile-nav-slot-${idx + 1}`}
+                          value={mobileNavRoutes[idx] || item.href}
+                          onChange={(e) => handleSlotChange(idx, e.target.value)}
+                          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:w-52 sm:flex-none"
+                        >
+                          {mainNav.map((navOption) => {
+                            const shortLabel =
+                              MOBILE_PRIMARY_LABELS[navOption.href] ??
+                              navOption.label;
+                            const optionText =
+                              shortLabel === navOption.label
+                                ? shortLabel
+                                : `${shortLabel} (${navOption.label})`;
+                            return (
+                              <option key={navOption.href} value={navOption.href}>
+                                {optionText}
+                              </option>
+                            );
+                          })}
+                        </select>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Move slot ${idx + 1} left`}
+                            disabled={idx === 0}
+                            onClick={() => handleMoveSlot(idx, -1)}
+                            className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move slot ${idx + 1} right`}
+                            disabled={idx === previewItems.length - 1}
+                            onClick={() => handleMoveSlot(idx, 1)}
+                            className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col-reverse gap-2.5 border-t border-[var(--panel-divider)] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-muted">
+                  Tip: Selecting a destination already in another slot swaps the two positions.
+                </p>
+                <Button
+                  type="button"
+                  data-testid="save-mobile-nav-button"
+                  className="w-full sm:w-auto"
+                  disabled={savingNav}
+                  onClick={() => void saveMobileNavigation()}
+                >
+                  {savingNav ? "Saving…" : "Save navigation"}
+                </Button>
+              </div>
+            </div>
+          </GlassCard>
+        ) : null}
+
+        {activeTab === "notifications" ? (
+          <GlassCard className="p-5 sm:p-6">
+            <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
+              <h2 className="text-sm font-semibold text-foreground">
+                Notification preferences
+              </h2>
+              <p className="mt-1 text-xs text-muted">
+                Choose which study alerts and summaries StudyWeb surfaces for you.
+              </p>
+            </div>
+
+            <div className="divide-y divide-[var(--panel-divider)]">
+              {(
+                [
+                  {
+                    key: "studyReminders" as const,
+                    title: "Study reminders",
+                    description:
+                      "Get notified when a scheduled planner task is approaching.",
+                  },
+                  {
+                    key: "quizResults" as const,
+                    title: "Quiz results",
+                    description:
+                      "Receive updates when a quiz finishes, including score and weak topics.",
+                  },
+                  {
+                    key: "groupMessages" as const,
+                    title: "Group messages",
+                    description:
+                      "Stay informed about new discussions, notes, and announcements in your study groups.",
+                  },
+                  {
+                    key: "weeklyReport" as const,
+                    title: "Weekly progress digest",
+                    description:
+                      "A concise recap of study hours, quiz mastery, and completed tasks each week.",
+                  },
+                ]
+              ).map((item) => {
+                const on = notifPrefs[item.key];
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-start justify-between gap-4 py-4 first:pt-1 last:pb-1"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-foreground">{item.title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                        {item.description}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`${item.title}: ${on ? "On" : "Off"}`}
+                      onClick={() => toggleNotif(item.key)}
+                      className={cn(
+                        "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors",
+                        on
+                          ? "border-[var(--primary)] bg-[var(--primary)]"
+                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "inline-block h-4 w-4 rounded-full shadow-sm transition-transform duration-150",
+                          on
+                            ? "translate-x-5 bg-[var(--primary-fg)]"
+                            : "translate-x-0 bg-foreground/45"
+                        )}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </GlassCard>
+        ) : null}
       </div>
     </PageShell>
   );

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { LogOut, X } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -19,11 +19,25 @@ interface MobileSidebarProps {
 
 export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+  const prevPathnameRef = useRef(pathname);
 
   useEffect(() => {
-    onClose();
-  }, [pathname]);
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      onClose();
+    }
+  }, [pathname, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   return (
     <AnimatePresence>
@@ -33,18 +47,20 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/45"
           />
 
           <motion.aside
+            aria-label="Mobile navigation drawer"
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
-            transition={{ type: "spring", damping: 30, stiffness: 300 }}
-            className="relative flex w-[280px] flex-col justify-between border-r border-[var(--panel-divider)] bg-[var(--surface)] p-4 shadow-2xl"
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="relative flex w-[280px] max-w-[85vw] flex-col justify-between border-r border-[var(--panel-divider)] bg-[var(--surface-solid)] p-4 shadow-2xl"
           >
-            <div className="flex items-center justify-between pb-4 border-b border-[var(--panel-divider)]">
+            <div className="flex items-center justify-between border-b border-[var(--panel-divider)] pb-4">
               <Link
                 href="/dashboard"
                 onClick={onClose}
@@ -59,7 +75,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close menu"
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -80,9 +96,9 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                     href={item.href}
                     onClick={onClose}
                     className={cn(
-                      "flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                      "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
                       active
-                        ? "bg-[var(--primary)] text-[var(--primary-fg)] font-semibold shadow-sm"
+                        ? "bg-[var(--primary)] font-semibold text-[var(--primary-fg)] shadow-sm"
                         : "text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
                     )}
                   >
@@ -98,11 +114,11 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
               })}
             </nav>
 
-            <div className="border-t border-[var(--panel-divider)] pt-3">
+            <div className="space-y-2 border-t border-[var(--panel-divider)] pt-3">
               <Link
                 href="/settings"
                 onClick={onClose}
-                className="flex items-center gap-3 rounded-xl p-2 hover:bg-[var(--panel-hover)] transition-colors"
+                className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[var(--panel-hover)]"
               >
                 <UserAvatar
                   name={user?.name}
@@ -118,6 +134,20 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                   </p>
                 </div>
               </Link>
+
+              <button
+                type="button"
+                data-testid="mobile-sidebar-logout-button"
+                onClick={() => {
+                  onClose();
+                  logout();
+                  router.replace("/");
+                }}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-500/15 dark:text-red-400"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
             </div>
           </motion.aside>
         </div>

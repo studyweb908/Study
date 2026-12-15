@@ -17,7 +17,6 @@ import {
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
-import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
 import { WorkspaceNotesSection } from "@/components/workspace/workspace-notes-section";
@@ -33,6 +32,7 @@ import type {
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
 } from "@/lib/workspace-types";
+import { cn } from "@/lib/utils";
 
 const PRIMARY_TABS: {
   value: WorkspaceResourceSection;
@@ -123,6 +123,17 @@ export default function WorkspaceDetailPage({
     );
   }
 
+  const activePrimaryTab = PRIMARY_TABS.some((t) => t.value === activeTab)
+    ? activeTab
+    : "overview";
+
+  const tabCounts: Partial<Record<WorkspaceResourceSection, number>> = {
+    quizzes: data.quizzes.length,
+    flashcards: data.flashcardDecks.length,
+    "mind-maps": data.mindMaps.length,
+    planner: data.plannerTasks.length,
+  };
+
   return (
     <PageShell
       inset
@@ -133,58 +144,96 @@ export default function WorkspaceDetailPage({
         />
       }
     >
-      <div className="mx-auto max-w-7xl space-y-5 pb-8">
-        {/* Top Action Strip + Upper Tab Bar (Notes & Summaries tabs intentionally omitted) */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 pb-8 sm:space-y-5">
+        {/* Clean Two-Row Responsive Toolbar: Actions on Row 1, Scrollable Section Tabs on Row 2 */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
+              className="min-h-10 shrink-0 px-2.5 sm:px-3"
               onClick={() => router.push("/workspace")}
             >
               <ArrowLeft className="h-4 w-4" />
-              All Workspaces
+              <span className="hidden sm:inline">All Workspaces</span>
+              <span className="sm:hidden">Workspaces</span>
             </Button>
 
-            <SlidingTabs<WorkspaceResourceSection>
-              layoutId="workspace-section-tabs"
-              value={
-                PRIMARY_TABS.some((t) => t.value === activeTab) ? activeTab : "overview"
-              }
-              onChange={(next) => {
-                setActiveTab(next);
-                setSelectedResourceId(undefined);
-              }}
-              size="sm"
-              ariaLabel="Workspace sections"
-              items={PRIMARY_TABS.map((t) => ({
-                value: t.value,
-                label: t.label,
-                icon: t.icon,
-              }))}
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                onClick={() => void handleExport()}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Export ZIP</span>
+                <span className="sm:hidden">Export</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                onClick={() => setEditOpen(true)}
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Edit
+              </Button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => void handleExport()}
+          {/* Mobile-Friendly Horizontal Scroll Rail — Zero Overlapping or Overflow */}
+          <div className="relative w-full min-w-0 overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-1.5 shadow-xs">
+            <div
+              role="tablist"
+              aria-label="Workspace sections"
+              data-testid="workspace-section-tabs"
+              className="scrollbar-none flex w-full min-w-0 snap-x snap-mandatory items-center gap-1.5 overflow-x-auto overscroll-x-contain pr-6 sm:pr-0"
             >
-              <Download className="h-3.5 w-3.5" />
-              Export ZIP
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setEditOpen(true)}
-            >
-              <Edit3 className="h-3.5 w-3.5" />
-              Edit
-            </Button>
+              {PRIMARY_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activePrimaryTab === tab.value;
+                const count = tabCounts[tab.value];
+                return (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveTab(tab.value);
+                      setSelectedResourceId(undefined);
+                    }}
+                    className={cn(
+                      "inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[13px]",
+                      active
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                        : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{tab.label}</span>
+                    {typeof count === "number" && count > 0 ? (
+                      <span
+                        className={cn(
+                          "font-mono text-[11px] tabular-nums",
+                          active ? "opacity-85" : "opacity-65"
+                        )}
+                      >
+                        {count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-1.5 right-1.5 w-8 bg-gradient-to-l from-[var(--surface-solid)] to-transparent sm:hidden"
+            />
           </div>
         </div>
 

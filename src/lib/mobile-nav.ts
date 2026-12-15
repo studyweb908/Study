@@ -1,5 +1,9 @@
 import type { NavItem } from "@/lib/navigation";
 
+export const MOBILE_NAV_STORAGE_KEY = "studyweb_mobile_nav_routes";
+export const MOBILE_NAV_UPDATED_EVENT = "studyweb:mobile-nav-updated";
+export const MOBILE_NAV_SLOT_COUNT = 5;
+
 export const MOBILE_PRIMARY_ROUTES = [
   "/dashboard",
   "/workspace",
@@ -7,11 +11,29 @@ export const MOBILE_PRIMARY_ROUTES = [
   "/planner",
 ] as const;
 
+export const DEFAULT_MOBILE_NAV_ROUTES = [
+  "/dashboard",
+  "/workspace",
+  "/assistant",
+  "/planner",
+  "/settings",
+] as const;
+
 export const MOBILE_PRIMARY_LABELS: Record<string, string> = {
   "/dashboard": "Home",
   "/workspace": "Workspace",
-  "/assistant": "AI Chat",
+  "/notes": "Notes",
+  "/assistant": "Chat",
+  "/summariser": "Summarise",
+  "/quizzes": "Quizzes",
+  "/flashcards": "Flashcards",
   "/planner": "Planner",
+  "/progress": "Progress",
+  "/activity": "Activity",
+  "/mind-maps": "Mind Maps",
+  "/groups": "Groups",
+  "/voice-tutor": "Voice",
+  "/settings": "Profile",
 };
 
 export function isRouteActive(pathname: string, href: string): boolean {
@@ -35,6 +57,152 @@ export function getMobileOverflowItems(navItems: NavItem[]): NavItem[] {
   return navItems.filter((item) => !primarySet.has(item.href));
 }
 
-export function isMoreRouteActive(pathname: string, overflowItems: NavItem[]): boolean {
+export function isMoreRouteActive(
+  pathname: string,
+  overflowItems: NavItem[]
+): boolean {
   return overflowItems.some((item) => isRouteActive(pathname, item.href));
+}
+
+/**
+ * Validates and normalizes a user's customized bottom navigation bar routes.
+ * Ensures every route exists in `allowedRoutes`, deduplicates entries, and
+ * fills missing slots from `DEFAULT_MOBILE_NAV_ROUTES` up to 5 slots.
+ */
+export function normalizeMobileNavRoutes(
+  routes: unknown,
+  allowedRoutes: readonly string[]
+): string[] {
+  const allowedSet = new Set(allowedRoutes);
+  const result: string[] = [];
+
+  if (Array.isArray(routes)) {
+    for (const entry of routes) {
+      if (
+        typeof entry === "string" &&
+        allowedSet.has(entry) &&
+        !result.includes(entry)
+      ) {
+        result.push(entry);
+        if (result.length === MOBILE_NAV_SLOT_COUNT) {
+          return result;
+        }
+      }
+    }
+  }
+
+  for (const fallback of DEFAULT_MOBILE_NAV_ROUTES) {
+    if (allowedSet.has(fallback) && !result.includes(fallback)) {
+      result.push(fallback);
+      if (result.length === MOBILE_NAV_SLOT_COUNT) {
+        return result;
+      }
+    }
+  }
+
+  for (const candidate of allowedRoutes) {
+    if (!result.includes(candidate)) {
+      result.push(candidate);
+      if (result.length === MOBILE_NAV_SLOT_COUNT) {
+        return result;
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Replaces the route at `slotIndex` with `nextHref`.
+ * If `nextHref` is already assigned to another slot, cleanly swaps the two slots
+ * so users never hit dead/blocked options while customizing their bottom bar.
+ */
+export function swapOrSetMobileNavSlot(
+  current: readonly string[],
+  slotIndex: number,
+  nextHref: string
+): string[] {
+  if (slotIndex < 0 || slotIndex >= current.length) return [...current];
+  const next = [...current];
+  const existingIndex = next.indexOf(nextHref);
+  if (existingIndex === slotIndex) return next;
+  if (existingIndex !== -1) {
+    const prevValue = next[slotIndex];
+    next[slotIndex] = nextHref;
+    next[existingIndex] = prevValue;
+    return next;
+  }
+  next[slotIndex] = nextHref;
+  return next;
+}
+
+/**
+ * Moves a bottom navigation slot from `fromIndex` to `toIndex`.
+ */
+export function moveMobileNavSlot(
+  current: readonly string[],
+  fromIndex: number,
+  toIndex: number
+): string[] {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= current.length ||
+    toIndex >= current.length ||
+    fromIndex === toIndex
+  ) {
+    return [...current];
+  }
+  const next = [...current];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+/**
+ * Resolves customized bottom bar routes into renderable NavItems with concise mobile labels.
+ */
+export function getCustomizableMobileNavItems(
+  navItems: NavItem[],
+  customRoutes?: readonly string[] | null
+): NavItem[] {
+  const allowed = navItems.map((item) => item.href);
+  const normalized = normalizeMobileNavRoutes(customRoutes, allowed);
+  return normalized
+    .map((href) => {
+      const found = navItems.find((item) => item.href === href);
+      if (!found) return null;
+      return {
+        ...found,
+        label: MOBILE_PRIMARY_LABELS[href] ?? found.label,
+      };
+    })
+    .filter((item): item is NavItem => item !== null);
+}
+
+export function readStoredMobileNavRoutes(
+  allowedRoutes: readonly string[]
+): string[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(MOBILE_NAV_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return normalizeMobileNavRoutes(parsed, allowedRoutes);
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredMobileNavRoutes(routes: readonly string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(MOBILE_NAV_STORAGE_KEY, JSON.stringify(routes));
+    window.dispatchEvent(
+      new CustomEvent(MOBILE_NAV_UPDATED_EVENT, { detail: [...routes] })
+    );
+  } catch {
+    // Ignore storage errors in restricted browsing modes
+  }
 }

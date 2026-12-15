@@ -44,33 +44,37 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyTheme("light");
   }, []);
 
-  const userId = user?.id;
+  const userPrefTheme = user?.preferences?.theme;
 
   useEffect(() => {
-    if (!userId) return;
-    authApi
-      .me()
-      .then(({ user: profile }) => {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored === "light" || stored === "dark") return;
-        const pref = profile.preferences?.theme;
-        const mode: ThemeMode = pref === "Dark" ? "dark" : "light";
-        setThemeState(mode);
-        applyTheme(mode);
-        localStorage.setItem(STORAGE_KEY, mode);
-      })
-      .catch(() => {});
-  }, [userId]);
+    if (!userPrefTheme) return;
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "light" || stored === "dark") return;
+    const mode: ThemeMode = userPrefTheme === "Dark" ? "dark" : "light";
+    setThemeState(mode);
+    applyTheme(mode);
+    try {
+      localStorage.setItem(STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  }, [userPrefTheme]);
 
   const setTheme = useCallback(
     (mode: ThemeMode) => {
       setThemeState(mode);
       applyTheme(mode);
-      localStorage.setItem(STORAGE_KEY, mode);
+      try {
+        localStorage.setItem(STORAGE_KEY, mode);
+      } catch {
+        // ignore
+      }
       if (user) {
-        void authApi.updateProfile({
-          preferences: { theme: mode === "light" ? "Light" : "Dark" },
-        });
+        void authApi
+          .updateProfile({
+            preferences: { theme: mode === "light" ? "Light" : "Dark" },
+          })
+          .catch(() => {});
       }
     },
     [user]

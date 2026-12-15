@@ -2,359 +2,326 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Circle,
   ClipboardList,
-  FileText,
-  Flame,
-  FolderKanban,
   Layers,
-  LayoutDashboard,
-  MessageSquare,
+  RotateCw,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/providers/auth-provider";
-import { ScrollParallax, ScrollReveal } from "@/components/public/scroll-reveal";
-import { FeatureMiniDemo } from "@/components/public/feature-mini-demos";
 
-type PreviewTab = {
-  id: string;
+type SandboxTab = "tutor" | "quiz" | "flashcard" | "plan";
+
+const TABS: {
+  id: SandboxTab;
   label: string;
+  icon: typeof Sparkles;
+  title: string;
+  summary: string;
   route: string;
-  paletteName: string;
-  accentBg: string;
-  accentText: string;
-  accentBorder: string;
-  icon: typeof LayoutDashboard;
-  heading: string;
-  description: string;
-  capabilities: string[];
-  workflowNote: string;
-};
-
-const PREVIEW_TABS: PreviewTab[] = [
+}[] = [
   {
-    id: "dashboard",
-    label: "Dashboard",
-    route: "/dashboard",
-    paletteName: "Royal Indigo Aurora",
-    accentBg: "bg-indigo-600 text-white",
-    accentText: "text-indigo-700 dark:text-indigo-300",
-    accentBorder: "border-indigo-500/30",
-    icon: LayoutDashboard,
-    heading: "One vibrant command center for your entire study week",
-    description:
-      "Review study streaks, scheduled blocks, learning calendar activity, quick-launch modules, and recent study actions the moment you sign in.",
-    capabilities: [
-      "Live stats aggregated from your real notes, quizzes, and tasks",
-      "Color-coded Quick Launch tiles previewing every module",
-      "Interactive learning calendar and weekly streak tracker",
-    ],
-    workflowNote: "Primary showpiece destination after login and sign up.",
-  },
-  {
-    id: "ai-tutor",
+    id: "tutor",
     label: "AI Tutor",
+    icon: Sparkles,
+    title: "Ask questions grounded in your own lecture notes",
+    summary:
+      "Attach any uploaded PDF, slide deck, or chapter note so every explanation cites your exact course material.",
     route: "/assistant",
-    paletteName: "Electric Violet",
-    accentBg: "bg-violet-600 text-white",
-    accentText: "text-violet-700 dark:text-violet-300",
-    accentBorder: "border-violet-500/30",
-    icon: MessageSquare,
-    heading: "Contextual tutoring grounded in your own materials",
-    description:
-      "Ask conceptual questions or attach any uploaded note so explanations stay aligned with your lecture slides and textbooks.",
-    capabilities: [
-      "Attach saved notes for source-grounded replies",
-      "Inspect cited excerpts next to every tutor response",
-      "Pair with Voice Tutor when you want hands-free revision",
-    ],
-    workflowNote: "Backed by StudyWeb's server-side AI endpoint.",
   },
   {
-    id: "workspace",
-    label: "Workspace",
-    route: "/workspace",
-    paletteName: "Ocean Sapphire",
-    accentBg: "bg-sky-600 text-white",
-    accentText: "text-sky-700 dark:text-sky-300",
-    accentBorder: "border-sky-500/30",
-    icon: FolderKanban,
-    heading: "Dedicated spaces for each subject and exam",
-    description:
-      "Keep notes, uploaded files, URLs, summaries, quizzes, flashcards, mind maps, and planner tasks grouped cleanly by subject.",
-    capabilities: [
-      "Search, filter by subject, duplicate, or archive courses",
-      "Pin and favorite high-priority study notes",
-      "Export and import complete subject workspaces",
-    ],
-    workflowNote: "Organizes every study tool under one subject umbrella.",
-  },
-  {
-    id: "notes",
-    label: "Notes",
-    route: "/notes",
-    paletteName: "Warm Marigold",
-    accentBg: "bg-amber-700 text-white",
-    accentText: "text-amber-800 dark:text-amber-300",
-    accentBorder: "border-amber-500/30",
-    icon: FileText,
-    heading: "Upload once, study across every tool",
-    description:
-      "Store PDFs, documents, presentations, and text files in your library with automatic text extraction ready for AI generation.",
-    capabilities: [
-      "Upload documents and filter by PDF, Slides, Docs, or Images",
-      "Automatic text extraction for downstream summaries and quizzes",
-      "Launch AI chat, flashcards, or mind maps from any note",
-    ],
-    workflowNote: "Feeds directly into AI Assistant, Quizzes, Flashcards, and Mind Maps.",
-  },
-  {
-    id: "quizzes",
-    label: "Quizzes",
-    route: "/quizzes",
-    paletteName: "Vibrant Rose",
-    accentBg: "bg-rose-600 text-white",
-    accentText: "text-rose-700 dark:text-rose-300",
-    accentBorder: "border-rose-500/30",
+    id: "quiz",
+    label: "Practice Quiz",
     icon: ClipboardList,
-    heading: "Active recall testing with automatic grading",
-    description:
-      "Turn lecture notes into practice tests at Easy, Medium, or Hard difficulty and review expected answers immediately.",
-    capabilities: [
-      "Multiple-choice, true/false, and short-answer questions",
-      "Instant scoring with per-question feedback",
-      "Attempt history feeds directly into weak-topic analytics",
-    ],
-    workflowNote: "Scores under 70% automatically surface for targeted revision.",
+    title: "Test recall before exam week with instant feedback",
+    summary:
+      "Generate Easy, Medium, or Hard practice questions straight from your workspace materials and spot weak topics early.",
+    route: "/quizzes",
   },
   {
-    id: "flashcards",
+    id: "flashcard",
     label: "Flashcards",
-    route: "/flashcards",
-    paletteName: "Tangerine Sunset",
-    accentBg: "bg-orange-600 text-white",
-    accentText: "text-orange-800 dark:text-orange-300",
-    accentBorder: "border-orange-500/30",
     icon: Layers,
-    heading: "Rapid Q&A revision decks built from your notes",
-    description:
-      "Generate flippable flashcard sets from uploaded notes or build custom decks inside workspaces with known/difficult review ratings.",
-    capabilities: [
-      "Auto-generated question-and-answer revision cards",
-      "Flip cards and mark items as known or difficult",
-      "Edit cards and manage multiple decks per subject",
-    ],
-    workflowNote: "Designed for fast daily recall sessions on desktop or mobile.",
+    title: "Flip through focused active-recall decks anywhere",
+    summary:
+      "Turn dense readings into clean question-and-answer decks with known and difficult ratings for spaced review.",
+    route: "/flashcards",
+  },
+  {
+    id: "plan",
+    label: "Study Planner",
+    icon: CalendarClock,
+    title: "Keep daily study blocks visible and achievable",
+    summary:
+      "Break exam prep into scheduled blocks with simple status tracking that feeds straight into your dashboard.",
+    route: "/planner",
   },
 ];
 
 export function ProductPreviewSection() {
-  const [activeId, setActiveId] = useState<string>("dashboard");
   const { user } = useAuth();
-  const prefersReduced = useReducedMotion();
-  const current =
-    PREVIEW_TABS.find((t) => t.id === activeId) ?? PREVIEW_TABS[0];
-  const ActiveIcon = current.icon;
+  const [activeTab, setActiveTab] = useState<SandboxTab>("tutor");
+  const [quizChoice, setQuizChoice] = useState<number | null>(null);
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const [planItems, setPlanItems] = useState([
+    {
+      id: "p1",
+      label: "Upload Biology Ch. 4 slides",
+      time: "4:00 PM",
+      done: true,
+    },
+    {
+      id: "p2",
+      label: "Review 12 active recall flashcards",
+      time: "5:30 PM",
+      done: false,
+    },
+    {
+      id: "p3",
+      label: "Complete 5-question practice quiz",
+      time: "7:00 PM",
+      done: false,
+    },
+  ]);
+
+  const current = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+
+  const togglePlan = (id: string) =>
+    setPlanItems((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, done: !p.done } : p))
+    );
 
   return (
     <section
-      id="product-preview"
-      className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-18 sm:px-6 md:py-22 lg:px-8"
+      id="live-preview"
+      className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
     >
-      <div className="mx-auto max-w-7xl">
-        <ScrollReveal>
-          <div className="max-w-2xl">
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">
-              05 &middot; Interactive Product Preview
+      <div className="mx-auto max-w-6xl">
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="max-w-xl">
+            <p className="text-sm font-semibold text-[var(--primary)]">
+              Interactive Preview
             </p>
-            <h2 className="font-display mt-2.5 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
-              Every study section has its own purposeful identity.
+            <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+              Try how StudyWeb works before creating an account.
             </h2>
-            <p className="mt-3 text-base leading-relaxed text-muted">
-              Switch tabs below to preview how each module inside StudyWeb blends
-              a unified outer frame with its own focused workflow.
-            </p>
           </div>
-        </ScrollReveal>
 
-        <div
-          role="tablist"
-          aria-label="StudyWeb module previews"
-          className="mt-8 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
-        >
-          {PREVIEW_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const selected = tab.id === current.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveId(tab.id)}
-                className={cn(
-                  "inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:justify-start sm:px-4",
-                  selected
-                    ? cn("border-transparent", tab.accentBg)
-                    : "border-[var(--panel-border)] bg-[var(--background)] text-foreground hover:bg-[var(--panel-hover)]"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <ScrollReveal delay={0.08}>
           <div
-            role="tabpanel"
-            className="mt-8 grid items-stretch gap-6 lg:grid-cols-12 lg:gap-8"
+            role="tablist"
+            aria-label="Interactive study tools preview"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--background)] p-1.5 sm:inline-flex"
           >
-            <div
-              className={cn(
-                "glass-panel flex flex-col justify-between rounded-2xl border p-6 sm:p-8 lg:col-span-5",
-                current.accentBorder
-              )}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <div
-                    className={cn(
-                      "flex h-11 w-11 items-center justify-center rounded-xl",
-                      current.accentBg
-                    )}
-                  >
-                    <ActiveIcon className="h-5 w-5" />
-                  </div>
-                  <div className="text-right">
-                    <p className={cn("text-xs font-bold", current.accentText)}>
-                      {current.paletteName}
-                    </p>
-                    <span className="font-mono text-[11px] text-muted">
-                      {current.route}
-                    </span>
-                  </div>
-                </div>
-
-                <h3 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
-                  {current.heading}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-                  {current.description}
-                </p>
-
-                <ul className="mt-6 space-y-3 border-t border-[var(--panel-divider)] pt-6 text-sm text-foreground">
-                  {current.capabilities.map((cap) => (
-                    <li key={cap} className="flex items-start gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]"
-                      />
-                      <span>{cap}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-8 flex flex-col gap-4 border-t border-[var(--panel-divider)] pt-5">
-                <p className="text-xs text-muted">{current.workflowNote}</p>
-                <Link
-                  href={
-                    user
-                      ? current.route
-                      : `/signup?next=${encodeURIComponent(current.route)}`
-                  }
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const selected = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "inline-flex h-11 w-fit items-center gap-2 rounded-xl px-5 text-sm font-semibold transition hover:opacity-92",
-                    current.accentBg
+                    "inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
+                    selected
+                      ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                      : "text-muted hover:text-foreground"
                   )}
                 >
-                  {user
-                    ? `Open ${current.label}`
-                    : `Try ${current.label} in StudyWeb`}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          role="tabpanel"
+          className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
+        >
+          <div className="flex flex-col justify-between lg:col-span-5">
+            <div>
+              <h3 className="text-2xl font-semibold tracking-tight text-foreground">
+                {current.title}
+              </h3>
+              <p className="mt-3 text-base leading-relaxed text-muted">
+                {current.summary}
+              </p>
             </div>
 
-            <ScrollParallax offsetY={14} className="lg:col-span-7">
-              <div className="glass-panel flex h-full flex-col justify-between overflow-hidden rounded-2xl p-5 sm:p-6">
-                <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3 text-xs text-muted">
-                  <span className="font-semibold text-foreground">
-                    Live Module Stage &middot; {current.label}
-                  </span>
-                  <span className={cn("font-mono font-semibold", current.accentText)}>
-                    {current.paletteName}
-                  </span>
-                </div>
-
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={current.id}
-                    initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="my-auto"
-                  >
-                    {current.id === "dashboard" ? (
-                      <div className="space-y-4">
-                        <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-5">
-                          <div className="flex items-center justify-between gap-3">
-                            <div>
-                              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-                                Good evening &middot; 7-day streak
-                              </p>
-                              <p className="font-display mt-1 text-xl font-semibold text-foreground">
-                                Welcome back to StudyWeb
-                              </p>
-                            </div>
-                            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400">
-                              <Flame className="h-5 w-5" />
-                            </span>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {[
-                            { name: "AI Tutor", dot: "bg-violet-500" },
-                            { name: "Workspaces", dot: "bg-sky-500" },
-                            { name: "Smart Notes", dot: "bg-amber-500" },
-                            { name: "Quizzes", dot: "bg-rose-500" },
-                            { name: "Flashcards", dot: "bg-orange-500" },
-                            { name: "Planner", dot: "bg-emerald-500" },
-                          ].map((tile) => (
-                            <div
-                              key={tile.name}
-                              className="flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3 text-xs font-semibold text-foreground"
-                            >
-                              <span
-                                aria-hidden="true"
-                                className={cn("h-2 w-2 rounded-full", tile.dot)}
-                              />
-                              {tile.name}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="py-4">
-                        <FeatureMiniDemo featureId={current.id} />
-                      </div>
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-
-                <div className="mt-5 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
-                  <span>Interactive preview — click controls above to test</span>
-                  <span className="font-mono">{current.route}</span>
-                </div>
-              </div>
-            </ScrollParallax>
+            <div className="mt-8 border-t border-[var(--panel-divider)] pt-6">
+              <Link
+                href={
+                  user
+                    ? current.route
+                    : `/signup?next=${encodeURIComponent(current.route)}`
+                }
+                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition-opacity duration-150 hover:opacity-90"
+              >
+                {user
+                  ? `Open ${current.label}`
+                  : `Try ${current.label} free`}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
-        </ScrollReveal>
+
+          <div className="lg:col-span-7">
+            <div className="h-full rounded-2xl border border-[var(--panel-border)] bg-[var(--background)] p-5 sm:p-6">
+              {activeTab === "tutor" ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-[var(--panel-divider)] bg-[var(--surface)] p-4">
+                    <p className="text-xs font-medium text-muted">
+                      Your question
+                    </p>
+                    <p className="mt-1.5 text-sm font-semibold text-foreground sm:text-base">
+                      How does the proton gradient drive ATP synthesis in
+                      cellular respiration?
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--section-border)] bg-[var(--surface)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--primary)]">
+                        StudyWeb AI Tutor
+                      </span>
+                      <span className="text-muted">Source: Biology Ch. 4 Slides</span>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-foreground">
+                      Electrons moving along the electron transport chain pump
+                      H+ ions into the intermembrane space. As protons flow back
+                      through{" "}
+                      <strong className="font-semibold text-[var(--primary)]">
+                        ATP synthase
+                      </strong>
+                      , their electrochemical energy drives the enzyme to
+                      phosphorylate ADP into ATP.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {activeTab === "quiz" ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span>Question 1 of 5</span>
+                    <span>Biology Practice</span>
+                  </div>
+                  <p className="text-base font-semibold text-foreground">
+                    Which stage of cellular respiration produces the largest
+                    share of ATP?
+                  </p>
+                  <div className="grid gap-2.5">
+                    {[
+                      "Glycolysis in the cytosol",
+                      "Citric Acid (Krebs) Cycle",
+                      "Oxidative phosphorylation (ETC + Chemiosmosis)",
+                    ].map((opt, idx) => {
+                      const picked = quizChoice === idx;
+                      const correct = idx === 2;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setQuizChoice(idx)}
+                          className={cn(
+                            "flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm font-medium transition-colors duration-150",
+                            picked && correct
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : picked && !correct
+                                ? "border-rose-600 bg-rose-600 text-white"
+                                : "border-[var(--panel-border)] bg-[var(--surface)] text-foreground hover:border-[var(--section-border)]"
+                          )}
+                        >
+                          <span>{opt}</span>
+                          {picked ? (
+                            <span className="shrink-0 text-xs font-semibold">
+                              {correct ? "Correct" : "Try again"}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {activeTab === "flashcard" ? (
+                <button
+                  type="button"
+                  onClick={() => setCardFlipped((f) => !f)}
+                  className="flex min-h-[220px] w-full flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 text-left transition-colors duration-150 hover:border-[var(--section-border)]"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--primary)]">
+                      {cardFlipped ? "Answer" : "Prompt · Card 1 of 12"}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-muted">
+                      <RotateCw className="h-3.5 w-3.5" />
+                      Tap to flip
+                    </span>
+                  </div>
+                  <p className="font-display my-4 text-lg font-medium leading-relaxed text-foreground sm:text-xl">
+                    {cardFlipped
+                      ? "Le Chatelier's Principle states that when a dynamic equilibrium is disturbed by changing conditions, the system shifts to counteract the change."
+                      : "State Le Chatelier's Principle in your own words."}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Chemistry Workspace &middot; Active Recall Deck
+                  </p>
+                </button>
+              ) : null}
+
+              {activeTab === "plan" ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-muted">
+                      Today&apos;s Focus Blocks
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
+                      {planItems.filter((i) => i.done).length}/{planItems.length}{" "}
+                      completed
+                    </span>
+                  </div>
+                  {planItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => togglePlan(item.id)}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-2.5 text-left transition-colors duration-150 hover:bg-[var(--panel-hover)]"
+                    >
+                      <span className="flex items-center gap-3 text-sm font-medium">
+                        {item.done ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Circle className="h-4 w-4 shrink-0 text-muted" />
+                        )}
+                        <span
+                          className={
+                            item.done
+                              ? "text-muted line-through"
+                              : "text-foreground"
+                          }
+                        >
+                          {item.label}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                        {item.time}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

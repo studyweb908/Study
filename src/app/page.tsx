@@ -2,21 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PublicShell } from "@/components/public/public-shell";
-import { PublicErrorBoundary } from "@/components/public/public-error-boundary";
 import { HomeHero } from "@/components/public/home-hero";
 import {
   FeatureShowcaseSection,
   FinalCtaSection,
   HomeHowItWorksSection,
-  LearningBenefitsSection,
   PricingAndPoliciesSection,
-  ValuePropositionSection,
-  WhyStudyWebSection,
 } from "@/components/public/home-sections";
 import { ProductPreviewSection } from "@/components/public/product-preview";
-import { GuestStudyTools } from "@/components/public/guest-study-tools";
 import { FaqAccordion } from "@/components/public/faq-accordion";
-import { ScrollReveal } from "@/components/public/scroll-reveal";
 import {
   getSiteBaseUrl,
   STUDYWEB_BRAND,
@@ -89,50 +83,33 @@ export default function HomePage() {
       />
 
       <HomeHero />
-      <ValuePropositionSection />
       <FeatureShowcaseSection />
-      <HomeHowItWorksSection />
-      <WhyStudyWebSection />
       <ProductPreviewSection />
-
-      <PublicErrorBoundary
-        compact
-        fallbackTitle="Interactive preview is temporarily unavailable"
-      >
-        <ScrollReveal>
-          <GuestStudyTools />
-        </ScrollReveal>
-      </PublicErrorBoundary>
-
-      <LearningBenefitsSection />
+      <HomeHowItWorksSection />
       <PricingAndPoliciesSection />
 
       <section
         id="faq"
-        className="border-t border-[var(--panel-divider)] px-4 py-20 sm:px-6 lg:px-8"
+        className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
       >
-        <ScrollReveal>
-          <div className="mx-auto max-w-4xl">
-            <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--primary)]">
-                  08 &middot; FAQ
-                </p>
-                <h2 className="font-display mt-2.5 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
-                  Frequently asked questions.
-                </h2>
-              </div>
-              <Link
-                href="/faq"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
-              >
-                Browse searchable FAQ
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-sm font-semibold text-[var(--primary)]">FAQ</p>
+              <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+                Frequently asked questions.
+              </h2>
             </div>
-            <FaqAccordion />
+            <Link
+              href="/faq"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+            >
+              View all questions
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
-        </ScrollReveal>
+          <FaqAccordion />
+        </div>
       </section>
 
       <FinalCtaSection />

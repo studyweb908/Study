@@ -162,11 +162,11 @@ export function TopBarActions() {
               className={menuItem}
               onSelect={() => {
                 logout();
-                router.push("/");
+                router.replace("/");
               }}
             >
               <LogOut className="h-4 w-4" />
-              Sign out
+              Log out
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

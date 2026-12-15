@@ -34,6 +34,7 @@ export type ApiUser = {
     language?: string;
     theme?: string;
     aiResponseLength?: string;
+    mobileNavRoutes?: string[];
   };
 };
 
