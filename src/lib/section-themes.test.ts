@@ -42,3 +42,35 @@ test("nested sub-routes inherit their parent section theme", () => {
   assert.equal(getSectionTheme("/settings/profile").id, "settings");
   assert.equal(getSectionThemeId(undefined), "dashboard");
 });
+
+test("psychology palette avoids danger red and alarm rose across all learning modules", () => {
+  const forbiddenHexes = new Set([
+    "#e11d48",
+    "#fb7185",
+    "#b91c1c",
+    "#dc2626",
+    "#ef4444",
+    "#f87171",
+  ]);
+  for (const theme of Object.values(SECTION_THEMES)) {
+    assert.ok(
+      !forbiddenHexes.has(theme.accentLight.toLowerCase()),
+      `Module "${theme.id}" uses danger red light accent ${theme.accentLight}`
+    );
+    assert.ok(
+      !forbiddenHexes.has(theme.accentDark.toLowerCase()),
+      `Module "${theme.id}" uses danger red dark accent ${theme.accentDark}`
+    );
+    assert.ok(
+      !theme.iconClass.includes("red-") && !theme.iconClass.includes("rose-"),
+      `Module "${theme.id}" uses red/rose iconClass: ${theme.iconClass}`
+    );
+    assert.ok(
+      theme.psychologyNote.length > 10,
+      `Module "${theme.id}" should document its color psychology rationale`
+    );
+  }
+  // Quizzes should use calm analytical blue, Flashcards botanical emerald
+  assert.equal(SECTION_THEMES.quizzes.accentLight, "#2563eb");
+  assert.equal(SECTION_THEMES.flashcards.accentLight, "#059669");
+});

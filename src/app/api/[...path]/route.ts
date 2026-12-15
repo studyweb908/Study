@@ -28,6 +28,7 @@ import {
   handleWorkspaceRequest,
   stripPrivatePreferences,
 } from "@/lib/workspace-server";
+import { callStudyAiJson } from "@/lib/server-ai";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -1616,25 +1617,117 @@ async function handleRequest(
         const body = (await req.json().catch(() => ({}))) as {
           noteId?: string;
           difficulty?: string;
+          chatContext?: string;
+          chatThreadTitle?: string;
         };
         const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
-        const sentences = (note.extractedText || "")
-          .split(/(?<=[.!?])\s+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 25);
-        const questions: QuizRecord["questions"] = (sentences.length ? sentences : [note.title])
-          .slice(0, 5)
-          .map((s, idx) => ({
-            type: "Short Answer",
-            prompt: `Explain the key concept from statement ${idx + 1} in "${note.title}": "${s.slice(0, 120)}"`,
+        const chatContext = typeof body.chatContext === "string" ? body.chatContext.trim().slice(0, 4500) : "";
+        const chatThreadTitle =
+          typeof body.chatThreadTitle === "string" && body.chatThreadTitle.trim()
+            ? body.chatThreadTitle.trim().slice(0, 100)
+            : "AI Tutor Chat";
+
+        if (!note && chatContext.length < 20) {
+          return NextResponse.json(
+            { message: "Select a note or a previous AI Tutor conversation first." },
+            { status: 400 }
+          );
+        }
+
+        const difficulty =
+          body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
+
+        const sourceBlocks: string[] = [];
+        if (note) {
+          sourceBlocks.push(
+            `Study Note "${note.title}":\n${(note.extractedText || "").slice(0, 8000)}`
+          );
+        }
+        if (chatContext.length >= 20) {
+          sourceBlocks.push(
+            `Previous AI Tutor Discussion ("${chatThreadTitle}"):\n${chatContext}`
+          );
+        }
+        const combinedSource = sourceBlocks.join("\n\n---\n\n");
+
+        const aiResult = await callStudyAiJson<{
+          title?: string;
+          questions?: {
+            type?: string;
+            prompt?: string;
+            options?: string[];
+            answer?: string;
+          }[];
+        }>(
+          `You are StudyWeb's quiz designer. Generate 5 focused ${difficulty}-level practice questions strictly grounded in the student's study material and previous AI Tutor conversation.
+Return JSON: {"title": string, "questions": [{"type": "mcq" | "true_false" | "short", "prompt": string, "options"?: string[], "answer": string}]}
+Rules:
+- For "mcq", include 4 plausible options and set "answer" to match one option verbatim.
+- For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
+- Directly test concepts discussed in the previous AI Tutor chat when provided.`,
+          combinedSource,
+          1800
+        );
+
+        let questions: QuizRecord["questions"] = [];
+        if (aiResult && Array.isArray(aiResult.questions)) {
+          questions = aiResult.questions
+            .filter(
+              (q) =>
+                q &&
+                typeof q.prompt === "string" &&
+                q.prompt.trim().length >= 8 &&
+                typeof q.answer === "string" &&
+                q.answer.trim().length > 0
+            )
+            .slice(0, 8)
+            .map((q) => {
+              const type =
+                q.type === "mcq" || q.type === "true_false" || q.type === "short"
+                  ? q.type
+                  : Array.isArray(q.options) && q.options.length >= 2
+                    ? "mcq"
+                    : "short";
+              return {
+                type,
+                prompt: q.prompt!.trim(),
+                options:
+                  type === "true_false"
+                    ? ["True", "False"]
+                    : Array.isArray(q.options) && q.options.length >= 2
+                      ? q.options.map(String)
+                      : undefined,
+                answer: q.answer!.trim(),
+              };
+            });
+        }
+
+        if (questions.length === 0) {
+          const fallbackText = note?.extractedText || chatContext;
+          const sentences = fallbackText
+            .split(/(?<=[.!?])\s+|\n+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 22);
+          const topicLabel = note ? note.title : chatThreadTitle;
+          questions = (sentences.length ? sentences : [topicLabel]).slice(0, 5).map((s, idx) => ({
+            type: "short",
+            prompt: `Explain concept ${idx + 1} from "${topicLabel}": "${s.slice(0, 120)}"`,
             answer: s,
           }));
+        }
+
+        const defaultTitle =
+          note && chatContext.length >= 20
+            ? `${note.title} + Chat Quiz`
+            : note
+              ? `${note.title} Quiz`
+              : `${chatThreadTitle} Quiz`;
+
         const quiz = await db.createQuiz({
           userId: user.id,
-          noteId: note._id,
-          title: `${note.title} Quiz`,
-          difficulty: body.difficulty || "Medium",
+          noteId: note?._id,
+          title: (aiResult?.title?.trim() || defaultTitle).slice(0, 160),
+          difficulty,
           questions,
         });
         await db.addActivity(user.id, "Generated quiz", quiz.title);

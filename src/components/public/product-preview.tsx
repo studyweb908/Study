@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Circle,
   ClipboardList,
   Layers,
@@ -24,6 +28,7 @@ const TABS: {
   title: string;
   summary: string;
   route: string;
+  accentClass: string;
 }[] = [
   {
     id: "tutor",
@@ -33,24 +38,27 @@ const TABS: {
     summary:
       "Attach any uploaded PDF, slide deck, or chapter note so every explanation cites your exact course material.",
     route: "/assistant",
+    accentClass: "text-sky-700 dark:text-sky-300",
   },
   {
     id: "quiz",
     label: "Practice Quiz",
     icon: ClipboardList,
-    title: "Test recall before exam week with instant feedback",
+    title: "Test recall before exam week with calm, instant feedback",
     summary:
       "Generate Easy, Medium, or Hard practice questions straight from your workspace materials and spot weak topics early.",
     route: "/quizzes",
+    accentClass: "text-blue-700 dark:text-blue-300",
   },
   {
     id: "flashcard",
     label: "Flashcards",
     icon: Layers,
-    title: "Flip through focused active-recall decks anywhere",
+    title: "Flip through 3D active-recall decks anywhere",
     summary:
-      "Turn dense readings into clean question-and-answer decks with known and difficult ratings for spaced review.",
+      "Turn dense readings into tactile question-and-answer decks with known and review ratings for spaced repetition.",
     route: "/flashcards",
+    accentClass: "text-emerald-700 dark:text-emerald-300",
   },
   {
     id: "plan",
@@ -60,14 +68,42 @@ const TABS: {
     summary:
       "Break exam prep into scheduled blocks with simple status tracking that feeds straight into your dashboard.",
     route: "/planner",
+    accentClass: "text-cyan-700 dark:text-cyan-300",
+  },
+];
+
+const SAMPLE_FLASHCARDS = [
+  {
+    id: "fc-1",
+    subject: "Chemistry Workspace · Equilibrium",
+    prompt: "State Le Chatelier's Principle in your own words.",
+    answer:
+      "When a dynamic equilibrium is disturbed by changing concentration, pressure, or temperature, the system shifts to counteract the disturbance and restore balance.",
+  },
+  {
+    id: "fc-2",
+    subject: "Biology Workspace · Cellular Energy",
+    prompt: "Why does oxidative phosphorylation generate the most ATP?",
+    answer:
+      "Electrons from NADH and FADH2 power proton pumps across the inner mitochondrial membrane, creating an electrochemical gradient that drives ATP synthase.",
+  },
+  {
+    id: "fc-3",
+    subject: "Calculus Workspace · Derivatives",
+    prompt: "When do you apply the Chain Rule during differentiation?",
+    answer:
+      "Whenever you differentiate a composite function f(g(x)): multiply the derivative of the outer function evaluated at g(x) by the derivative of the inner function g'(x).",
   },
 ];
 
 export function ProductPreviewSection() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<SandboxTab>("tutor");
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
+  const [cardIndex, setCardIndex] = useState(0);
   const [cardFlipped, setCardFlipped] = useState(false);
+  const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [planItems, setPlanItems] = useState([
     {
       id: "p1",
@@ -90,6 +126,27 @@ export function ProductPreviewSection() {
   ]);
 
   const current = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+  const currentCard = SAMPLE_FLASHCARDS[cardIndex] ?? SAMPLE_FLASHCARDS[0];
+  const isCardMastered = masteredIds.includes(currentCard.id);
+
+  function selectTab(next: SandboxTab) {
+    const prevIdx = TABS.findIndex((t) => t.id === activeTab);
+    const nextIdx = TABS.findIndex((t) => t.id === next);
+    setTabDirection(nextIdx >= prevIdx ? 1 : -1);
+    setActiveTab(next);
+  }
+
+  function stepCard(delta: -1 | 1) {
+    setCardFlipped(false);
+    setCardIndex((idx) => (idx + delta + SAMPLE_FLASHCARDS.length) % SAMPLE_FLASHCARDS.length);
+  }
+
+  function markCardKnown() {
+    setMasteredIds((prev) =>
+      prev.includes(currentCard.id) ? prev : [...prev, currentCard.id]
+    );
+    stepCard(1);
+  }
 
   const togglePlan = (id: string) =>
     setPlanItems((prev) =>
@@ -99,8 +156,18 @@ export function ProductPreviewSection() {
   return (
     <section
       id="live-preview"
-      className="border-y border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+      className="relative overflow-hidden border-y border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
     >
+      {/* Lightweight CSS ambient illumination behind the glass stage */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          background:
+            "radial-gradient(520px 320px at 18% 22%, var(--orb-1), transparent 72%), radial-gradient(480px 300px at 84% 78%, var(--orb-3), transparent 70%), radial-gradient(420px 260px at 66% 18%, var(--orb-2), transparent 68%)",
+        }}
+      />
+
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-xl">
@@ -115,7 +182,7 @@ export function ProductPreviewSection() {
           <div
             role="tablist"
             aria-label="Interactive study tools preview"
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--background)] p-1.5 sm:inline-flex"
+            className="glass-panel grid grid-cols-2 gap-1.5 rounded-2xl p-1.5 sm:inline-flex"
           >
             {TABS.map((tab) => {
               const Icon = tab.icon;
@@ -126,16 +193,24 @@ export function ProductPreviewSection() {
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  onClick={() => setActiveTab(tab.id)}
+                  data-testid={`preview-tab-${tab.id}`}
+                  onClick={() => selectTab(tab.id)}
                   className={cn(
-                    "inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
+                    "relative inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
                     selected
-                      ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                      ? "text-[var(--primary-fg)]"
                       : "text-muted hover:text-foreground"
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{tab.label}</span>
+                  {selected ? (
+                    <motion.span
+                      layoutId="preview-tab-pill"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
+                    />
+                  ) : null}
+                  <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -146,15 +221,31 @@ export function ProductPreviewSection() {
           role="tabpanel"
           className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
         >
-          <div className="flex flex-col justify-between lg:col-span-5">
-            <div>
-              <h3 className="text-2xl font-semibold tracking-tight text-foreground">
-                {current.title}
-              </h3>
-              <p className="mt-3 text-base leading-relaxed text-muted">
-                {current.summary}
-              </p>
-            </div>
+          <div className="glass-panel flex flex-col justify-between rounded-3xl p-6 sm:p-7 lg:col-span-5">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={current.id}
+                initial={{ opacity: 0, x: tabDirection * 18 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: tabDirection * -14 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <p
+                  className={cn(
+                    "font-mono text-xs font-semibold uppercase tracking-[0.12em]",
+                    current.accentClass
+                  )}
+                >
+                  {current.label}
+                </p>
+                <h3 className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground">
+                  {current.title}
+                </h3>
+                <p className="mt-3 text-base leading-relaxed text-muted">
+                  {current.summary}
+                </p>
+              </motion.div>
+            </AnimatePresence>
 
             <div className="mt-8 border-t border-[var(--panel-divider)] pt-6">
               <Link
@@ -163,7 +254,7 @@ export function ProductPreviewSection() {
                     ? current.route
                     : `/signup?next=${encodeURIComponent(current.route)}`
                 }
-                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition-opacity duration-150 hover:opacity-90"
+                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] shadow-sm transition-opacity duration-150 hover:opacity-90"
               >
                 {user
                   ? `Open ${current.label}`
@@ -174,151 +265,281 @@ export function ProductPreviewSection() {
           </div>
 
           <div className="lg:col-span-7">
-            <div className="h-full rounded-2xl border border-[var(--panel-border)] bg-[var(--background)] p-5 sm:p-6">
-              {activeTab === "tutor" ? (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-[var(--panel-divider)] bg-[var(--surface)] p-4">
-                    <p className="text-xs font-medium text-muted">
-                      Your question
-                    </p>
-                    <p className="mt-1.5 text-sm font-semibold text-foreground sm:text-base">
-                      How does the proton gradient drive ATP synthesis in
-                      cellular respiration?
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[var(--section-border)] bg-[var(--surface)] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[var(--primary)]">
-                        StudyWeb AI Tutor
-                      </span>
-                      <span className="text-muted">Source: Biology Ch. 4 Slides</span>
+            <div
+              data-testid="interactive-preview-stage"
+              className="glass-stage relative h-full overflow-hidden rounded-3xl p-5 sm:p-7"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {activeTab === "tutor" ? (
+                  <motion.div
+                    key="tutor"
+                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-4"
+                  >
+                    <div className="glass-card rounded-2xl p-4">
+                      <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                        Your question
+                      </p>
+                      <p className="mt-1.5 text-sm font-semibold text-foreground sm:text-base">
+                        How does the proton gradient drive ATP synthesis in
+                        cellular respiration?
+                      </p>
                     </div>
-                    <p className="mt-2 text-sm leading-relaxed text-foreground">
-                      Electrons moving along the electron transport chain pump
-                      H+ ions into the intermembrane space. As protons flow back
-                      through{" "}
-                      <strong className="font-semibold text-[var(--primary)]">
-                        ATP synthase
-                      </strong>
-                      , their electrochemical energy drives the enzyme to
-                      phosphorylate ADP into ATP.
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              {activeTab === "quiz" ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span>Question 1 of 5</span>
-                    <span>Biology Practice</span>
-                  </div>
-                  <p className="text-base font-semibold text-foreground">
-                    Which stage of cellular respiration produces the largest
-                    share of ATP?
-                  </p>
-                  <div className="grid gap-2.5">
-                    {[
-                      "Glycolysis in the cytosol",
-                      "Citric Acid (Krebs) Cycle",
-                      "Oxidative phosphorylation (ETC + Chemiosmosis)",
-                    ].map((opt, idx) => {
-                      const picked = quizChoice === idx;
-                      const correct = idx === 2;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setQuizChoice(idx)}
-                          className={cn(
-                            "flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm font-medium transition-colors duration-150",
-                            picked && correct
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : picked && !correct
-                                ? "border-rose-600 bg-rose-600 text-white"
-                                : "border-[var(--panel-border)] bg-[var(--surface)] text-foreground hover:border-[var(--section-border)]"
-                          )}
-                        >
-                          <span>{opt}</span>
-                          {picked ? (
-                            <span className="shrink-0 text-xs font-semibold">
-                              {correct ? "Correct" : "Try again"}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
-
-              {activeTab === "flashcard" ? (
-                <button
-                  type="button"
-                  onClick={() => setCardFlipped((f) => !f)}
-                  className="flex min-h-[220px] w-full flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 text-left transition-colors duration-150 hover:border-[var(--section-border)]"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[var(--primary)]">
-                      {cardFlipped ? "Answer" : "Prompt · Card 1 of 12"}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-muted">
-                      <RotateCw className="h-3.5 w-3.5" />
-                      Tap to flip
-                    </span>
-                  </div>
-                  <p className="font-display my-4 text-lg font-medium leading-relaxed text-foreground sm:text-xl">
-                    {cardFlipped
-                      ? "Le Chatelier's Principle states that when a dynamic equilibrium is disturbed by changing conditions, the system shifts to counteract the change."
-                      : "State Le Chatelier's Principle in your own words."}
-                  </p>
-                  <p className="text-xs text-muted">
-                    Chemistry Workspace &middot; Active Recall Deck
-                  </p>
-                </button>
-              ) : null}
-
-              {activeTab === "plan" ? (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-muted">
-                      Today&apos;s Focus Blocks
-                    </span>
-                    <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
-                      {planItems.filter((i) => i.done).length}/{planItems.length}{" "}
-                      completed
-                    </span>
-                  </div>
-                  {planItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => togglePlan(item.id)}
-                      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-2.5 text-left transition-colors duration-150 hover:bg-[var(--panel-hover)]"
-                    >
-                      <span className="flex items-center gap-3 text-sm font-medium">
-                        {item.done ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Circle className="h-4 w-4 shrink-0 text-muted" />
-                        )}
-                        <span
-                          className={
-                            item.done
-                              ? "text-muted line-through"
-                              : "text-foreground"
-                          }
-                        >
-                          {item.label}
+                    <div className="glass-card rounded-2xl border-[var(--section-border)] p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-sky-700 dark:text-sky-300">
+                          StudyWeb AI Tutor
                         </span>
+                        <span className="font-mono text-[11px] text-muted">
+                          Source: Biology Ch. 4 Slides
+                        </span>
+                      </div>
+                      <p className="mt-2.5 text-sm leading-relaxed text-foreground">
+                        Electrons moving along the electron transport chain pump
+                        H+ ions into the intermembrane space. As protons flow back
+                        through{" "}
+                        <strong className="font-semibold text-[var(--primary)]">
+                          ATP synthase
+                        </strong>
+                        , their electrochemical energy drives the enzyme to
+                        phosphorylate ADP into ATP.
+                      </p>
+                    </div>
+                  </motion.div>
+                ) : null}
+
+                {activeTab === "quiz" ? (
+                  <motion.div
+                    key="quiz"
+                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-4"
+                  >
+                    <div className="flex items-center justify-between font-mono text-xs text-muted">
+                      <span>Question 1 of 5</span>
+                      <span className="text-blue-700 dark:text-blue-300">
+                        Biology Practice
                       </span>
-                      <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
-                        {item.time}
+                    </div>
+                    <p className="text-base font-semibold text-foreground">
+                      Which stage of cellular respiration produces the largest
+                      share of ATP?
+                    </p>
+                    <div className="grid gap-2.5">
+                      {[
+                        "Glycolysis in the cytosol",
+                        "Citric Acid (Krebs) Cycle",
+                        "Oxidative phosphorylation (ETC + Chemiosmosis)",
+                      ].map((opt, idx) => {
+                        const picked = quizChoice === idx;
+                        const correct = idx === 2;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => setQuizChoice(idx)}
+                            className={cn(
+                              "flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium transition-all duration-150",
+                              picked && correct
+                                ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                                : picked && !correct
+                                  ? "border-amber-500/70 bg-amber-500/15 text-amber-900 dark:border-amber-400/60 dark:bg-amber-400/15 dark:text-amber-200"
+                                  : "glass-card text-foreground hover:border-blue-500/50"
+                            )}
+                          >
+                            <span>{opt}</span>
+                            {picked ? (
+                              <span className="shrink-0 font-mono text-xs font-semibold">
+                                {correct ? "Correct" : "Review hint"}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizChoice !== null && quizChoice !== 2 ? (
+                      <p className="rounded-xl border border-blue-500/20 bg-blue-500/8 px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
+                        Hint: Glycolysis and the Krebs Cycle yield 2 ATP each — look for the final membrane-gradient stage that generates ~28–32 ATP.
+                      </p>
+                    ) : null}
+                  </motion.div>
+                ) : null}
+
+                {activeTab === "flashcard" ? (
+                  <motion.div
+                    key="flashcard"
+                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-medium text-emerald-700 dark:text-emerald-300">
+                        Card {cardIndex + 1} of {SAMPLE_FLASHCARDS.length}
                       </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+                      <span className="font-mono tabular-nums text-muted">
+                        {masteredIds.length}/{SAMPLE_FLASHCARDS.length} mastered
+                      </span>
+                    </div>
+
+                    {/* 3D Spring-Flip Glass Flashcard */}
+                    <div className="perspective-1200">
+                      <motion.button
+                        type="button"
+                        data-testid="preview-flashcard-3d"
+                        aria-pressed={cardFlipped}
+                        onClick={() => setCardFlipped((f) => !f)}
+                        animate={{ rotateY: cardFlipped ? 180 : 0 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 260,
+                          damping: 24,
+                        }}
+                        className="preserve-3d relative block min-h-[218px] w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-2xl"
+                      >
+                        {/* Front Face */}
+                        <div className="backface-hidden glass-card absolute inset-0 flex flex-col justify-between rounded-2xl border-emerald-500/25 p-5 sm:p-6">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              Prompt
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-muted">
+                              <RotateCw className="h-3.5 w-3.5" />
+                              Tap to flip
+                            </span>
+                          </div>
+                          <p className="font-display my-3 text-lg font-medium leading-relaxed text-foreground sm:text-xl">
+                            {currentCard.prompt}
+                          </p>
+                          <div className="flex items-center justify-between text-xs text-muted">
+                            <span>{currentCard.subject}</span>
+                            {isCardMastered ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                                <Check className="h-3.5 w-3.5" />
+                                Known
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {/* Back Face */}
+                        <div className="backface-hidden rotate-y-180 glass-card absolute inset-0 flex flex-col justify-between rounded-2xl border-emerald-500/45 bg-emerald-500/8 p-5 sm:p-6">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              Answer
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-muted">
+                              <RotateCw className="h-3.5 w-3.5" />
+                              Flip back
+                            </span>
+                          </div>
+                          <p className="font-display my-3 text-base font-medium leading-relaxed text-foreground sm:text-lg">
+                            {currentCard.answer}
+                          </p>
+                          <span className="text-xs text-muted">
+                            {currentCard.subject}
+                          </span>
+                        </div>
+                      </motion.button>
+                    </div>
+
+                    {/* Interactive Deck Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => stepCard(-1)}
+                          aria-label="Previous sample flashcard"
+                          className="glass-card inline-flex h-9 w-9 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stepCard(1)}
+                          aria-label="Next sample flashcard"
+                          className="glass-card inline-flex h-9 w-9 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => stepCard(1)}
+                          className="glass-card inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold text-muted transition-colors hover:text-foreground"
+                        >
+                          Review again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={markCardKnown}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Got it
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                ) : null}
+
+                {activeTab === "plan" ? (
+                  <motion.div
+                    key="plan"
+                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-3"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-muted">
+                        Today&apos;s Focus Blocks
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums text-cyan-700 dark:text-cyan-300">
+                        {planItems.filter((i) => i.done).length}/{planItems.length}{" "}
+                        completed
+                      </span>
+                    </div>
+                    {planItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => togglePlan(item.id)}
+                        className="glass-card flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-left transition-colors duration-150 hover:border-cyan-500/40"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-medium">
+                          {item.done ? (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Circle className="h-4 w-4 shrink-0 text-muted" />
+                          )}
+                          <span
+                            className={
+                              item.done
+                                ? "text-muted line-through"
+                                : "text-foreground"
+                            }
+                          >
+                            {item.label}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                          {item.time}
+                        </span>
+                      </button>
+                    ))}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
             </div>
           </div>
         </div>

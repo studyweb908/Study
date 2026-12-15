@@ -24,7 +24,7 @@ const CORE_CAPABILITIES = [
     description:
       "Ask questions directly against your uploaded slides and readings, or switch to Voice Tutor for hands-free review.",
     route: "/assistant",
-    tone: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
+    tone: "bg-sky-500/12 text-sky-700 dark:text-sky-300",
   },
   {
     id: "quizzes",
@@ -33,16 +33,16 @@ const CORE_CAPABILITIES = [
     description:
       "Generate multiple-choice, true/false, and short-answer tests with instant grading and weak-topic tracking.",
     route: "/quizzes",
-    tone: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    tone: "bg-blue-500/12 text-blue-700 dark:text-blue-300",
   },
   {
     id: "flashcards",
     icon: Layers,
     title: "Active Recall Flashcards",
     description:
-      "Build flippable revision decks from any lecture document and mark tricky cards for targeted review.",
+      "Build flippable 3D revision decks from any lecture document and mark tricky cards for targeted review.",
     route: "/flashcards",
-    tone: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    tone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
   },
   {
     id: "mind-maps",
@@ -51,7 +51,7 @@ const CORE_CAPABILITIES = [
     description:
       "Map how concepts connect across chapters so complex topics make sense at a glance.",
     route: "/mind-maps",
-    tone: "bg-cyan-500/10 text-cyan-800 dark:text-cyan-300",
+    tone: "bg-violet-500/12 text-violet-700 dark:text-violet-300",
   },
   {
     id: "planner",
@@ -60,7 +60,7 @@ const CORE_CAPABILITIES = [
     description:
       "Schedule daily blocks, monitor study hours, and focus revision where your quiz scores need lift.",
     route: "/planner",
-    tone: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    tone: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300",
   },
 ];
 

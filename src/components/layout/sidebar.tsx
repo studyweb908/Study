@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { LogOut, Settings } from "lucide-react";
@@ -22,8 +22,7 @@ const railNavItems = mainNav.filter((item) => item.href !== "/settings");
 
 export function Sidebar() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, requestLogout } = useAuth();
   const prefersReduced = useReducedMotion();
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
@@ -398,8 +397,7 @@ export function Sidebar() {
             title={isExpanded ? undefined : "Log out"}
             onClick={() => {
               collapseNow();
-              logout();
-              router.replace("/");
+              requestLogout();
             }}
             className="group/logout flex h-10 w-full items-center rounded-2xl text-red-600 transition-colors duration-150 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400"
           >

@@ -2,12 +2,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Check,
   CheckCircle2,
   HelpCircle,
   Loader2,
+  MessageSquareText,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,13 +17,15 @@ import {
   Trash2,
   Trophy,
   X,
-  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
+import { useAuth } from "@/components/providers/auth-provider";
 import { formatRelativeTime } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
+import { loadChatThreads } from "@/lib/chat-history";
+import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
 import {
   QUIZ_QUESTION_TYPES,
   type QuizQuestionType,
@@ -77,6 +81,7 @@ export function WorkspaceQuizzesSection({
   onClearPrefill?: () => void;
   onWorkspaceMutated: () => Promise<void>;
 }) {
+  const { user } = useAuth();
   const [creatorMode, setCreatorMode] = useState<"closed" | "ai" | "manual">(
     prefillSource ? "ai" : quizzes.length === 0 ? "ai" : "closed"
   );
@@ -98,6 +103,8 @@ export function WorkspaceQuizzesSection({
     prefillSource?.summaryId || summaries[0]?.id || ""
   );
   const [customText, setCustomText] = useState("");
+  const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
+  const [selectedChatId, setSelectedChatId] = useState("");
   const [difficulty, setDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
   const [questionCount, setQuestionCount] = useState(6);
   const [selectedTypes, setSelectedTypes] = useState<QuizQuestionType[]>([
@@ -112,6 +119,20 @@ export function WorkspaceQuizzesSection({
   const [aiTitle, setAiTitle] = useState("");
   const [generating, setGenerating] = useState(false);
   const [aiError, setAiError] = useState("");
+
+  useEffect(() => {
+    if (!user?.id) {
+      setChatOptions([]);
+      return;
+    }
+    const opts = listQuizChatContextOptions(loadChatThreads(user.id));
+    setChatOptions(opts);
+  }, [user?.id]);
+
+  const activeChatContext = useMemo(
+    () => chatOptions.find((c) => c.threadId === selectedChatId) || null,
+    [chatOptions, selectedChatId]
+  );
 
   // Manual builder state
   const [manualTitle, setManualTitle] = useState("");
@@ -181,16 +202,17 @@ export function WorkspaceQuizzesSection({
 
   const handleGenerateAiQuiz = async () => {
     setAiError("");
-    if (sourceKind === "notes" && selectedNoteIds.length === 0) {
-      setAiError("Select at least one workspace note.");
+    const hasChatContext = Boolean(activeChatContext);
+    if (sourceKind === "notes" && selectedNoteIds.length === 0 && !hasChatContext) {
+      setAiError("Select at least one workspace note or attach a previous AI Tutor chat.");
       return;
     }
-    if (sourceKind === "summary" && !selectedSummaryId) {
-      setAiError("Select a workspace summary.");
+    if (sourceKind === "summary" && !selectedSummaryId && !hasChatContext) {
+      setAiError("Select a workspace summary or attach a previous AI Tutor chat.");
       return;
     }
-    if (sourceKind === "text" && customText.trim().length < 20) {
-      setAiError("Enter at least a short paragraph of study text.");
+    if (sourceKind === "text" && customText.trim().length < 20 && !hasChatContext) {
+      setAiError("Enter at least a short paragraph of study text or attach a previous AI Tutor chat.");
       return;
     }
 
@@ -200,6 +222,8 @@ export function WorkspaceQuizzesSection({
         noteIds: sourceKind === "notes" ? selectedNoteIds : undefined,
         summaryId: sourceKind === "summary" ? selectedSummaryId : undefined,
         customText: sourceKind === "text" ? customText.trim() : undefined,
+        chatContext: activeChatContext?.contextText,
+        chatThreadTitle: activeChatContext?.threadTitle,
         difficulty,
         questionCount,
         questionTypes: selectedTypes,
@@ -481,6 +505,40 @@ export function WorkspaceQuizzesSection({
                 placeholder="Paste study material to turn into quiz questions..."
               />
             )}
+
+            {chatOptions.length > 0 ? (
+              <div
+                data-testid="workspace-quiz-chat-context"
+                className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3"
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2">
+                    <MessageSquareText className="h-4 w-4 text-[var(--primary)]" />
+                    <span className="text-xs font-semibold text-foreground">
+                      Include Previous AI Tutor Chat Context
+                    </span>
+                  </div>
+                  <select
+                    value={selectedChatId}
+                    onChange={(e) => setSelectedChatId(e.target.value)}
+                    aria-label="Workspace quiz previous AI chat context"
+                    className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground sm:w-64"
+                  >
+                    <option value="">None (workspace materials only)</option>
+                    {chatOptions.map((c) => (
+                      <option key={c.threadId} value={c.threadId}>
+                        {c.threadTitle} ({c.messageCount} msgs)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {activeChatContext ? (
+                  <p className="mt-2 text-[11px] text-muted">
+                    {activeChatContext.previewText}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted">
@@ -945,7 +1003,7 @@ export function WorkspaceQuizzesSection({
                         res
                           ? res.correct
                             ? "border-emerald-500/35 bg-emerald-500/5"
-                            : "border-red-500/35 bg-red-500/5"
+                            : "border-amber-500/40 bg-amber-500/8"
                           : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
                       }`}
                     >
@@ -959,8 +1017,8 @@ export function WorkspaceQuizzesSection({
                               <CheckCircle2 className="h-3.5 w-3.5" /> Correct
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 font-semibold text-red-600 dark:text-red-400">
-                              <XCircle className="h-3.5 w-3.5" /> Needs review
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
+                              <AlertCircle className="h-3.5 w-3.5" /> Needs review
                             </span>
                           )
                         ) : null}
@@ -1088,39 +1146,42 @@ export function WorkspaceQuizzesSection({
       </div>
 
       {/* Delete Quiz Confirmation */}
-      {confirmDelete ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl">
-            <h3 className="text-base font-semibold text-foreground">Delete quiz?</h3>
-            <p className="mt-1.5 text-sm text-muted">
-              &ldquo;{confirmDelete.title}&rdquo; and all recorded attempts will be permanently removed.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setConfirmDelete(null)}
-                disabled={deleting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                onClick={() => void handleDeleteQuiz()}
-                disabled={deleting}
-              >
-                {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Delete Quiz
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {confirmDelete && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl">
+                <h3 className="text-base font-semibold text-foreground">Delete quiz?</h3>
+                <p className="mt-1.5 text-sm text-muted">
+                  &ldquo;{confirmDelete.title}&rdquo; and all recorded attempts will be permanently removed.
+                </p>
+                <div className="mt-5 flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setConfirmDelete(null)}
+                    disabled={deleting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={() => void handleDeleteQuiz()}
+                    disabled={deleting}
+                  >
+                    {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    Delete Quiz
+                  </Button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

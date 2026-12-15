@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarClock,
+  CheckCircle2,
   FileText,
   FileUp,
   GitBranch,
@@ -10,11 +12,14 @@ import {
   Layers,
   Link as LinkIcon,
   Loader2,
+  NotebookPen,
+  ScanSearch,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import {
   formatRelativeTime,
@@ -29,6 +34,8 @@ import { cn } from "@/lib/utils";
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 
+type MaterialInputTab = "file" | "url" | "paste";
+
 export function WorkspaceOverviewSection({
   data,
   onNavigate,
@@ -40,11 +47,17 @@ export function WorkspaceOverviewSection({
 }) {
   const { workspace, notes, quizzes, flashcardDecks, plannerTasks, mindMaps, progress } = data;
   const color = getWorkspaceColor(workspace.color);
+  const analysis = workspace.analysis ?? null;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [inputTab, setInputTab] = useState<MaterialInputTab>("file");
   const [uploading, setUploading] = useState(false);
   const [urlInput, setUrlInput] = useState("");
   const [urlLoading, setUrlLoading] = useState(false);
+  const [pasteTitle, setPasteTitle] = useState("");
+  const [pasteContent, setPasteContent] = useState("");
+  const [savingPaste, setSavingPaste] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -69,7 +82,7 @@ export function WorkspaceOverviewSection({
     setError("");
     try {
       await workspacesApi.uploadMaterial(workspace.id, file);
-      setNotice(`Successfully uploaded and analyzed "${file.name}".`);
+      setNotice(`Uploaded "${file.name}". Run Material Analysis below or generate study tools.`);
       await onWorkspaceMutated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to upload file.");
@@ -91,13 +104,56 @@ export function WorkspaceOverviewSection({
     setError("");
     try {
       await workspacesApi.uploadUrl(workspace.id, trimmed);
-      setNotice(`Successfully fetched, analyzed, and saved link.`);
+      setNotice("Fetched and saved web study material.");
       setUrlInput("");
       await onWorkspaceMutated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to analyze URL link.");
     } finally {
       setUrlLoading(false);
+    }
+  }
+
+  async function handlePasteSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const content = pasteContent.trim();
+    if (content.length < 20) {
+      setError("Paste at least a short paragraph of study notes (20+ characters).");
+      return;
+    }
+    setSavingPaste(true);
+    setError("");
+    try {
+      await workspacesApi.createNote(workspace.id, {
+        title: pasteTitle.trim() || `${workspace.name} — Study Notes`,
+        content,
+      });
+      setNotice("Saved study notes to workspace.");
+      setPasteTitle("");
+      setPasteContent("");
+      await onWorkspaceMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save study notes.");
+    } finally {
+      setSavingPaste(false);
+    }
+  }
+
+  async function handleAnalyzeWorkspace() {
+    if (notes.length === 0) {
+      setError("Add a file, link, or pasted notes first so StudyWeb can analyze your material.");
+      return;
+    }
+    setAnalyzing(true);
+    setError("");
+    try {
+      await workspacesApi.analyze(workspace.id);
+      setNotice("Material analysis complete! Core topics are ready for summaries, quizzes, flashcards, and mind maps.");
+      await onWorkspaceMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Material analysis failed. Please retry.");
+    } finally {
+      setAnalyzing(false);
     }
   }
 
@@ -114,7 +170,7 @@ export function WorkspaceOverviewSection({
 
   async function handleInstantGenerate(type: "summary" | "quiz" | "flashcards" | "mind-map") {
     if (notes.length === 0) {
-      setError("Please upload a file or link first before generating study materials.");
+      setError("Please add a file, link, or study notes first before generating study materials.");
       return;
     }
     setGeneratingType(type);
@@ -125,14 +181,15 @@ export function WorkspaceOverviewSection({
           format: "Quick Summary",
           title: `${workspace.name} — Summary`,
         });
-        setNotice("Generated AI summary from your workspace materials!");
+        setNotice("Generated AI summary from your analyzed workspace materials!");
+        onNavigate("summaries");
       } else if (type === "quiz") {
         await workspacesApi.generateQuiz(workspace.id, {
           difficulty: "Medium",
           questionCount: 5,
           title: `${workspace.name} — Practice Quiz`,
         });
-        setNotice("Generated practice quiz!");
+        setNotice("Generated practice quiz from your analyzed materials!");
         onNavigate("quizzes");
       } else if (type === "flashcards") {
         await workspacesApi.generateFlashcards(workspace.id, {
@@ -156,6 +213,7 @@ export function WorkspaceOverviewSection({
     }
   }
 
+  // Research-backed psychology module accents (zero danger red)
   const quickTools: {
     section: WorkspaceResourceSection;
     title: string;
@@ -167,10 +225,10 @@ export function WorkspaceOverviewSection({
     {
       section: "quizzes",
       title: "Quizzes",
-      subtitle: "Timed practice tests",
+      subtitle: "Focused recall checks",
       count: quizzes.length,
       icon: HelpCircle,
-      iconBg: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+      iconBg: "bg-blue-500/12 text-blue-600 dark:text-blue-300",
     },
     {
       section: "flashcards",
@@ -178,7 +236,7 @@ export function WorkspaceOverviewSection({
       subtitle: "Active recall cards",
       count: totalFlashcards,
       icon: Layers,
-      iconBg: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+      iconBg: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
     },
     {
       section: "mind-maps",
@@ -186,7 +244,7 @@ export function WorkspaceOverviewSection({
       subtitle: "Visual concept trees",
       count: mindMaps.length,
       icon: GitBranch,
-      iconBg: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300",
+      iconBg: "bg-violet-500/12 text-violet-600 dark:text-violet-300",
     },
     {
       section: "planner",
@@ -194,14 +252,16 @@ export function WorkspaceOverviewSection({
       subtitle: "Upcoming study tasks",
       count: upcomingTasks.length,
       icon: CalendarClock,
-      iconBg: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+      iconBg: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300",
     },
   ];
+
+  const isAnalysisStale = Boolean(analysis && analysis.materialCount !== notes.length);
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-6">
       {/* Workspace Header & Mastery Meter */}
-      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:flex-row sm:items-center sm:rounded-3xl sm:p-6">
+      <section className="glass-stage flex flex-col justify-between gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:rounded-3xl sm:p-6">
         <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
           <div
             className={cn(
@@ -252,7 +312,7 @@ export function WorkspaceOverviewSection({
       {error ? (
         <div
           role="alert"
-          className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-300"
+          className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300"
         >
           {error}
         </div>
@@ -267,7 +327,7 @@ export function WorkspaceOverviewSection({
               key={tool.section}
               type="button"
               onClick={() => onNavigate(tool.section)}
-              className="group flex min-w-0 flex-col items-start justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 text-left transition hover:border-[var(--primary)]/45 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-5"
+              className="glass-card group flex min-w-0 flex-col items-start justify-between rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primary)]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-5"
             >
               <div className="flex w-full items-center justify-between gap-2">
                 <span
@@ -295,110 +355,279 @@ export function WorkspaceOverviewSection({
         })}
       </section>
 
-      {/* Upload & URL Section */}
-      <section className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:rounded-3xl sm:p-6">
-        <div>
-          <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted">
-            Upload a file (PDF, slides, docs, or image up to 15 MB) or paste an article link to generate quizzes, flashcards, and mind maps.
-          </p>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          {/* File Upload Box */}
-          <div className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 text-center sm:p-5">
-            <div>
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
-                <FileUp className="h-5 w-5" />
-              </div>
-              <h3 className="mt-3 text-sm font-semibold text-foreground">Upload File</h3>
-              <p className="mt-1 text-xs text-muted">
-                PDF, DOCX, PPTX, TXT, or images (max 15 MB)
-              </p>
+      {/* Step 1: Material Analysis Card */}
+      <section
+        data-testid="workspace-analysis-card"
+        className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--primary)]">
+              <ScanSearch className="h-5 w-5" />
             </div>
-            <div className="mt-4">
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
-                onChange={handleFileSelected}
-              />
-              <Button
-                type="button"
-                className="min-h-11 w-full"
-                disabled={uploading}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Analyzing…
-                  </>
-                ) : (
-                  <>
-                    <FileUp className="h-4 w-4" />
-                    Select &amp; Upload File
-                  </>
-                )}
-              </Button>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-foreground">
+                  Step 1 · Material Analysis
+                </h2>
+                {analysis ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3 w-3" />
+                    {isAnalysisStale ? "New material added" : "Analyzed"}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                Analyze your uploaded notes, PDFs, slides, and links first so summaries, quizzes, flashcards, and mind maps stay tightly aligned.
+              </p>
             </div>
           </div>
 
-          {/* URL Link Upload Box */}
-          <form
-            onSubmit={handleUrlSubmit}
-            className="flex flex-col justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
+          <Button
+            type="button"
+            data-testid="workspace-analyze-button"
+            disabled={analyzing || notes.length === 0}
+            onClick={() => void handleAnalyzeWorkspace()}
+            className="min-h-10 shrink-0"
           >
-            <div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
-                <LinkIcon className="h-5 w-5" />
+            {analyzing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Analyzing materials…
+              </>
+            ) : (
+              <>
+                <ScanSearch className="h-4 w-4" />
+                {analysis ? "Re-analyze Materials" : "Analyze Materials"}
+              </>
+            )}
+          </Button>
+        </div>
+
+        {analysis ? (
+          <div className="space-y-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4">
+            <p className="text-sm leading-relaxed text-foreground">{analysis.overview}</p>
+            {analysis.keyTopics.length > 0 ? (
+              <div>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Extracted Core Topics
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {analysis.keyTopics.map((topic) => (
+                    <span
+                      key={topic}
+                      className="rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 py-1 text-xs font-medium text-foreground"
+                    >
+                      {topic}
+                    </span>
+                  ))}
+                </div>
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-foreground">Paste URL Link</h3>
-              <p className="mt-1 text-xs text-muted">
-                Extract and analyze any web article or lecture page.
-              </p>
-              <div className="mt-3">
+            ) : null}
+            {analysis.recommendedFocus.length > 0 ? (
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Recommended Study Focus
+                </p>
+                <ul className="space-y-1 text-xs text-muted">
+                  {analysis.recommendedFocus.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <p className="text-[11px] text-muted">
+              Last analyzed {formatRelativeTime(analysis.analyzedAt)} · {analysis.materialCount} material
+              {analysis.materialCount === 1 ? "" : "s"}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/60 px-4 py-4 text-xs text-muted">
+            {notes.length === 0
+              ? "Add at least one file, web link, or pasted study note below to unlock Material Analysis."
+              : `You have ${notes.length} study material${notes.length === 1 ? "" : "s"} ready. Click "Analyze Materials" to map key concepts before generating quizzes, flashcards, or mind maps.`}
+          </div>
+        )}
+      </section>
+
+      {/* Add Study Materials — 3-mode sliding switcher */}
+      <section className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+              Upload a document (PDF, DOCX, PPTX, TXT, or image), paste an article link, or paste study notes directly.
+            </p>
+          </div>
+
+          <SlidingTabs<MaterialInputTab>
+            layoutId="workspace-material-input-tab"
+            value={inputTab}
+            onChange={setInputTab}
+            size="sm"
+            ariaLabel="Material input mode"
+            items={[
+              { value: "file", label: "Upload File" },
+              { value: "url", label: "Paste URL" },
+              { value: "paste", label: "Paste Notes" },
+            ]}
+          />
+        </div>
+
+        <AnimatePresence mode="wait" initial={false}>
+          {inputTab === "file" ? (
+            <motion.div
+              key="file"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-col items-center justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-5 text-center sm:flex-row sm:text-left"
+            >
+              <div className="flex flex-col items-center gap-3 sm:flex-row">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
+                  <FileUp className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Upload study file</h3>
+                  <p className="mt-0.5 text-xs text-muted">
+                    PDF, DOCX, PPTX, TXT, MD, or study photos (max 15 MB)
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 w-full sm:mt-0 sm:w-auto">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
+                  onChange={handleFileSelected}
+                />
+                <Button
+                  type="button"
+                  className="min-h-11 w-full sm:w-auto"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Extracting…
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="h-4 w-4" />
+                      Select &amp; Upload File
+                    </>
+                  )}
+                </Button>
+              </div>
+            </motion.div>
+          ) : inputTab === "url" ? (
+            <motion.form
+              key="url"
+              onSubmit={handleUrlSubmit}
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <LinkIcon className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-sm font-semibold text-foreground">Import from Web URL</h3>
+              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Input
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="https://example.com/study-article"
+                  placeholder="https://example.com/lecture-notes"
                   disabled={urlLoading}
-                  className="min-h-10"
+                  className="min-h-11 flex-1"
                 />
+                <Button
+                  type="submit"
+                  className="min-h-11 shrink-0"
+                  disabled={urlLoading || !urlInput.trim()}
+                >
+                  {urlLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Fetching…
+                    </>
+                  ) : (
+                    <>
+                      <LinkIcon className="h-4 w-4" />
+                      Fetch &amp; Save Link
+                    </>
+                  )}
+                </Button>
               </div>
-            </div>
-            <div className="mt-4">
-              <Button
-                type="submit"
-                variant="outline"
-                className="min-h-11 w-full"
-                disabled={urlLoading || !urlInput.trim()}
-              >
-                {urlLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Analyzing…
-                  </>
-                ) : (
-                  <>
-                    <LinkIcon className="h-4 w-4" />
-                    Analyze &amp; Save Link
-                  </>
-                )}
-              </Button>
-            </div>
-          </form>
-        </div>
+            </motion.form>
+          ) : (
+            <motion.form
+              key="paste"
+              onSubmit={handlePasteSubmit}
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <NotebookPen className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-sm font-semibold text-foreground">Paste Study Notes</h3>
+              </div>
+              <Input
+                value={pasteTitle}
+                onChange={(e) => setPasteTitle(e.target.value)}
+                placeholder="Note title (e.g. Reaction Mechanisms Chapter 3)"
+                disabled={savingPaste}
+                className="min-h-10"
+              />
+              <Textarea
+                rows={4}
+                value={pasteContent}
+                onChange={(e) => setPasteContent(e.target.value)}
+                placeholder="Paste lecture notes, textbook excerpts, or key definitions here..."
+                disabled={savingPaste}
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  className="min-h-10"
+                  disabled={savingPaste || pasteContent.trim().length < 20}
+                >
+                  {savingPaste ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving…
+                    </>
+                  ) : (
+                    <>
+                      <NotebookPen className="h-4 w-4" />
+                      Save Study Notes
+                    </>
+                  )}
+                </Button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* Uploaded Materials & Instant AI Creation */}
-      <section className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 sm:rounded-3xl sm:p-6">
+      <section className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-base font-semibold text-foreground">Workspace Materials</h2>
+            <h2 className="text-base font-semibold text-foreground">
+              Step 2 · Generate Study Tools from Materials
+            </h2>
             <p className="mt-0.5 text-xs text-muted">
-              {notes.length} uploaded file{notes.length === 1 ? "" : "s"} &amp; link{notes.length === 1 ? "" : "s"} ready for study tools
+              {notes.length} material{notes.length === 1 ? "" : "s"} ready — StudyWeb automatically analyzes them before generating.
             </p>
           </div>
 
@@ -461,7 +690,7 @@ export function WorkspaceOverviewSection({
             <FileText className="mx-auto h-8 w-8 text-muted" />
             <h3 className="mt-3 text-sm font-semibold text-foreground">No materials uploaded yet</h3>
             <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
-              Upload a PDF, document, image, or paste a URL above to unlock AI summaries, quizzes, and flashcards.
+              Upload a PDF, document, image, paste a URL, or paste study notes above to unlock AI analysis, summaries, quizzes, and flashcards.
             </p>
           </div>
         ) : (
@@ -481,14 +710,14 @@ export function WorkspaceOverviewSection({
                       type="button"
                       aria-label={`Delete ${note.title}`}
                       onClick={() => void handleDeleteNote(note.id, note.title)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-600"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
                   <p className="mt-2 line-clamp-3 font-mono text-xs leading-relaxed text-muted">
-                    {note.content || "Analyzed file content ready."}
+                    {note.content || "Material content ready."}
                   </p>
                 </div>
 

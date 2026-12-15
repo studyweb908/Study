@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   authApi,
   clearToken,
@@ -16,6 +17,7 @@ import {
   type ApiUser,
 } from "@/lib/api";
 import { emitAuthToast } from "@/lib/auth-toast";
+import { LogoutConfirmModal } from "@/components/auth/logout-confirm-modal";
 
 const USER_CACHE_KEY = "studyweb_user_cache";
 
@@ -57,6 +59,7 @@ type AuthContextValue = {
   refreshUser: () => Promise<void>;
   setUser: (user: ApiUser | null) => void;
   logout: () => void;
+  requestLogout: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -76,9 +79,11 @@ function toAuthUser(profile: ApiUser): ApiUser {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUserState] = useState<ApiUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [justLoggedOut, setJustLoggedOut] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
   const setUser = useCallback((next: ApiUser | null) => {
     const normalized = next ? toAuthUser(next) : null;
@@ -114,7 +119,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Hydrate immediately from cached user so dashboard shell renders without a blocking spinner
       const cached = readCachedUser();
       if (cached && !cancelled) {
         setUserState(cached);
@@ -199,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    setLogoutModalOpen(false);
     setJustLoggedOut(true);
     clearToken();
     writeCachedUser(null);
@@ -209,6 +214,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       message: "You have been signed out of StudyWeb.",
     });
   }, []);
+
+  const requestLogout = useCallback(() => {
+    setLogoutModalOpen(true);
+  }, []);
+
+  const handleConfirmLogout = useCallback(() => {
+    logout();
+    router.replace("/");
+  }, [logout, router]);
 
   const value = useMemo(
     () => ({
@@ -221,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       setUser,
       logout,
+      requestLogout,
     }),
     [
       user,
@@ -232,10 +247,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshUser,
       setUser,
       logout,
+      requestLogout,
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        userEmail={user?.email}
+        onCancel={() => setLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+      />
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

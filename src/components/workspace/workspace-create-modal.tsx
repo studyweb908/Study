@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { motion } from "framer-motion";
 import { ChevronDown, FileUp, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -100,9 +102,12 @@ function WorkspaceModalContent({
     }
   }
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+  const modalNode = (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.16 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
       aria-label={mode === "edit" ? "Edit Workspace" : "Create New Workspace"}
@@ -110,7 +115,10 @@ function WorkspaceModalContent({
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <form
+      <motion.form
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         onSubmit={handleSubmit}
         className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-[24px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
       >
@@ -354,9 +362,12 @@ function WorkspaceModalContent({
             )}
           </Button>
         </div>
-      </form>
-    </div>
+      </motion.form>
+    </motion.div>
   );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(modalNode, document.body);
 }
 
 export function WorkspaceCreateModal(props: WorkspaceModalProps) {

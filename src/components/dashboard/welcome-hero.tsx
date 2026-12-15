@@ -47,8 +47,13 @@ export function WelcomeHero({
 
   return (
     <section aria-label="Welcome back" data-testid="welcome-hero">
-      <GlassCard className="relative overflow-hidden p-5 sm:p-8">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+      <GlassCard className="glass-stage relative overflow-hidden p-5 sm:p-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-55 blur-3xl"
+          style={{ background: "var(--orb-1)" }}
+        />
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <div className="min-w-0 max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
               <span className="text-[var(--primary)]">{greeting}</span>

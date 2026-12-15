@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, ClipboardList, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardList, Loader2, MessageSquareText, Sparkles } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ProgressRing } from "@/components/charts/lazy-charts";
+import { useAuth } from "@/components/providers/auth-provider";
 import {
   aiApi,
   notesApi,
@@ -18,6 +19,8 @@ import {
   type NoteRecord,
   type QuizRecord,
 } from "@/lib/api";
+import { loadChatThreads } from "@/lib/chat-history";
+import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
 import { NoteSelect } from "@/components/notes/note-select";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
@@ -26,7 +29,7 @@ type QuizFilter = "all" | "completed" | "pending";
 const difficultyVariant = {
   Easy: "success",
   Medium: "warning",
-  Hard: "danger",
+  Hard: "default",
 } as const;
 
 const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = [
@@ -36,9 +39,12 @@ const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = [
 ];
 
 export default function QuizzesPage() {
+  const { user } = useAuth();
   const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
   const [notes, setNotes] = useState<NoteRecord[]>([]);
   const [noteId, setNoteId] = useState("");
+  const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
+  const [selectedChatId, setSelectedChatId] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
   const [filter, setFilter] = useState<QuizFilter>("all");
   const [loading, setLoading] = useState(true);
@@ -67,15 +73,37 @@ export default function QuizzesPage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!user?.id) {
+      setChatOptions([]);
+      setSelectedChatId("");
+      return;
+    }
+    const threads = loadChatThreads(user.id);
+    const options = listQuizChatContextOptions(threads);
+    setChatOptions(options);
+    if (options.length > 0 && !selectedChatId) {
+      setSelectedChatId(options[0].threadId);
+    }
+  }, [user?.id, selectedChatId]);
+
+  const activeChatContext = useMemo(
+    () => chatOptions.find((c) => c.threadId === selectedChatId) || null,
+    [chatOptions, selectedChatId]
+  );
+
   async function generateQuiz() {
-    if (!noteId) {
-      setError("Select a note first to generate a quiz.");
+    if (!noteId && !activeChatContext) {
+      setError("Select a note or a previous AI Tutor chat thread first to generate a quiz.");
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      await aiApi.generateQuiz(noteId, difficulty);
+      await aiApi.generateQuiz(noteId || undefined, difficulty, {
+        chatContext: activeChatContext?.contextText,
+        chatThreadTitle: activeChatContext?.threadTitle,
+      });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Quiz generation failed");
@@ -167,10 +195,66 @@ export default function QuizzesPage() {
               )}
             </Button>
           </div>
+
+          <div
+            data-testid="quiz-chat-context-panel"
+            className="mt-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3.5"
+          >
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--primary)]">
+                  <MessageSquareText className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-foreground">
+                    Previous AI Chat Context
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    Pull concepts from your recent AI Tutor discussions directly into this quiz.
+                  </p>
+                </div>
+              </div>
+
+              {chatOptions.length > 0 ? (
+                <select
+                  data-testid="quiz-chat-context-select"
+                  aria-label="Previous AI chat thread context"
+                  value={selectedChatId}
+                  onChange={(e) => {
+                    setSelectedChatId(e.target.value);
+                    setError("");
+                  }}
+                  className="h-9 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] pl-3 pr-8 text-xs font-medium text-foreground sm:w-72"
+                >
+                  <option value="">Do not attach chat context</option>
+                  {chatOptions.map((item) => (
+                    <option key={item.threadId} value={item.threadId}>
+                      {item.threadTitle} ({item.messageCount} msgs)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Link
+                  href="/assistant"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary)] hover:underline"
+                >
+                  Start an AI Tutor chat
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
+
+            {activeChatContext ? (
+              <p className="mt-2.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2 text-xs leading-relaxed text-muted">
+                <span className="font-semibold text-foreground">Included context: </span>
+                {activeChatContext.previewText}
+              </p>
+            ) : null}
+          </div>
         </GlassCard>
 
         {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-800 dark:text-amber-300">
             {error}
           </div>
         ) : null}

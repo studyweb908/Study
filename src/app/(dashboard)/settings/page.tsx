@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Camera,
   ChevronLeft,
@@ -85,12 +85,12 @@ function PasswordField({
 }
 
 export default function SettingsPage() {
-  const router = useRouter();
-  const { user, setUser, refreshUser, logout } = useAuth();
+  const { user, setUser, refreshUser, requestLogout } = useAuth();
   const { theme: themeMode, setTheme } = useTheme();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   const [name, setName] = useState(user?.name || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar || "");
@@ -161,8 +161,7 @@ export default function SettingsPage() {
   );
 
   function handleLogout() {
-    logout();
-    router.replace("/");
+    requestLogout();
   }
 
   async function saveAccount() {
@@ -341,6 +340,8 @@ export default function SettingsPage() {
               layoutId="settings-tab-indicator"
               value={activeTab}
               onChange={(next) => {
+                const order: SettingsTab[] = ["account", "customization", "notifications"];
+                setTabDirection(order.indexOf(next) >= order.indexOf(activeTab) ? 1 : -1);
                 setActiveTab(next);
                 setError("");
                 setMessage("");
@@ -367,8 +368,16 @@ export default function SettingsPage() {
           </Button>
         </div>
 
+        <AnimatePresence mode="wait" initial={false}>
         {activeTab === "account" ? (
-          <div className="space-y-4">
+          <motion.div
+            key="settings-account"
+            initial={{ opacity: 0, x: tabDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDirection * -14 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-4"
+          >
             <GlassCard className="p-5 sm:p-6">
               <div className="space-y-6">
                 <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
@@ -579,10 +588,17 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </GlassCard>
-          </div>
+          </motion.div>
         ) : null}
 
         {activeTab === "customization" ? (
+          <motion.div
+            key="settings-customization"
+            initial={{ opacity: 0, x: tabDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDirection * -14 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
           <GlassCard className="p-5 sm:p-6">
             <div className="space-y-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
@@ -761,9 +777,17 @@ export default function SettingsPage() {
               </div>
             </div>
           </GlassCard>
+          </motion.div>
         ) : null}
 
         {activeTab === "notifications" ? (
+          <motion.div
+            key="settings-notifications"
+            initial={{ opacity: 0, x: tabDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDirection * -14 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
           <GlassCard className="p-5 sm:p-6">
             <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
               <h2 className="text-sm font-semibold text-foreground">
@@ -842,7 +866,9 @@ export default function SettingsPage() {
               })}
             </div>
           </GlassCard>
+          </motion.div>
         ) : null}
+        </AnimatePresence>
       </div>
     </PageShell>
   );

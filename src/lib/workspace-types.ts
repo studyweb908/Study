@@ -48,6 +48,14 @@ export const QUIZ_QUESTION_TYPES: { value: QuizQuestionType; label: string }[] =
   { value: "conceptual", label: "Conceptual" },
 ];
 
+export type WorkspaceAnalysisRecord = {
+  overview: string;
+  keyTopics: string[];
+  recommendedFocus: string[];
+  materialCount: number;
+  analyzedAt: string;
+};
+
 export type WorkspaceRecord = {
   id: string;
   userId: string;
@@ -59,6 +67,7 @@ export type WorkspaceRecord = {
   color: WorkspaceColorKey;
   coverImage: string;
   archived: boolean;
+  analysis?: WorkspaceAnalysisRecord | null;
   lastAccessedAt: string;
   createdAt: string;
   updatedAt: string;

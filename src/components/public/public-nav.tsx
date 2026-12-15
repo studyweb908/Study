@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
@@ -27,8 +27,7 @@ const MOBILE_NAV_LINKS = [
 
 export function PublicNav() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, loading, requestLogout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
@@ -57,8 +56,7 @@ export function PublicNav() {
 
   function handleLogout() {
     setMobileOpen(false);
-    logout();
-    router.push("/");
+    requestLogout();
   }
 
   return (

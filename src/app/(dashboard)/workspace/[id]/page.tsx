@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   BarChart3,
@@ -18,6 +19,7 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
+import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
 import { WorkspaceNotesSection } from "@/components/workspace/workspace-notes-section";
 import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
@@ -60,12 +62,14 @@ export default function WorkspaceDetailPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<WorkspaceResourceSection>("overview");
+  const [tabDirection, setTabDirection] = useState(1);
   const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(undefined);
   const [prefillSource, setPrefillSource] = useState<{
     noteId?: string;
     summaryId?: string;
   } | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     setError("");
@@ -83,22 +87,18 @@ export default function WorkspaceDetailPage({
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const handleNavigate = useCallback(
-    (section: WorkspaceResourceSection, resourceId?: string) => {
-      setActiveTab(section);
+  const switchTab = useCallback(
+    (next: WorkspaceResourceSection, resourceId?: string) => {
+      const prevIdx = PRIMARY_TABS.findIndex((t) => t.value === activeTab);
+      const nextIdx = PRIMARY_TABS.findIndex((t) => t.value === next);
+      if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
+        setTabDirection(nextIdx > prevIdx ? 1 : -1);
+      }
+      setActiveTab(next);
       setSelectedResourceId(resourceId);
     },
-    []
+    [activeTab]
   );
-
-  const handleExport = async () => {
-    if (!data) return;
-    try {
-      await workspacesApi.exportWorkspace(data.workspace.id, data.workspace.name);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export workspace ZIP.");
-    }
-  };
 
   if (loading) {
     return (
@@ -165,12 +165,12 @@ export default function WorkspaceDetailPage({
                 type="button"
                 variant="outline"
                 size="sm"
+                data-testid="workspace-export-trigger"
                 className="min-h-10"
-                onClick={() => void handleExport()}
+                onClick={() => setExportOpen(true)}
               >
                 <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Export ZIP</span>
-                <span className="sm:hidden">Export</span>
+                <span>Export</span>
               </Button>
               <Button
                 type="button"
@@ -185,13 +185,13 @@ export default function WorkspaceDetailPage({
             </div>
           </div>
 
-          {/* Mobile-Friendly Horizontal Scroll Rail — Zero Overlapping or Overflow */}
-          <div className="relative w-full min-w-0 overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-1.5 shadow-xs">
+          {/* Mobile-Friendly Horizontal Scroll Rail with Gliding Spring Pill */}
+          <div className="glass-card relative w-full min-w-0 overflow-hidden rounded-2xl p-1.5">
             <div
               role="tablist"
               aria-label="Workspace sections"
               data-testid="workspace-section-tabs"
-              className="scrollbar-none flex w-full min-w-0 snap-x snap-mandatory items-center gap-1.5 overflow-x-auto overscroll-x-contain pr-6 sm:pr-0"
+              className="scrollbar-none flex w-full min-w-0 snap-x snap-mandatory items-center gap-1 overflow-x-auto overscroll-x-contain pr-6 sm:pr-0"
             >
               {PRIMARY_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -203,23 +203,27 @@ export default function WorkspaceDetailPage({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => {
-                      setActiveTab(tab.value);
-                      setSelectedResourceId(undefined);
-                    }}
+                    onClick={() => switchTab(tab.value)}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[13px]",
+                      "relative inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[13px]",
                       active
-                        ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                        : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        ? "text-[var(--primary-fg)]"
+                        : "text-muted hover:text-foreground"
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{tab.label}</span>
+                    {active ? (
+                      <motion.span
+                        layoutId="workspace-tab-pill"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-xs"
+                      />
+                    ) : null}
+                    <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                    <span className="relative z-10">{tab.label}</span>
                     {typeof count === "number" && count > 0 ? (
                       <span
                         className={cn(
-                          "font-mono text-[11px] tabular-nums",
+                          "relative z-10 font-mono text-[11px] tabular-nums",
                           active ? "opacity-85" : "opacity-65"
                         )}
                       >
@@ -238,109 +242,120 @@ export default function WorkspaceDetailPage({
         </div>
 
         {error ? (
-          <div className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-600 dark:text-red-300">
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300">
             {error}
           </div>
         ) : null}
 
-        {activeTab === "overview" ? (
-          <WorkspaceOverviewSection
-            data={data}
-            onNavigate={handleNavigate}
-            onWorkspaceMutated={loadWorkspace}
-          />
-        ) : null}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, x: tabDirection * 18 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: tabDirection * -14 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="min-w-0"
+          >
+            {activeTab === "overview" ? (
+              <WorkspaceOverviewSection
+                data={data}
+                onNavigate={switchTab}
+                onWorkspaceMutated={loadWorkspace}
+              />
+            ) : null}
 
-        {activeTab === "notes" ? (
-          <WorkspaceNotesSection
-            workspaceId={data.workspace.id}
-            notes={data.notes}
-            initialSelectedNoteId={selectedResourceId}
-            onWorkspaceMutated={loadWorkspace}
-            onStudyFromNote={(target, noteId) => {
-              setPrefillSource({ noteId });
-              setActiveTab(target);
-            }}
-          />
-        ) : null}
+            {activeTab === "notes" ? (
+              <WorkspaceNotesSection
+                workspaceId={data.workspace.id}
+                notes={data.notes}
+                initialSelectedNoteId={selectedResourceId}
+                onWorkspaceMutated={loadWorkspace}
+                onStudyFromNote={(target, noteId) => {
+                  setPrefillSource({ noteId });
+                  switchTab(target);
+                }}
+              />
+            ) : null}
 
-        {activeTab === "summaries" ? (
-          <WorkspaceSummariesSection
-            workspaceId={data.workspace.id}
-            notes={data.notes}
-            summaries={data.summaries}
-            initialSelectedSummaryId={selectedResourceId}
-            prefillNoteId={prefillSource?.noteId}
-            onClearPrefill={() => setPrefillSource(null)}
-            onWorkspaceMutated={loadWorkspace}
-            onOpenNote={(noteId) => handleNavigate("notes", noteId)}
-            onGenerateFromSummary={(target, summaryId) => {
-              setPrefillSource({ summaryId });
-              setActiveTab(target);
-            }}
-          />
-        ) : null}
+            {activeTab === "summaries" ? (
+              <WorkspaceSummariesSection
+                workspaceId={data.workspace.id}
+                notes={data.notes}
+                summaries={data.summaries}
+                initialSelectedSummaryId={selectedResourceId}
+                prefillNoteId={prefillSource?.noteId}
+                onClearPrefill={() => setPrefillSource(null)}
+                onWorkspaceMutated={loadWorkspace}
+                onOpenNote={(noteId) => switchTab("notes", noteId)}
+                onGenerateFromSummary={(target, summaryId) => {
+                  setPrefillSource({ summaryId });
+                  switchTab(target);
+                }}
+              />
+            ) : null}
 
-        {activeTab === "quizzes" ? (
-          <WorkspaceQuizzesSection
-            workspaceId={data.workspace.id}
-            notes={data.notes}
-            summaries={data.summaries}
-            quizzes={data.quizzes}
-            initialSelectedQuizId={selectedResourceId}
-            prefillSource={prefillSource}
-            onClearPrefill={() => setPrefillSource(null)}
-            onWorkspaceMutated={loadWorkspace}
-          />
-        ) : null}
+            {activeTab === "quizzes" ? (
+              <WorkspaceQuizzesSection
+                workspaceId={data.workspace.id}
+                notes={data.notes}
+                summaries={data.summaries}
+                quizzes={data.quizzes}
+                initialSelectedQuizId={selectedResourceId}
+                prefillSource={prefillSource}
+                onClearPrefill={() => setPrefillSource(null)}
+                onWorkspaceMutated={loadWorkspace}
+              />
+            ) : null}
 
-        {activeTab === "flashcards" ? (
-          <WorkspaceFlashcardsSection
-            workspaceId={data.workspace.id}
-            notes={data.notes}
-            summaries={data.summaries}
-            decks={data.flashcardDecks}
-            initialSelectedDeckId={selectedResourceId}
-            prefillSource={prefillSource}
-            onClearPrefill={() => setPrefillSource(null)}
-            onWorkspaceMutated={loadWorkspace}
-          />
-        ) : null}
+            {activeTab === "flashcards" ? (
+              <WorkspaceFlashcardsSection
+                workspaceId={data.workspace.id}
+                notes={data.notes}
+                summaries={data.summaries}
+                decks={data.flashcardDecks}
+                initialSelectedDeckId={selectedResourceId}
+                prefillSource={prefillSource}
+                onClearPrefill={() => setPrefillSource(null)}
+                onWorkspaceMutated={loadWorkspace}
+              />
+            ) : null}
 
-        {activeTab === "mind-maps" ? (
-          <WorkspaceMindMapsSection
-            workspaceId={data.workspace.id}
-            notes={data.notes}
-            summaries={data.summaries}
-            mindMaps={data.mindMaps}
-            initialSelectedMapId={selectedResourceId}
-            prefillSource={prefillSource}
-            onClearPrefill={() => setPrefillSource(null)}
-            onWorkspaceMutated={loadWorkspace}
-          />
-        ) : null}
+            {activeTab === "mind-maps" ? (
+              <WorkspaceMindMapsSection
+                workspaceId={data.workspace.id}
+                notes={data.notes}
+                summaries={data.summaries}
+                mindMaps={data.mindMaps}
+                initialSelectedMapId={selectedResourceId}
+                prefillSource={prefillSource}
+                onClearPrefill={() => setPrefillSource(null)}
+                onWorkspaceMutated={loadWorkspace}
+              />
+            ) : null}
 
-        {activeTab === "planner" ? (
-          <WorkspacePlannerSection
-            workspaceId={data.workspace.id}
-            tasks={data.plannerTasks}
-            onWorkspaceMutated={loadWorkspace}
-          />
-        ) : null}
+            {activeTab === "planner" ? (
+              <WorkspacePlannerSection
+                workspaceId={data.workspace.id}
+                tasks={data.plannerTasks}
+                onWorkspaceMutated={loadWorkspace}
+              />
+            ) : null}
 
-        {activeTab === "progress" ? (
-          <WorkspaceProgressSection
-            workspaceName={data.workspace.name}
-            progress={data.progress}
-          />
-        ) : null}
+            {activeTab === "progress" ? (
+              <WorkspaceProgressSection
+                workspaceName={data.workspace.name}
+                progress={data.progress}
+              />
+            ) : null}
 
-        {activeTab === "history" ? (
-          <WorkspaceHistorySection
-            history={data.history}
-            onOpenResource={handleNavigate}
-          />
-        ) : null}
+            {activeTab === "history" ? (
+              <WorkspaceHistorySection
+                history={data.history}
+                onOpenResource={switchTab}
+              />
+            ) : null}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       <WorkspaceCreateModal
@@ -352,6 +367,12 @@ export default function WorkspaceDetailPage({
           setEditOpen(false);
           void loadWorkspace();
         }}
+      />
+
+      <WorkspaceExportDrawer
+        open={exportOpen}
+        data={data}
+        onClose={() => setExportOpen(false)}
       />
     </PageShell>
   );

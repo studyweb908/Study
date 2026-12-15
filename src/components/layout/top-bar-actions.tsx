@@ -28,7 +28,7 @@ function timeAgo(iso: string) {
 
 export function TopBarActions() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, requestLogout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const {
     notifications,
@@ -161,8 +161,7 @@ export function TopBarActions() {
             <DropdownMenu.Item
               className={menuItem}
               onSelect={() => {
-                logout();
-                router.replace("/");
+                requestLogout();
               }}
             >
               <LogOut className="h-4 w-4" />

@@ -3,10 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
+import { callStudyAiJson, extractDocumentTextWithGemini } from "@/lib/server-ai";
+import {
+  buildWorkspaceReadmeMarkdown,
+  buildWorkspaceStudyGuideMarkdown,
+  sanitizeExportFilename,
+} from "@/lib/workspace-export";
 import {
   SUMMARY_FORMATS,
   type QuizQuestionType,
   type SummaryFormat,
+  type WorkspaceAnalysisRecord,
   type WorkspaceCardSummary,
   type WorkspaceColorKey,
   type WorkspaceDashboardOverview,
@@ -182,8 +189,23 @@ function mapFileType(mimetype: string, filename: string): string {
   return "Document";
 }
 
+function stripXmlTags(xml: string): string {
+  return xml
+    .replace(/<w:p[^>]*>/gi, "\n")
+    .replace(/<a:p[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
- * Extracts readable text from uploaded text/markdown/PDF files without external binaries.
+ * Extracts readable study text from text/markdown, DOCX, PPTX, PDF, and image files.
  */
 async function extractUploadedText(file: File): Promise<{ text: string; pageCount: number }> {
   const lower = file.name.toLowerCase();
@@ -198,12 +220,57 @@ async function extractUploadedText(file: File): Promise<{ text: string; pageCoun
   const buffer = Buffer.from(await file.arrayBuffer());
   const estimatedPages = Math.max(1, Math.ceil(buffer.length / 4500));
 
+  // Extract real XML text from DOCX archives
+  if (file.type.includes("wordprocessing") || lower.endsWith(".docx")) {
+    try {
+      const zip = await JSZip.loadAsync(buffer);
+      const docXml = zip.file("word/document.xml");
+      if (docXml) {
+        const cleaned = stripXmlTags(await docXml.async("text")).slice(0, 50_000);
+        if (cleaned.length >= 20) {
+          return {
+            text: cleaned,
+            pageCount: Math.max(1, Math.ceil(cleaned.length / 2200)),
+          };
+        }
+      }
+    } catch {
+      // Fall through to generic/AI extraction
+    }
+  }
+
+  // Extract real slide text from PPTX archives
+  if (file.type.includes("presentation") || lower.endsWith(".pptx")) {
+    try {
+      const zip = await JSZip.loadAsync(buffer);
+      const slideNames = Object.keys(zip.files)
+        .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
+        .sort((a, b) => {
+          const numA = parseInt(a.match(/\d+/)?.[0] || "0", 10);
+          const numB = parseInt(b.match(/\d+/)?.[0] || "0", 10);
+          return numA - numB;
+        });
+      const slides: string[] = [];
+      for (const slideName of slideNames.slice(0, 80)) {
+        const xml = await zip.file(slideName)!.async("text");
+        const slideText = stripXmlTags(xml);
+        if (slideText) slides.push(slideText);
+      }
+      const joined = slides.join("\n\n---\n\n").slice(0, 50_000);
+      if (joined.length >= 20) {
+        return { text: joined, pageCount: Math.max(1, slideNames.length) };
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // Extract text from PDFs (literal strings first, then Gemini multimodal OCR fallback)
   if (file.type === "application/pdf" || lower.endsWith(".pdf")) {
     const latin = buffer.toString("latin1");
     const pageMatches = latin.match(/\/Type\s*\/Page\b/g);
     const pdfPages = pageMatches ? Math.max(1, pageMatches.length) : estimatedPages;
 
-    // Extract text literals inside PDF text blocks (BT ... ET) or parenthesized strings
     const chunks: string[] = [];
     const literalRegex = /\(([^()\\]{3,300}|(?:\\.|[^()\\]){3,300})\)/g;
     let match: RegExpExecArray | null;
@@ -223,6 +290,15 @@ async function extractUploadedText(file: File): Promise<{ text: string; pageCoun
       }
     }
     const extracted = chunks.join(" ").slice(0, 40_000).trim();
+    if (extracted.length >= 60) {
+      return { text: extracted, pageCount: pdfPages };
+    }
+
+    const aiPdfText = await extractDocumentTextWithGemini(buffer, "application/pdf", file.name);
+    if (aiPdfText) {
+      return { text: aiPdfText, pageCount: pdfPages };
+    }
+
     return {
       text:
         extracted.length >= 25
@@ -230,6 +306,15 @@ async function extractUploadedText(file: File): Promise<{ text: string; pageCoun
           : `Uploaded PDF document: "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB, ${pdfPages} pages).`,
       pageCount: pdfPages,
     };
+  }
+
+  // Extract readable study notes from uploaded images via Gemini vision
+  if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(lower)) {
+    const mime = file.type.startsWith("image/") ? file.type : "image/png";
+    const aiImageText = await extractDocumentTextWithGemini(buffer, mime, file.name);
+    if (aiImageText) {
+      return { text: aiImageText, pageCount: 1 };
+    }
   }
 
   return {
@@ -528,87 +613,37 @@ function toCardSummary(detail: WorkspaceDetailPayload): WorkspaceCardSummary {
   };
 }
 
-// ---- Strict OpenRouter AI Helper (never returns dummy placeholder content on failure) ----
+// ---- Unified Workspace AI Helper (Gemini primary, OpenRouter fallback, never returns dummy data) ----
 
 async function callWorkspaceAiJson<T>(
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 2200
 ): Promise<T> {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) {
+  const hasProvider = Boolean(
+    process.env.GEMINI_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim()
+  );
+  if (!hasProvider) {
     throw new WorkspaceAiError(
       503,
-      "AI generation requires OPENROUTER_API_KEY to be configured on the server."
+      "AI generation requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server."
     );
   }
 
-  let res: Response;
-  try {
-    res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "X-Title": "StudyWeb Workspace",
-      },
-      body: JSON.stringify({
-        model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash-lite",
-        max_tokens: maxTokens,
-        temperature: 0.45,
-        messages: [
-          {
-            role: "system",
-            content: `${systemPrompt}\n\nIMPORTANT: Return ONLY valid JSON with no markdown fences and no surrounding commentary.`,
-          },
-          { role: "user", content: userPrompt.slice(0, 14_000) },
-        ],
-      }),
-    });
-  } catch {
+  const result = await callStudyAiJson<T>(
+    `${systemPrompt}\n\nIMPORTANT: Return ONLY valid JSON with no markdown fences and no surrounding commentary.`,
+    userPrompt.slice(0, 14_000),
+    maxTokens
+  );
+
+  if (!result) {
     throw new WorkspaceAiError(
       502,
-      "Could not reach the AI service. Please check your connection and try again."
+      "The AI service could not generate structured study content right now. Please retry."
     );
   }
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    console.error("[Workspace AI HTTP error]", res.status, errText.slice(0, 240));
-    throw new WorkspaceAiError(
-      502,
-      "The AI provider returned an error while generating study content. Please retry."
-    );
-  }
-
-  const payload = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const raw = payload.choices?.[0]?.message?.content?.trim() || "";
-  if (!raw) {
-    throw new WorkspaceAiError(502, "The AI service returned an empty response. Please retry.");
-  }
-
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end === -1 || end <= start) {
-    throw new WorkspaceAiError(
-      502,
-      "The AI response could not be parsed as structured study data. Please retry."
-    );
-  }
-  try {
-    return JSON.parse(cleaned.slice(start, end + 1)) as T;
-  } catch {
-    throw new WorkspaceAiError(
-      502,
-      "The AI returned malformed JSON. Please retry generation."
-    );
-  }
+  return result;
 }
 
 class WorkspaceAiError extends Error {
@@ -616,6 +651,97 @@ class WorkspaceAiError extends Error {
   constructor(status: number, message: string) {
     super(message);
     this.status = status;
+  }
+}
+
+async function runWorkspaceAnalysis(
+  workspace: WorkspaceRecord,
+  detail: WorkspaceDetailPayload,
+  envelope: UserWorkspaceEnvelope,
+  db: DbAdapter,
+  user: DbUser
+): Promise<WorkspaceAnalysisRecord> {
+  const sourceBlocks = detail.notes
+    .filter((n) => n.content.trim().length > 0)
+    .slice(0, 8)
+    .map((n) => `Material "${n.title}" (${n.fileType}):\n${n.content.slice(0, 3200)}`);
+
+  if (sourceBlocks.length === 0) {
+    throw new WorkspaceAiError(
+      400,
+      "Upload a file, save a link, or paste study notes first so StudyWeb can analyze your workspace."
+    );
+  }
+
+  const ai = await callWorkspaceAiJson<{
+    overview?: string;
+    keyTopics?: string[];
+    recommendedFocus?: string[];
+  }>(
+    `You are StudyWeb's academic material analyzer. Read the student's workspace notes/materials and produce a structured analysis that prepares the workspace for generating summaries, quizzes, flashcards, and mind maps.
+Return JSON:
+{
+  "overview": "2-3 clear sentences synthesizing what the study materials cover.",
+  "keyTopics": ["4 to 7 concise core concepts or themes found in the material"],
+  "recommendedFocus": ["3 to 4 actionable study focus areas or high-yield exam takeaways"]
+}`,
+    `Workspace: ${workspace.name}${workspace.subject ? ` (${workspace.subject})` : ""}\n\n${sourceBlocks.join("\n\n---\n\n")}`,
+    1200
+  );
+
+  const overview =
+    typeof ai.overview === "string" && ai.overview.trim().length >= 15
+      ? ai.overview.trim().slice(0, 800)
+      : `Analyzed ${detail.notes.length} study material(s) in ${workspace.name}.`;
+  const keyTopics = Array.isArray(ai.keyTopics)
+    ? ai.keyTopics.map((t) => String(t).trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const recommendedFocus = Array.isArray(ai.recommendedFocus)
+    ? ai.recommendedFocus.map((f) => String(f).trim()).filter(Boolean).slice(0, 6)
+    : [];
+
+  const analysis: WorkspaceAnalysisRecord = {
+    overview,
+    keyTopics,
+    recommendedFocus,
+    materialCount: detail.notes.length,
+    analyzedAt: new Date().toISOString(),
+  };
+
+  workspace.analysis = analysis;
+  workspace.updatedAt = analysis.analyzedAt;
+  pushHistory(envelope, {
+    workspaceId: workspace.id,
+    activityType: "workspace_analyzed",
+    title: `${detail.notes.length} material${detail.notes.length === 1 ? "" : "s"} analyzed`,
+    action: "Workspace analyzed",
+    resourceType: "overview",
+  });
+  await saveEnvelope(db, user, envelope);
+  await db.addActivity(user.id, "Analyzed workspace", workspace.name);
+  return analysis;
+}
+
+async function ensureWorkspaceAnalysis(
+  workspace: WorkspaceRecord,
+  detail: WorkspaceDetailPayload,
+  envelope: UserWorkspaceEnvelope,
+  db: DbAdapter,
+  user: DbUser
+): Promise<WorkspaceAnalysisRecord | null> {
+  if (detail.notes.length === 0) return workspace.analysis ?? null;
+  const existing = workspace.analysis;
+  if (existing && existing.materialCount === detail.notes.length && existing.keyTopics.length > 0) {
+    return existing;
+  }
+  try {
+    return await runWorkspaceAnalysis(workspace, detail, envelope, db, user);
+  } catch (err) {
+    console.warn(
+      "[Workspace auto-analysis skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+    return existing ?? null;
   }
 }
 
@@ -677,12 +803,27 @@ function gradeWorkspaceQuestion(q: WorkspaceQuizQuestion, rawAnswer: string) {
 
 function resolveWorkspaceSourceContext(
   detail: WorkspaceDetailPayload,
-  input: { noteIds?: string[]; summaryId?: string; customText?: string }
+  input: {
+    noteIds?: string[];
+    summaryId?: string;
+    customText?: string;
+    chatContext?: string;
+    chatThreadTitle?: string;
+  }
 ): { sourceText: string; sourceTitle: string; sourceNoteId?: string; sourceSummaryId?: string } {
   const parts: string[] = [];
   let sourceTitle = detail.workspace.topic || detail.workspace.name;
   let sourceNoteId: string | undefined;
   let sourceSummaryId: string | undefined;
+
+  if (detail.workspace.analysis?.overview) {
+    const a = detail.workspace.analysis;
+    parts.push(
+      `Workspace Material Analysis:\n${a.overview}${
+        a.keyTopics.length ? `\nKey Topics: ${a.keyTopics.join(", ")}` : ""
+      }`
+    );
+  }
 
   if (input.summaryId) {
     const summary = detail.summaries.find((s) => s.id === input.summaryId);
@@ -708,8 +849,17 @@ function resolveWorkspaceSourceContext(
     parts.push(`Selected Study Text:\n${input.customText.trim()}`);
   }
 
+  if (input.chatContext?.trim()) {
+    const label = input.chatThreadTitle?.trim() || "Previous AI Tutor Chat";
+    parts.push(`Previous AI Tutor Conversation ("${label}"):\n${input.chatContext.trim().slice(0, 3500)}`);
+  }
+
   // If user didn't filter to a single source, gather all workspace notes + summaries
-  if (parts.length === 0) {
+  const hasDirectContent =
+    Boolean(input.summaryId) ||
+    (Array.isArray(input.noteIds) && input.noteIds.length > 0) ||
+    Boolean(input.customText?.trim());
+  if (!hasDirectContent) {
     for (const n of detail.notes.slice(0, 6)) {
       if (n.content.trim()) {
         parts.push(`Note "${n.title}":\n${n.content.slice(0, 3000)}`);
@@ -1336,11 +1486,23 @@ export async function handleWorkspaceRequest(
       return NextResponse.json({ success: true });
     }
 
-    // GET /api/workspaces/:id/export — Export workspace as ZIP archive
+    // POST /api/workspaces/:id/analyze — Analyze workspace materials before generating study assets
+    if (section === "analyze" && method === "POST") {
+      const detail = hydrateWorkspaceData(workspace, loaded);
+      const analysis = await runWorkspaceAnalysis(workspace, detail, envelope, db, user);
+      return NextResponse.json({ success: true, analysis, workspace });
+    }
+
+    // GET /api/workspaces/:id/export — Export complete study pack ZIP archive
     if (section === "export" && method === "GET") {
       const detail = hydrateWorkspaceData(workspace, loaded);
       const zip = new JSZip();
+      zip.file("README.md", buildWorkspaceReadmeMarkdown(detail));
+      zip.file("STUDY_GUIDE.md", buildWorkspaceStudyGuideMarkdown(detail));
       zip.file("workspace.json", JSON.stringify(detail.workspace, null, 2));
+      if (detail.workspace.analysis) {
+        zip.file("analysis.json", JSON.stringify(detail.workspace.analysis, null, 2));
+      }
       zip.file("notes.json", JSON.stringify(detail.notes, null, 2));
       zip.file("summaries.json", JSON.stringify(detail.summaries, null, 2));
       zip.file("quizzes.json", JSON.stringify(detail.quizzes, null, 2));
@@ -1349,12 +1511,12 @@ export async function handleWorkspaceRequest(
       zip.file("planner.json", JSON.stringify(detail.plannerTasks, null, 2));
 
       const zipBuf = await zip.generateAsync({ type: "nodebuffer" });
-      const safeName = workspace.name.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+      const filename = sanitizeExportFilename(workspace.name, "zip");
       return new NextResponse(new Uint8Array(zipBuf), {
         status: 200,
         headers: {
           "Content-Type": "application/zip",
-          "Content-Disposition": `attachment; filename="${safeName}_workspace.zip"`,
+          "Content-Disposition": `attachment; filename="${filename}"`,
         },
       });
     }
@@ -1830,6 +1992,7 @@ export async function handleWorkspaceRequest(
 
         const format = sanitizeSummaryFormat(body.format);
         const detail = hydrateWorkspaceData(workspace, loaded);
+        await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
         const { sourceText, sourceTitle, sourceNoteId } = resolveWorkspaceSourceContext(detail, {
           noteIds: body.noteIds,
           customText: body.customText,
@@ -1958,6 +2121,8 @@ Return JSON with keys:
           noteIds?: string[];
           summaryId?: string;
           customText?: string;
+          chatContext?: string;
+          chatThreadTitle?: string;
           difficulty?: "Easy" | "Medium" | "Hard";
           questionTypes?: QuizQuestionType[];
           questionCount?: number;
@@ -1973,11 +2138,14 @@ Return JSON with keys:
             : (["mcq", "true_false", "fill_blank", "short", "scenario", "conceptual"] as QuizQuestionType[]);
 
         const detail = hydrateWorkspaceData(workspace, loaded);
+        await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
         const { sourceText, sourceTitle, sourceNoteId, sourceSummaryId } =
           resolveWorkspaceSourceContext(detail, {
             noteIds: body.noteIds,
             summaryId: body.summaryId,
             customText: body.customText,
+            chatContext: body.chatContext,
+            chatThreadTitle: body.chatThreadTitle,
           });
 
         if (sourceText.trim().length < 20) {
@@ -2271,6 +2439,7 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
 
         const count = Math.max(4, Math.min(15, Number(body.cardCount) || 8));
         const detail = hydrateWorkspaceData(workspace, loaded);
+        await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
         const { sourceText, sourceTitle, sourceNoteId } = resolveWorkspaceSourceContext(detail, {
           noteIds: body.noteIds,
           summaryId: body.summaryId,
@@ -2732,6 +2901,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         }>(req);
 
         const detail = hydrateWorkspaceData(workspace, loaded);
+        await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
         const { sourceText, sourceTitle, sourceNoteId } = resolveWorkspaceSourceContext(detail, {
           noteIds: body.noteIds,
           summaryId: body.summaryId,

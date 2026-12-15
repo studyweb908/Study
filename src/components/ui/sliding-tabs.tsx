@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -24,10 +25,13 @@ export function SlidingTabs<T extends string>({
   items,
   value,
   onChange,
+  layoutId,
   ariaLabel = "Tabs",
   className,
   size = "md",
 }: SlidingTabsProps<T>) {
+  const prefersReduced = useReducedMotion();
+
   return (
     <div
       role="tablist"
@@ -48,21 +52,32 @@ export function SlidingTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              "relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
               size === "sm"
                 ? "min-h-9 px-3 py-1.5 text-xs"
                 : "min-h-10 px-4 py-2 text-sm",
               active
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                ? "text-[var(--primary-fg)]"
                 : "text-muted hover:text-foreground"
             )}
           >
-            {Icon ? <Icon className="h-3.5 w-3.5 shrink-0" /> : null}
-            <span>{item.label}</span>
+            {active ? (
+              <motion.span
+                layoutId={layoutId}
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 480, damping: 36 }
+                }
+                className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
+              />
+            ) : null}
+            {Icon ? <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" /> : null}
+            <span className="relative z-10">{item.label}</span>
             {typeof item.count === "number" ? (
               <span
                 className={cn(
-                  "font-mono text-[11px] tabular-nums",
+                  "relative z-10 font-mono text-[11px] tabular-nums",
                   active ? "opacity-85" : "opacity-65"
                 )}
               >

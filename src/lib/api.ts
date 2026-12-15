@@ -1,6 +1,7 @@
 import type {
   QuizQuestionType,
   SummaryFormat,
+  WorkspaceAnalysisRecord,
   WorkspaceCardSummary,
   WorkspaceColorKey,
   WorkspaceDashboardOverview,
@@ -323,10 +324,19 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  generateQuiz: (noteId: string, difficulty?: string) =>
+  generateQuiz: (
+    noteId?: string,
+    difficulty?: string,
+    options?: { chatContext?: string; chatThreadTitle?: string }
+  ) =>
     api<{ quiz: QuizRecord }>("/ai/generate-quiz", {
       method: "POST",
-      body: JSON.stringify({ noteId, difficulty }),
+      body: JSON.stringify({
+        noteId: noteId || undefined,
+        difficulty,
+        chatContext: options?.chatContext,
+        chatThreadTitle: options?.chatThreadTitle,
+      }),
     }),
   generateFlashcards: (noteId: string) =>
     api<{ set: FlashcardSetRecord }>("/ai/generate-flashcards", {
@@ -479,6 +489,14 @@ export const workspacesApi = {
     }>(`/workspaces${suffix}`);
   },
   get: (id: string) => api<WorkspaceDetailPayload>(`/workspaces/${id}`),
+  analyze: (workspaceId: string, body?: { force?: boolean }) =>
+    api<{ analysis: WorkspaceAnalysisRecord; workspace: WorkspaceRecord }>(
+      `/workspaces/${workspaceId}/analyze`,
+      {
+        method: "POST",
+        body: JSON.stringify(body || {}),
+      }
+    ),
   exportWorkspace: async (workspaceId: string, workspaceName: string) => {
     const token = getToken();
     const headers = new Headers();
@@ -489,7 +507,7 @@ export const workspacesApi = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${workspaceName.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_workspace.zip`;
+    a.download = `${workspaceName.replace(/[^a-z0-9]/gi, "_").toLowerCase()}_study_pack.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -638,6 +656,8 @@ export const workspacesApi = {
       noteIds?: string[];
       summaryId?: string;
       customText?: string;
+      chatContext?: string;
+      chatThreadTitle?: string;
       difficulty?: "Easy" | "Medium" | "Hard";
       questionTypes?: QuizQuestionType[];
       questionCount?: number;

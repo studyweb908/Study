@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogOut, X } from "lucide-react";
@@ -19,8 +19,7 @@ interface MobileSidebarProps {
 
 export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, requestLogout } = useAuth();
   const prevPathnameRef = useRef(pathname);
 
   useEffect(() => {
@@ -140,8 +139,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                 data-testid="mobile-sidebar-logout-button"
                 onClick={() => {
                   onClose();
-                  logout();
-                  router.replace("/");
+                  requestLogout();
                 }}
                 className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-500/15 dark:text-red-400"
               >
