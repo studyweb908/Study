@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  normalizeNoteFileType,
+  resolveJwtSecret,
+} from "@/lib/study-validation";
 import type {
   ApiUser,
   FlashcardSetRecord,
@@ -155,8 +159,10 @@ export function getSupabaseClient(): SupabaseClient {
 }
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET?.trim() || getState().fallbackSecret;
+  return resolveJwtSecret(process.env, getState().fallbackSecret);
 }
+
+export { normalizeNoteFileType, resolveJwtSecret };
 
 function base64UrlEncode(input: Buffer | string): string {
   return Buffer.from(input)
@@ -451,6 +457,20 @@ function throwSupabaseError(error: { code?: string; message?: string; details?: 
       code
     );
   }
+  if (code === "23514") {
+    throw new SupabaseAppError(
+      400,
+      `Invalid field value rejected by database constraint (${msg || "check violation"}).`,
+      code
+    );
+  }
+  if (code === "23503") {
+    throw new SupabaseAppError(
+      400,
+      "Referenced record does not exist or was already removed.",
+      code
+    );
+  }
   if (code === "22P02") {
     throw new SupabaseAppError(400, "Invalid identifier format.", code);
   }
@@ -575,7 +595,7 @@ export const supabaseDb = {
       .insert({
         user_id: input.userId,
         title: input.title,
-        file_type: input.fileType,
+        file_type: normalizeNoteFileType(input.fileType, input.title),
         file_url: input.fileUrl,
         page_count: input.pageCount,
         extracted_text: input.extractedText,

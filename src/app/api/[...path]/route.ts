@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   hashPasswordScrypt,
   isSupabaseConfigured,
+  normalizeNoteFileType,
   signJwt,
   signPasswordResetToken,
   supabaseDb,
@@ -25,10 +26,22 @@ import {
   type RateLimitState,
 } from "@/lib/public-validation";
 import {
+  attachGeneratedDeckToWorkspace,
+  attachGeneratedQuizToWorkspace,
+  extractUploadedText,
+  findWorkspaceIdForQuiz,
   handleWorkspaceRequest,
+  mapFileType,
+  prepareWorkspaceStudyContext,
   stripPrivatePreferences,
 } from "@/lib/workspace-server";
-import { callStudyAiJson } from "@/lib/server-ai";
+import {
+  callStudyAiJson,
+  getLastStudyAiError,
+  isStudyAiConfigured,
+  normalizeAiQuizQuestions,
+} from "@/lib/server-ai";
+import { gradeQuizAnswer } from "@/lib/study-validation";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -156,7 +169,7 @@ const memoryDb: DbAdapter = {
       _id: crypto.randomUUID(),
       userId: input.userId,
       title: input.title,
-      fileType: input.fileType,
+      fileType: normalizeNoteFileType(input.fileType, input.title),
       fileUrl: input.fileUrl,
       pageCount: input.pageCount,
       extractedText: input.extractedText,
@@ -441,9 +454,26 @@ async function getOrCreateDemoUser(db: DbAdapter): Promise<DbUser> {
   );
 }
 
+async function safeAddActivity(
+  db: DbAdapter,
+  userId: string,
+  action: string,
+  subject: string
+): Promise<void> {
+  try {
+    await db.addActivity(userId, action, subject);
+  } catch (err) {
+    console.warn(
+      "[StudyWeb activity log skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 async function resolveUser(req: NextRequest, db: DbAdapter): Promise<DbUser | null> {
   const auth = req.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  const token = match ? match[1].trim() : "";
   if (!token) return null;
   const payload = verifyJwt(token);
   if (!payload?.id) return null;
@@ -1267,22 +1297,16 @@ async function handleRequest(
         if (file.size > 15 * 1024 * 1024) {
           return NextResponse.json({ message: "File exceeds 15 MB limit." }, { status: 400 });
         }
-        const ext = (file.name.split(".").pop() || "TXT").toUpperCase();
-        let extractedText = "";
-        if (file.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(file.name)) {
-          extractedText = (await file.text()).slice(0, 40000);
-        } else {
-          extractedText = `Uploaded file: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB).`;
-        }
+        const { text: extractedText, pageCount } = await extractUploadedText(file);
         const note = await db.createNote({
           userId: user.id,
           title: titleInput || file.name.replace(/\.[^.]+$/, ""),
-          fileType: ext,
+          fileType: mapFileType(file.type, file.name),
           fileUrl: "",
-          pageCount: Math.max(1, Math.ceil(extractedText.length / 2200)),
+          pageCount,
           extractedText,
         });
-        await db.addActivity(user.id, "Uploaded note", note.title);
+        await safeAddActivity(db, user.id, "Uploaded note", note.title);
         return NextResponse.json({ note }, { status: 201 });
       }
       if (id && method === "DELETE") {
@@ -1310,27 +1334,94 @@ async function handleRequest(
         const body = (await req.json().catch(() => ({}))) as { answers?: string[] };
         const answers = Array.isArray(body.answers) ? body.answers : [];
         const results = quiz.questions.map((q, index) => {
-          const submitted = String(answers[index] || "").trim().toLowerCase();
+          const submitted = String(answers[index] || "");
           const expected = String(q.answer || "").trim();
-          const correct =
-            submitted.length > 0 &&
-            (submitted === expected.toLowerCase() ||
-              expected.toLowerCase().includes(submitted));
-          return { index, correct, points: correct ? 1 : 0, expected };
+          const graded = gradeQuizAnswer(
+            {
+              type: (q.type as "mcq" | "true_false" | "fill_blank" | "short" | "match" | "scenario" | "conceptual") || "short",
+              answer: expected,
+            },
+            submitted
+          );
+          return {
+            index,
+            correct: graded.correct,
+            points: graded.points,
+            expected,
+            explanation: q.explanation,
+          };
         });
-        const correctCount = results.filter((r) => r.correct).length;
-        const score = quiz.questions.length
-          ? Math.round((correctCount / quiz.questions.length) * 100)
-          : 0;
+        const totalPoints = results.reduce((sum, r) => sum + r.points, 0);
+        const score = results.length ? Math.round(totalPoints / results.length) : 0;
         const attempts = [...(quiz.attempts || []), { score, takenAt: new Date().toISOString() }];
         await db.updateQuiz(id, user.id, { attempts });
-        await db.addActivity(user.id, `Completed quiz (${score}%)`, quiz.title);
+        await safeAddActivity(db, user.id, `Completed quiz (${score}%)`, quiz.title);
         return NextResponse.json({ score, results });
       }
       if (id && sub === "regenerate" && method === "POST") {
         const quiz = await db.getQuiz(id, user.id);
         if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
-        return NextResponse.json({ quiz });
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI quiz regeneration requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const linkedWsId = await findWorkspaceIdForQuiz(db, user, quiz._id);
+        const wsCtx = linkedWsId
+          ? await prepareWorkspaceStudyContext(db, user, linkedWsId)
+          : null;
+        const note = quiz.noteId ? await db.getNote(quiz.noteId, user.id) : null;
+        const sourceText =
+          wsCtx?.sourceText ||
+          (note?.extractedText ? `Study Note "${note.title}":\n${note.extractedText}` : "") ||
+          `Topic: ${quiz.title}\nPrevious questions:\n${quiz.questions.map((q) => `- ${q.prompt} (Answer: ${q.answer})`).join("\n")}`;
+
+        const aiResult = await callStudyAiJson<{
+          questions?: {
+            type?: string;
+            prompt?: string;
+            options?: string[];
+            answer?: string;
+            explanation?: string;
+          }[];
+        }>(
+          `You are StudyWeb's expert assessment designer. Generate ${Math.max(5, quiz.questions.length)} brand-new ${quiz.difficulty}-level questions testing the same study material from fresh angles—do NOT repeat any previous question verbatim.
+Return ONLY valid JSON: {"questions": [{"type": "mcq" | "true_false" | "short", "prompt": string, "options"?: string[], "answer": string, "explanation": string}]}
+Rules:
+- For "mcq", include 4 distinct, plausible options and set "answer" to match one option verbatim.
+- For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
+- Include a concise "explanation" for every question.`,
+          `${sourceText.slice(0, 14000)}\n\nAvoid repeating these previous prompts:\n${quiz.questions.map((q) => `- ${q.prompt}`).join("\n")}`,
+          2600,
+          { thinkingLevel: "medium" }
+        );
+
+        const regenerated = normalizeAiQuizQuestions(
+          aiResult?.questions,
+          Math.max(5, quiz.questions.length)
+        );
+        if (regenerated.length === 0) {
+          return NextResponse.json(
+            { message: "Could not generate fresh quiz questions right now. Please retry." },
+            { status: 502 }
+          );
+        }
+
+        const updated = await db.updateQuiz(id, user.id, {
+          questions: regenerated.map((q) => ({
+            type: q.type,
+            prompt: q.prompt,
+            options: q.options,
+            answer: q.answer,
+            explanation: q.explanation,
+          })),
+        });
+        return NextResponse.json({ quiz: updated || quiz });
       }
     }
 
@@ -1591,62 +1682,159 @@ async function handleRequest(
         const body = (await req.json().catch(() => ({}))) as {
           text?: string;
           noteId?: string;
+          workspaceId?: string;
         };
-        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        const sourceText = (body.text || note?.extractedText || "").trim();
-        if (!sourceText) {
-          return NextResponse.json({ message: "Please provide text or select a note." }, { status: 400 });
+        const wsCtx = body.workspaceId
+          ? await prepareWorkspaceStudyContext(db, user, body.workspaceId)
+          : null;
+        if (body.workspaceId && !wsCtx) {
+          return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
         }
-        const sentences = sourceText
-          .split(/(?<=[.!?])\s+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 20);
+        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        const parts = [
+          wsCtx && wsCtx.materialCount > 0 ? wsCtx.sourceText : "",
+          note?.extractedText ? `Uploaded Document "${note.title}":\n${note.extractedText}` : "",
+          body.text?.trim() ? `Pasted Notes:\n${body.text.trim()}` : "",
+        ].filter(Boolean);
+        const sourceText = parts.join("\n\n---\n\n").trim();
+
+        if (sourceText.length < 15) {
+          return NextResponse.json(
+            { message: "Please provide study text, upload a file, or select a workspace with materials." },
+            { status: 400 }
+          );
+        }
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI Summariser requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const aiSummary = await callStudyAiJson<StudySummary>(
+          `You are StudyWeb's academic summariser. Analyze the provided study material and distill it into a crisp, exam-ready structured brief.
+Return ONLY valid JSON:
+{
+  "title": "Concise descriptive topic title",
+  "quickOverview": "2-3 sentence high-level synthesis explaining the big picture",
+  "keyPoints": ["5 to 7 concrete, exam-relevant takeaways grounded strictly in the material"],
+  "definitions": [{"term": "Key concept/term", "meaning": "Clear, accurate definition from the material"}],
+  "examTips": ["2 to 4 specific tips highlighting common exam traps, distinctions, or relationships"],
+  "rememberThis": "One memorable high-yield core takeaway sentence"
+}`,
+          sourceText.slice(0, 18000),
+          2400,
+          { thinkingLevel: "low" }
+        );
+
+        if (!aiSummary || (!aiSummary.quickOverview && !aiSummary.keyPoints?.length)) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `AI Summariser could not generate a study brief (${detail}). Please retry.`
+                : "AI Summariser could not generate a study brief right now. Please retry.",
+            },
+            { status: 502 }
+          );
+        }
+
         const summary: StudySummary = {
-          title: note?.title || "Study Summary",
-          quickOverview: sentences.slice(0, 2).join(" ") || sourceText.slice(0, 240),
-          keyPoints: sentences.slice(0, 5),
-          definitions: [],
-          examTips: ["Focus on cause-and-effect relationships and core definitions in the material."],
-          rememberThis: sentences[0] || sourceText.slice(0, 160),
+          title: aiSummary.title?.trim() || wsCtx?.sourceTitle || note?.title || "Study Brief",
+          quickOverview: aiSummary.quickOverview?.trim() || "",
+          keyPoints: Array.isArray(aiSummary.keyPoints)
+            ? aiSummary.keyPoints.map((p) => String(p).trim()).filter(Boolean).slice(0, 8)
+            : [],
+          definitions: Array.isArray(aiSummary.definitions)
+            ? aiSummary.definitions
+                .filter((d) => d && typeof d.term === "string" && typeof d.meaning === "string")
+                .map((d) => ({ term: d.term.trim(), meaning: d.meaning.trim() }))
+                .slice(0, 8)
+            : [],
+          examTips: Array.isArray(aiSummary.examTips)
+            ? aiSummary.examTips.map((t) => String(t).trim()).filter(Boolean).slice(0, 6)
+            : [],
+          rememberThis: aiSummary.rememberThis?.trim() || "",
         };
-        await db.addActivity(user.id, "Generated summary", summary.title || "Summary");
+        await safeAddActivity(db, user.id, "Generated summary", summary.title || "Summary");
         return NextResponse.json({ summary, format: "structured" });
       }
 
       if (id === "generate-quiz") {
         const body = (await req.json().catch(() => ({}))) as {
+          workspaceId?: string;
           noteId?: string;
           difficulty?: string;
+          questionCount?: number;
           chatContext?: string;
           chatThreadTitle?: string;
         };
-        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        const chatContext = typeof body.chatContext === "string" ? body.chatContext.trim().slice(0, 4500) : "";
+        const chatContext =
+          typeof body.chatContext === "string" ? body.chatContext.trim().slice(0, 4500) : "";
         const chatThreadTitle =
           typeof body.chatThreadTitle === "string" && body.chatThreadTitle.trim()
             ? body.chatThreadTitle.trim().slice(0, 100)
             : "AI Tutor Chat";
 
-        if (!note && chatContext.length < 20) {
+        let wsCtx: Awaited<ReturnType<typeof prepareWorkspaceStudyContext>> = null;
+        if (body.workspaceId) {
+          wsCtx = await prepareWorkspaceStudyContext(db, user, body.workspaceId, {
+            chatContext: chatContext || undefined,
+            chatThreadTitle,
+          });
+          if (!wsCtx) {
+            return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
+          }
+          if (wsCtx.materialCount === 0 && chatContext.length < 20) {
+            return NextResponse.json(
+              {
+                message: `Workspace "${wsCtx.workspace.name}" has no study materials yet. Upload a file or paste notes in that workspace first.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        const note = !wsCtx && body.noteId ? await db.getNote(body.noteId, user.id) : null;
+
+        if (!wsCtx && !note && chatContext.length < 20) {
           return NextResponse.json(
-            { message: "Select a note or a previous AI Tutor conversation first." },
+            { message: "Select a workspace or a previous AI Tutor conversation first." },
             { status: 400 }
+          );
+        }
+
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI quiz generation requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
           );
         }
 
         const difficulty =
           body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
+        const questionCount = Math.max(4, Math.min(10, Number(body.questionCount) || 6));
 
         const sourceBlocks: string[] = [];
-        if (note) {
-          sourceBlocks.push(
-            `Study Note "${note.title}":\n${(note.extractedText || "").slice(0, 8000)}`
-          );
-        }
-        if (chatContext.length >= 20) {
-          sourceBlocks.push(
-            `Previous AI Tutor Discussion ("${chatThreadTitle}"):\n${chatContext}`
-          );
+        if (wsCtx) {
+          sourceBlocks.push(wsCtx.sourceText);
+        } else {
+          if (note) {
+            sourceBlocks.push(
+              `Study Note "${note.title}":\n${(note.extractedText || "").slice(0, 10000)}`
+            );
+          }
+          if (chatContext.length >= 20) {
+            sourceBlocks.push(
+              `Previous AI Tutor Discussion ("${chatThreadTitle}"):\n${chatContext}`
+            );
+          }
         }
         const combinedSource = sourceBlocks.join("\n\n---\n\n");
 
@@ -1657,67 +1845,51 @@ async function handleRequest(
             prompt?: string;
             options?: string[];
             answer?: string;
+            explanation?: string;
           }[];
         }>(
-          `You are StudyWeb's quiz designer. Generate 5 focused ${difficulty}-level practice questions strictly grounded in the student's study material and previous AI Tutor conversation.
-Return JSON: {"title": string, "questions": [{"type": "mcq" | "true_false" | "short", "prompt": string, "options"?: string[], "answer": string}]}
-Rules:
-- For "mcq", include 4 plausible options and set "answer" to match one option verbatim.
+          `You are StudyWeb's expert university-level quiz designer. Carefully analyze the student's workspace study materials (key concepts, mechanisms, definitions, distinctions, and applications) and create ${questionCount} thoughtful, topic-specific ${difficulty}-level practice questions.
+Return ONLY valid JSON:
+{
+  "title": "Descriptive quiz title reflecting the specific topics tested",
+  "questions": [
+    {
+      "type": "mcq" | "true_false" | "short",
+      "prompt": "Clear, unambiguous question testing real understanding (never generic filler like 'Explain concept 1')",
+      "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+      "answer": "Exact full text of the correct option (or 'True'/'False', or concise model answer for short)",
+      "explanation": "Concise 1-2 sentence explanation of why the answer is correct"
+    }
+  ]
+}
+Strict Rules:
+- Include a mix of mostly "mcq" (4 plausible, distinct options with realistic domain distractors) plus 1-2 "true_false" or "short" questions.
+- For "mcq", set "answer" to match one of the 4 options verbatim (not just "A" or "B").
 - For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
-- Directly test concepts discussed in the previous AI Tutor chat when provided.`,
-          combinedSource,
-          1800
+- Never copy raw sentences as lazy prompts; test reasoning, cause-and-effect, comparisons, and application.`,
+          combinedSource.slice(0, 18000),
+          2800,
+          { thinkingLevel: "medium" }
         );
 
-        let questions: QuizRecord["questions"] = [];
-        if (aiResult && Array.isArray(aiResult.questions)) {
-          questions = aiResult.questions
-            .filter(
-              (q) =>
-                q &&
-                typeof q.prompt === "string" &&
-                q.prompt.trim().length >= 8 &&
-                typeof q.answer === "string" &&
-                q.answer.trim().length > 0
-            )
-            .slice(0, 8)
-            .map((q) => {
-              const type =
-                q.type === "mcq" || q.type === "true_false" || q.type === "short"
-                  ? q.type
-                  : Array.isArray(q.options) && q.options.length >= 2
-                    ? "mcq"
-                    : "short";
-              return {
-                type,
-                prompt: q.prompt!.trim(),
-                options:
-                  type === "true_false"
-                    ? ["True", "False"]
-                    : Array.isArray(q.options) && q.options.length >= 2
-                      ? q.options.map(String)
-                      : undefined,
-                answer: q.answer!.trim(),
-              };
-            });
+        const normalized = normalizeAiQuizQuestions(aiResult?.questions, questionCount);
+        if (normalized.length === 0) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `AI could not analyze the study material into valid quiz questions (${detail}). Please retry.`
+                : "AI could not analyze the study material into valid quiz questions right now. Please check your workspace materials and retry.",
+            },
+            { status: 502 }
+          );
         }
 
-        if (questions.length === 0) {
-          const fallbackText = note?.extractedText || chatContext;
-          const sentences = fallbackText
-            .split(/(?<=[.!?])\s+|\n+/)
-            .map((s) => s.trim())
-            .filter((s) => s.length > 22);
-          const topicLabel = note ? note.title : chatThreadTitle;
-          questions = (sentences.length ? sentences : [topicLabel]).slice(0, 5).map((s, idx) => ({
-            type: "short",
-            prompt: `Explain concept ${idx + 1} from "${topicLabel}": "${s.slice(0, 120)}"`,
-            answer: s,
-          }));
-        }
-
-        const defaultTitle =
-          note && chatContext.length >= 20
+        const defaultTitle = wsCtx
+          ? chatContext.length >= 20
+            ? `${wsCtx.sourceTitle} + Chat Quiz`
+            : `${wsCtx.sourceTitle} Practice Quiz`
+          : note && chatContext.length >= 20
             ? `${note.title} + Chat Quiz`
             : note
               ? `${note.title} Quiz`
@@ -1725,37 +1897,156 @@ Rules:
 
         const quiz = await db.createQuiz({
           userId: user.id,
-          noteId: note?._id,
+          noteId: wsCtx?.sourceNoteId || note?._id,
           title: (aiResult?.title?.trim() || defaultTitle).slice(0, 160),
           difficulty,
-          questions,
+          questions: normalized.map((q) => ({
+            type: q.type,
+            prompt: q.prompt,
+            options: q.options,
+            answer: q.answer,
+            explanation: q.explanation,
+          })),
         });
-        await db.addActivity(user.id, "Generated quiz", quiz.title);
+
+        if (wsCtx) {
+          await attachGeneratedQuizToWorkspace(
+            db,
+            user,
+            wsCtx.workspace.id,
+            quiz._id,
+            quiz.title,
+            normalized,
+            wsCtx.sourceNoteId
+          );
+        }
+
+        await safeAddActivity(db, user.id, "Generated quiz", quiz.title);
         return NextResponse.json({ quiz }, { status: 201 });
       }
 
       if (id === "generate-flashcards") {
-        const body = (await req.json().catch(() => ({}))) as { noteId?: string };
-        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
-        const sentences = (note.extractedText || "")
-          .split(/(?<=[.!?])\s+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 20);
-        const cards: FlashcardSetRecord["cards"] = (sentences.length ? sentences : [note.title])
-          .slice(0, 6)
-          .map((s, i) => ({
-            question: `Key concept #${i + 1} from ${note.title}`,
-            answer: s,
-            difficulty: "medium",
+        const body = (await req.json().catch(() => ({}))) as {
+          workspaceId?: string;
+          noteId?: string;
+          cardCount?: number;
+        };
+
+        let wsCtx: Awaited<ReturnType<typeof prepareWorkspaceStudyContext>> = null;
+        if (body.workspaceId) {
+          wsCtx = await prepareWorkspaceStudyContext(db, user, body.workspaceId);
+          if (!wsCtx) {
+            return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
+          }
+          if (wsCtx.materialCount === 0) {
+            return NextResponse.json(
+              {
+                message: `Workspace "${wsCtx.workspace.name}" has no study materials yet. Upload a file or paste notes in that workspace first.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        const note = !wsCtx && body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        if (!wsCtx && !note) {
+          return NextResponse.json(
+            { message: "Please select a workspace first." },
+            { status: 400 }
+          );
+        }
+
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI flashcard generation requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const cardCount = Math.max(4, Math.min(14, Number(body.cardCount) || 8));
+        const sourceText = wsCtx
+          ? wsCtx.sourceText
+          : `Study Note "${note!.title}":\n${(note!.extractedText || "").slice(0, 12000)}`;
+        const sourceTitle = wsCtx ? wsCtx.sourceTitle : note!.title;
+
+        const aiResult = await callStudyAiJson<{
+          name?: string;
+          cards?: { question?: string; answer?: string; difficulty?: string }[];
+        }>(
+          `You are StudyWeb's active-recall flashcard designer. Analyze the student's workspace study material and create ${cardCount} crisp, high-yield flashcards.
+Return ONLY valid JSON:
+{
+  "name": "Concise deck title reflecting the topic",
+  "cards": [
+    {
+      "question": "Clear, specific active-recall prompt or concept question (never 'Key concept #1')",
+      "answer": "Concise, accurate answer grounded strictly in the material (1-3 sentences max)",
+      "difficulty": "easy" | "medium" | "hard"
+    }
+  ]
+}
+Rules:
+- Each card should test one focused term, mechanism, formula, comparison, or cause-and-effect fact from the material.
+- Avoid duplicating concepts across cards.`,
+          sourceText.slice(0, 16000),
+          2400,
+          { thinkingLevel: "low" }
+        );
+
+        const cards: FlashcardSetRecord["cards"] = (
+          Array.isArray(aiResult?.cards) ? aiResult.cards : []
+        )
+          .filter(
+            (c) =>
+              c &&
+              typeof c.question === "string" &&
+              c.question.trim().length >= 5 &&
+              typeof c.answer === "string" &&
+              c.answer.trim().length >= 2
+          )
+          .slice(0, cardCount)
+          .map((c) => ({
+            question: c.question!.trim(),
+            answer: c.answer!.trim(),
+            difficulty:
+              c.difficulty === "easy" || c.difficulty === "hard" ? c.difficulty : "medium",
           }));
+
+        if (cards.length === 0) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `AI could not generate flashcards (${detail}). Please retry.`
+                : "AI could not generate flashcards from your workspace material right now. Please retry.",
+            },
+            { status: 502 }
+          );
+        }
+
         const set = await db.createFlashcardSet({
           userId: user.id,
-          noteId: note._id,
-          name: `${note.title} Deck`,
+          noteId: wsCtx?.sourceNoteId || note?._id,
+          name: (aiResult?.name?.trim() || `${sourceTitle} Deck`).slice(0, 140),
           cards,
         });
-        await db.addActivity(user.id, "Generated flashcards", set.name);
+
+        if (wsCtx) {
+          await attachGeneratedDeckToWorkspace(
+            db,
+            user,
+            wsCtx.workspace.id,
+            set._id,
+            set.name,
+            cards,
+            wsCtx.sourceNoteId
+          );
+        }
+
+        await safeAddActivity(db, user.id, "Generated flashcards", set.name);
         return NextResponse.json({ set }, { status: 201 });
       }
 

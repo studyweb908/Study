@@ -3,7 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
-import { callStudyAiJson, extractDocumentTextWithGemini } from "@/lib/server-ai";
+import {
+  callStudyAiJson,
+  extractDocumentTextWithGemini,
+  normalizeAiQuizQuestions,
+  type StudyAiJsonOptions,
+} from "@/lib/server-ai";
+import { gradeQuizAnswer } from "@/lib/study-validation";
 import {
   buildWorkspaceReadmeMarkdown,
   buildWorkspaceStudyGuideMarkdown,
@@ -170,7 +176,7 @@ function mapToDbTaskStatus(status: WorkspaceTaskStatus): "Pending" | "In Progres
   return "Pending";
 }
 
-function mapFileType(mimetype: string, filename: string): string {
+export function mapFileType(mimetype: string, filename: string): string {
   const lower = filename.toLowerCase();
   if (mimetype === "application/pdf" || lower.endsWith(".pdf")) return "PDF";
   if (
@@ -207,7 +213,7 @@ function stripXmlTags(xml: string): string {
 /**
  * Extracts readable study text from text/markdown, DOCX, PPTX, PDF, and image files.
  */
-async function extractUploadedText(file: File): Promise<{ text: string; pageCount: number }> {
+export async function extractUploadedText(file: File): Promise<{ text: string; pageCount: number }> {
   const lower = file.name.toLowerCase();
   if (file.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(lower)) {
     const raw = (await file.text()).trim();
@@ -357,20 +363,42 @@ function readEnvelopeFromUser(user: DbUser): UserWorkspaceEnvelope {
   };
 }
 
+async function safeAddActivity(
+  db: DbAdapter,
+  userId: string,
+  action: string,
+  subject: string
+): Promise<void> {
+  try {
+    await db.addActivity(userId, action, subject);
+  } catch (err) {
+    console.warn(
+      "[StudyWeb workspace activity log skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
 async function saveEnvelope(
   db: DbAdapter,
   user: DbUser,
   envelope: UserWorkspaceEnvelope
 ): Promise<void> {
+  if (envelope.history.length > 200) {
+    envelope.history = envelope.history.slice(0, 200);
+  }
   const latestUser = (await db.findUserById(user.id)) || user;
   const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
   const nextPrefs = {
     ...currentPrefs,
     _workspaceStore: envelope,
   };
-  await db.updateUser(user.id, {
+  const updated = await db.updateUser(user.id, {
     preferences: nextPrefs as DbUser["preferences"],
   });
+  if (!updated) {
+    throw new Error("Could not persist workspace changes for your account.");
+  }
   user.preferences = nextPrefs as DbUser["preferences"];
 }
 
@@ -383,7 +411,7 @@ function pushHistory(
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
   };
-  envelope.history = [item, ...envelope.history].slice(0, 300);
+  envelope.history = [item, ...envelope.history].slice(0, 200);
   const ws = envelope.workspaces.find((w) => w.id === entry.workspaceId);
   if (ws) {
     ws.updatedAt = item.createdAt;
@@ -618,7 +646,8 @@ function toCardSummary(detail: WorkspaceDetailPayload): WorkspaceCardSummary {
 async function callWorkspaceAiJson<T>(
   systemPrompt: string,
   userPrompt: string,
-  maxTokens = 2200
+  maxTokens = 2400,
+  options: StudyAiJsonOptions = {}
 ): Promise<T> {
   const hasProvider = Boolean(
     process.env.GEMINI_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim()
@@ -632,8 +661,9 @@ async function callWorkspaceAiJson<T>(
 
   const result = await callStudyAiJson<T>(
     `${systemPrompt}\n\nIMPORTANT: Return ONLY valid JSON with no markdown fences and no surrounding commentary.`,
-    userPrompt.slice(0, 14_000),
-    maxTokens
+    userPrompt.slice(0, 18_000),
+    maxTokens,
+    options
   );
 
   if (!result) {
@@ -646,7 +676,7 @@ async function callWorkspaceAiJson<T>(
   return result;
 }
 
-class WorkspaceAiError extends Error {
+export class WorkspaceAiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
@@ -718,7 +748,7 @@ Return JSON:
     resourceType: "overview",
   });
   await saveEnvelope(db, user, envelope);
-  await db.addActivity(user.id, "Analyzed workspace", workspace.name);
+  await safeAddActivity(db, user.id, "Analyzed workspace", workspace.name);
   return analysis;
 }
 
@@ -753,52 +783,8 @@ async function readJsonBody<T = Record<string, unknown>>(req: NextRequest): Prom
   }
 }
 
-function gradeWorkspaceQuestion(q: WorkspaceQuizQuestion, rawAnswer: string) {
-  const given = (rawAnswer || "").trim().toLowerCase();
-  const expected = (q.answer || "").trim().toLowerCase();
-
-  if (q.type === "mcq" || q.type === "true_false") {
-    const correct = given === expected;
-    return { correct, points: correct ? 100 : 0 };
-  }
-
-  if (q.type === "fill_blank") {
-    const correct =
-      given.length > 0 &&
-      (given === expected || expected.includes(given) && given.length >= Math.min(3, expected.length));
-    return { correct, points: correct ? 100 : 0 };
-  }
-
-  if (q.type === "match" && q.matchPairs?.length) {
-    // Compare normalized semicolon-separated or JSON mapping
-    const expectedPairs = q.matchPairs.map((p) => `${p.left.trim().toLowerCase()}=${p.right.trim().toLowerCase()}`);
-    const matched = expectedPairs.filter((pair) => given.includes(pair)).length;
-    const points = Math.round((matched / expectedPairs.length) * 100);
-    return { correct: points >= 80, points };
-  }
-
-  // Short / scenario / conceptual: keyword overlap scoring against expected model answer
-  if (!given) return { correct: false, points: 0 };
-  if (given === expected) return { correct: true, points: 100 };
-
-  const stopWords = new Set([
-    "the", "and", "for", "that", "this", "with", "from", "are", "was", "were", "have", "has", "into", "about", "when", "what", "which", "their", "they", "them", "your", "more", "than", "then",
-  ]);
-  const expectedTokens = [
-    ...new Set(
-      expected
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 4 && !stopWords.has(w))
-    ),
-  ];
-  if (expectedTokens.length === 0) {
-    const ok = given.length >= 6;
-    return { correct: ok, points: ok ? 100 : 0 };
-  }
-  const hits = expectedTokens.filter((tok) => given.includes(tok)).length;
-  const ratio = hits / Math.min(expectedTokens.length, 6);
-  const points = Math.min(100, Math.round(ratio * 100));
-  return { correct: points >= 60, points };
+export function gradeWorkspaceQuestion(q: WorkspaceQuizQuestion, rawAnswer: string) {
+  return gradeQuizAnswer(q, rawAnswer);
 }
 
 function resolveWorkspaceSourceContext(
@@ -1391,7 +1377,7 @@ export async function handleWorkspaceRequest(
       }
 
       await saveEnvelope(db, user, envelope);
-      await db.addActivity(user.id, "Created workspace", workspace.name);
+      await safeAddActivity(db, user.id, "Created workspace", workspace.name);
 
       return NextResponse.json({ success: true, workspace }, { status: 201 });
     }
@@ -1463,7 +1449,8 @@ export async function handleWorkspaceRequest(
     if (!section && method === "DELETE") {
       const detail = hydrateWorkspaceData(workspace, loaded);
 
-      await Promise.all([
+      // Use allSettled so an already-deleted or failing child record never blocks deleting the workspace
+      await Promise.allSettled([
         ...detail.notes.map((n) => db.deleteNote(n.id, user.id)),
         ...detail.quizzes.map((q) => db.deleteQuiz(q.id, user.id)),
         ...detail.flashcardDecks.map((d) => db.deleteFlashcardSet(d.id, user.id)),
@@ -1482,7 +1469,7 @@ export async function handleWorkspaceRequest(
       envelope.workspaces = envelope.workspaces.filter((w) => w.id !== workspace.id);
 
       await saveEnvelope(db, user, envelope);
-      await db.addActivity(user.id, "Deleted workspace", workspace.name);
+      await safeAddActivity(db, user.id, "Deleted workspace", workspace.name);
       return NextResponse.json({ success: true });
     }
 
@@ -1706,7 +1693,7 @@ export async function handleWorkspaceRequest(
         const created = await db.createNote({
           userId: user.id,
           title: siteTitle,
-          fileType: "Web Link",
+          fileType: "Document",
           fileUrl: urlStr,
           pageCount,
           extractedText,
@@ -1730,7 +1717,7 @@ export async function handleWorkspaceRequest(
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Added web link", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Added web link", `${workspace.name}: ${created.title}`);
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -1798,7 +1785,7 @@ export async function handleWorkspaceRequest(
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Uploaded material", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Uploaded material", `${workspace.name}: ${created.title}`);
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -2070,7 +2057,7 @@ Return JSON with keys:
           resourceId: summary.id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Generated summary", `${workspace.name}: ${summary.title}`);
+        await safeAddActivity(db, user.id, "Generated summary", `${workspace.name}: ${summary.title}`);
         return NextResponse.json({ success: true, summary }, { status: 201 });
       }
 
@@ -2169,50 +2156,27 @@ Return JSON with keys:
             explanation?: string;
           }[];
         }>(
-          `You are StudyWeb's assessment designer. Generate ${count} original, topic-specific ${difficulty} quiz questions strictly from the student's workspace material.
+          `You are StudyWeb's expert university-level assessment designer. First carefully analyze the student's workspace materials (identifying mechanisms, definitions, cause-and-effect relationships, comparisons, edge cases, and practical applications), then write ${count} deeply grounded, original ${difficulty}-level quiz questions.
 Allowed question types for this quiz: ${requestedTypes.join(", ")}.
-Rules:
-- Vary question openings naturally; NEVER repeat boilerplate phrasing like "What is the primary focus of...".
-- Every question must test concrete concepts, facts, or reasoning from the provided material.
-- For "mcq", provide exactly 4 plausible options and set "answer" to match one option verbatim.
-- For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
-- For "fill_blank", include "____" in "prompt" and set "answer" to the missing term/phrase.
+Strict Quality Rules:
+- Every question MUST test genuine comprehension, application, or synthesis of specific facts/concepts from the material—NEVER copy sentences blindly or write generic "Explain concept #1" / "What is the primary focus of..." filler.
+- Vary cognitive level (recall, conceptual contrast, why/how reasoning, scenario application) appropriate to "${difficulty}" difficulty.
+- For "mcq", write 4 distinct, plausible options (similar length/style, realistic distractors from the domain, no "All of the above") and set "answer" to match the exact full text of the correct option verbatim.
+- For "true_false", write a clear factual or conceptual claim, set "options" to ["True", "False"], and set "answer" to "True" or "False".
+- For "fill_blank", include "____" in "prompt" for a key domain term and set "answer" to the exact term/phrase.
 - For "match", provide "matchPairs": array of 3-4 {"left": string, "right": string} pairs and set "answer" to "left1=right1; left2=right2; ...".
-- For "short", "scenario", and "conceptual", provide a clear expected answer in "answer".
-- Every question MUST include a concise "explanation" explaining why the answer is correct.
+- For "short", "scenario", and "conceptual", provide a crisp, accurate model answer in "answer".
+- Every question MUST include a concise "explanation" explaining why the answer is right and clarifying common misconceptions.
 Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "matchPairs"?, "answer", "explanation"}]}`,
           `Material:\n${sourceText}`,
-          2600
+          3200,
+          { thinkingLevel: "medium" }
         );
 
-        const validQuestions: WorkspaceQuizQuestion[] = (Array.isArray(ai.questions) ? ai.questions : [])
-          .filter((q) => q && typeof q.prompt === "string" && q.prompt.trim().length >= 8 && typeof q.answer === "string" && q.answer.trim().length > 0)
-          .map((q) => {
-            const type: QuizQuestionType = VALID_Q_TYPES.has(q.type as QuizQuestionType)
-              ? (q.type as QuizQuestionType)
-              : "mcq";
-            const options =
-              type === "true_false"
-                ? ["True", "False"]
-                : Array.isArray(q.options) && q.options.length >= 2
-                  ? q.options.map(String)
-                  : undefined;
-            const matchPairs =
-              type === "match" && Array.isArray(q.matchPairs)
-                ? q.matchPairs
-                    .filter((p) => p && p.left && p.right)
-                    .map((p) => ({ left: String(p.left), right: String(p.right) }))
-                : undefined;
-            return {
-              id: crypto.randomUUID(),
-              type,
-              prompt: q.prompt!.trim(),
-              options,
-              matchPairs,
-              answer: q.answer!.trim(),
-              explanation: typeof q.explanation === "string" ? q.explanation.trim() : "",
-            };
-          });
+        const validQuestions: WorkspaceQuizQuestion[] = normalizeAiQuizQuestions(
+          ai.questions,
+          count
+        );
 
         if (validQuestions.length === 0) {
           throw new WorkspaceAiError(
@@ -2235,6 +2199,7 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
             prompt: q.prompt,
             options: q.options,
             answer: q.answer,
+            explanation: q.explanation,
           })),
         });
 
@@ -2256,7 +2221,7 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Generated quiz", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Generated quiz", `${workspace.name}: ${created.title}`);
 
         const quiz: WorkspaceQuizRecord = {
           id: created._id,
@@ -3123,6 +3088,142 @@ export function stripPrivatePreferences(
   const clean = { ...(prefs as Record<string, unknown>) };
   delete clean._workspaceStore;
   return clean as DbUser["preferences"];
+}
+
+/**
+ * Loads a user-owned workspace, ensures its materials are analyzed, and returns
+ * the combined study context for standalone AI routes (/api/ai/generate-quiz,
+ * /api/ai/generate-flashcards, /api/ai/summarise, /api/quizzes/:id/regenerate).
+ */
+export async function prepareWorkspaceStudyContext(
+  db: DbAdapter,
+  user: DbUser,
+  workspaceId: string,
+  extra?: { chatContext?: string; chatThreadTitle?: string }
+): Promise<{
+  workspace: WorkspaceRecord;
+  sourceText: string;
+  sourceTitle: string;
+  sourceNoteId?: string;
+  materialCount: number;
+} | null> {
+  const loaded = await loadAndSyncEnvelope(db, user);
+  const { envelope } = loaded;
+  const workspace = envelope.workspaces.find(
+    (w) => w.id === workspaceId && w.userId === user.id
+  );
+  if (!workspace) return null;
+
+  const detail = hydrateWorkspaceData(workspace, loaded);
+  if (detail.notes.length > 0) {
+    await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
+  }
+  const ctx = resolveWorkspaceSourceContext(detail, {
+    chatContext: extra?.chatContext,
+    chatThreadTitle: extra?.chatThreadTitle,
+  });
+
+  return {
+    workspace,
+    sourceText: ctx.sourceText,
+    sourceTitle: workspace.name || ctx.sourceTitle,
+    sourceNoteId: ctx.sourceNoteId || detail.notes[0]?.id,
+    materialCount: detail.notes.length + detail.summaries.length,
+  };
+}
+
+export async function attachGeneratedQuizToWorkspace(
+  db: DbAdapter,
+  user: DbUser,
+  workspaceId: string,
+  quizId: string,
+  title: string,
+  questions: WorkspaceQuizQuestion[],
+  sourceNoteId?: string
+): Promise<void> {
+  const loaded = await loadAndSyncEnvelope(db, user);
+  const { envelope } = loaded;
+  const workspace = envelope.workspaces.find(
+    (w) => w.id === workspaceId && w.userId === user.id
+  );
+  if (!workspace) return;
+  const now = new Date().toISOString();
+  envelope.quizMeta[quizId] = {
+    workspaceId: workspace.id,
+    sourceNoteId,
+    questions,
+    attempts: [],
+    updatedAt: now,
+  };
+  pushHistory(envelope, {
+    workspaceId: workspace.id,
+    activityType: "quiz_created",
+    title,
+    action: "Quiz created",
+    resourceType: "quizzes",
+    resourceId: quizId,
+  });
+  await saveEnvelope(db, user, envelope);
+}
+
+export async function attachGeneratedDeckToWorkspace(
+  db: DbAdapter,
+  user: DbUser,
+  workspaceId: string,
+  deckId: string,
+  name: string,
+  cards: { question: string; answer: string; difficulty?: string }[],
+  sourceNoteId?: string
+): Promise<void> {
+  const loaded = await loadAndSyncEnvelope(db, user);
+  const { envelope } = loaded;
+  const workspace = envelope.workspaces.find(
+    (w) => w.id === workspaceId && w.userId === user.id
+  );
+  if (!workspace) return;
+  const now = new Date().toISOString();
+  envelope.deckMeta[deckId] = {
+    workspaceId: workspace.id,
+    sourceNoteId,
+    subject: workspace.subject || workspace.name,
+    cards: cards.map((c) => ({
+      id: crypto.randomUUID(),
+      question: c.question,
+      answer: c.answer,
+      difficulty:
+        c.difficulty === "easy" || c.difficulty === "hard" ? c.difficulty : "medium",
+      status: "new",
+      repetitions: 0,
+      intervalDays: 0,
+    })),
+    updatedAt: now,
+  };
+  pushHistory(envelope, {
+    workspaceId: workspace.id,
+    activityType: "flashcards_created",
+    title: name,
+    action: "Flashcards created",
+    resourceType: "flashcards",
+    resourceId: deckId,
+  });
+  await saveEnvelope(db, user, envelope);
+}
+
+export async function findWorkspaceIdForQuiz(
+  db: DbAdapter,
+  user: DbUser,
+  quizId: string
+): Promise<string | null> {
+  const fresh = (await db.findUserById(user.id)) || user;
+  const envelope = readEnvelopeFromUser(fresh);
+  const meta = envelope.quizMeta[quizId];
+  if (meta?.workspaceId) {
+    const exists = envelope.workspaces.some(
+      (w) => w.id === meta.workspaceId && w.userId === user.id
+    );
+    if (exists) return meta.workspaceId;
+  }
+  return null;
 }
 
 export type WorkspaceHistoryResource = WorkspaceResourceSection;

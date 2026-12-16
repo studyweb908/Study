@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
@@ -62,6 +63,8 @@ export function WorkspaceOverviewSection({
   const [error, setError] = useState("");
 
   const [generatingType, setGeneratingType] = useState<string | null>(null);
+  const [deleteNoteTarget, setDeleteNoteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [deletingNote, setDeletingNote] = useState(false);
 
   const upcomingTasks = plannerTasks
     .filter((t) => t.status !== "Completed")
@@ -157,14 +160,24 @@ export function WorkspaceOverviewSection({
     }
   }
 
-  async function handleDeleteNote(noteId: string, title: string) {
-    if (!window.confirm(`Delete "${title}"?`)) return;
+  function handleDeleteNote(noteId: string, title: string) {
+    setDeleteNoteTarget({ id: noteId, title });
+  }
+
+  async function confirmDeleteNote() {
+    if (!deleteNoteTarget) return;
+    const target = deleteNoteTarget;
+    setDeletingNote(true);
+    setError("");
     try {
-      await workspacesApi.deleteNote(workspace.id, noteId);
-      setNotice(`Deleted "${title}".`);
+      await workspacesApi.deleteNote(workspace.id, target.id);
+      setDeleteNoteTarget(null);
+      setNotice(`Deleted "${target.title}".`);
       await onWorkspaceMutated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete note.");
+    } finally {
+      setDeletingNote(false);
     }
   }
 
@@ -709,7 +722,7 @@ export function WorkspaceOverviewSection({
                     <button
                       type="button"
                       aria-label={`Delete ${note.title}`}
-                      onClick={() => void handleDeleteNote(note.id, note.title)}
+                      onClick={() => handleDeleteNote(note.id, note.title)}
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -732,6 +745,21 @@ export function WorkspaceOverviewSection({
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(deleteNoteTarget)}
+        title="Delete study material?"
+        description={
+          deleteNoteTarget
+            ? `Remove "${deleteNoteTarget.title}" from this workspace?`
+            : ""
+        }
+        confirmLabel="Delete material"
+        destructive
+        confirming={deletingNote}
+        onConfirm={confirmDeleteNote}
+        onCancel={() => setDeleteNoteTarget(null)}
+      />
     </div>
   );
 }

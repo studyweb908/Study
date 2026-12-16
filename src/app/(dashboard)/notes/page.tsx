@@ -6,6 +6,7 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { notesApi, type NoteRecord } from "@/lib/api";
@@ -87,6 +88,7 @@ export default function NotesPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<NoteRecord | null>(null);
   const [error, setError] = useState("");
 
   const loadNotes = useCallback(async () => {
@@ -137,13 +139,19 @@ export default function NotesPage() {
     }
   }
 
-  async function removeNote(note: NoteRecord) {
-    if (!window.confirm(`Delete “${note.title}”?`)) return;
-    setDeletingId(note._id);
+  function removeNote(note: NoteRecord) {
+    setDeleteTarget(note);
+  }
+
+  async function confirmRemoveNote() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeletingId(target._id);
     setError("");
     try {
-      await notesApi.remove(note._id);
-      setNotes((prev) => prev.filter((n) => n._id !== note._id));
+      await notesApi.remove(target._id);
+      setDeleteTarget(null);
+      setNotes((prev) => prev.filter((n) => n._id !== target._id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Delete failed");
     } finally {
@@ -160,7 +168,7 @@ export default function NotesPage() {
           ref={inputRef}
           type="file"
           className="hidden"
-          accept=".pdf,.docx,.pptx,image/*"
+          accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) void handleUpload(file);
@@ -252,6 +260,21 @@ export default function NotesPage() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete note?"
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.title}" from your notes library?`
+            : ""
+        }
+        confirmLabel="Delete note"
+        destructive
+        confirming={Boolean(deletingId)}
+        onConfirm={confirmRemoveNote}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </PageShell>
   );
 }

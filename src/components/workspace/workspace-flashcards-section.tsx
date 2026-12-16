@@ -66,7 +66,7 @@ export function WorkspaceFlashcardsSection({
           : "text"
   );
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
-    prefillSource?.noteId ? [prefillSource.noteId] : notes[0] ? [notes[0].id] : []
+    prefillSource?.noteId ? [prefillSource.noteId] : notes.map((n) => n.id)
   );
   const [selectedSummaryId, setSelectedSummaryId] = useState<string>(
     prefillSource?.summaryId || summaries[0]?.id || ""
@@ -151,8 +151,8 @@ export function WorkspaceFlashcardsSection({
 
   const handleGenerate = async () => {
     setAiError("");
-    if (sourceKind === "notes" && selectedNoteIds.length === 0) {
-      setAiError("Select at least one workspace note.");
+    if (sourceKind === "notes" && notes.length === 0) {
+      setAiError("Add materials to this workspace first to generate flashcards.");
       return;
     }
     if (sourceKind === "summary" && !selectedSummaryId) {
@@ -165,8 +165,9 @@ export function WorkspaceFlashcardsSection({
     }
     setGenerating(true);
     try {
+      const validSelectedIds = selectedNoteIds.filter((id) => notes.some((n) => n.id === id));
       const res = await workspacesApi.generateFlashcards(workspaceId, {
-        noteIds: sourceKind === "notes" ? selectedNoteIds : undefined,
+        noteIds: sourceKind === "notes" && validSelectedIds.length > 0 ? validSelectedIds : undefined,
         summaryId: sourceKind === "summary" ? selectedSummaryId : undefined,
         customText: sourceKind === "text" ? customText.trim() : undefined,
         name: deckNameInput.trim() || undefined,
@@ -339,7 +340,7 @@ export function WorkspaceFlashcardsSection({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: "notes", label: `Workspace Notes (${notes.length})` },
+                  { id: "notes", label: `Workspace Materials (${notes.length})` },
                   { id: "summary", label: `Summaries (${summaries.length})` },
                   { id: "text", label: "Pasted Text" },
                 ] as const

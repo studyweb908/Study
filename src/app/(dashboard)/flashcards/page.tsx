@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Loader2, RotateCw, Shuffle, Sparkles } from "lucide-react";
@@ -12,11 +13,11 @@ import { FlashcardFlipCard } from "@/components/flashcards/flashcard-flip-card";
 import {
   aiApi,
   flashcardsApi,
-  notesApi,
+  workspacesApi,
   type FlashcardSetRecord,
-  type NoteRecord,
 } from "@/lib/api";
-import { NoteSelect } from "@/components/notes/note-select";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { cn } from "@/lib/utils";
 
 const cardVariants = {
@@ -38,9 +39,9 @@ const cardVariants = {
 };
 
 export default function FlashcardsPage() {
-  const [notes, setNotes] = useState<NoteRecord[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [sets, setSets] = useState<FlashcardSetRecord[]>([]);
-  const [noteId, setNoteId] = useState("");
+  const [workspaceId, setWorkspaceId] = useState("");
   const [activeSet, setActiveSet] = useState<FlashcardSetRecord | null>(null);
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -53,18 +54,22 @@ export default function FlashcardsPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      notesApi.list(),
+      workspacesApi.list({ archived: "active" }),
       flashcardsApi.list().catch(() => ({ sets: [] as FlashcardSetRecord[] })),
     ])
-      .then(([noteRes, setsRes]) => {
+      .then(([wsRes, setsRes]) => {
         if (!active) return;
-        setNotes(noteRes.notes);
+        setWorkspaces(wsRes.workspaces);
         setSets(setsRes.sets);
         if (setsRes.sets.length > 0) {
           setActiveSet((prev) => prev ?? setsRes.sets[0]);
         }
-        if (noteRes.notes.length > 0) {
-          setNoteId((prev) => prev || noteRes.notes[0]._id);
+        if (wsRes.workspaces.length > 0) {
+          const preferred =
+            wsRes.workspaces.find(
+              (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+            ) ?? wsRes.workspaces[0];
+          setWorkspaceId((prev) => prev || preferred.id);
         }
       })
       .catch((e) => {
@@ -134,14 +139,14 @@ export default function FlashcardsPage() {
   }, [card, goNext, goPrev, toggleFlip]);
 
   async function generate() {
-    if (!noteId) {
-      setError("Select a note first.");
+    if (!workspaceId) {
+      setError("Select a workspace first.");
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      const { set } = await aiApi.generateFlashcards(noteId);
+      const { set } = await aiApi.generateFlashcards({ workspaceId });
       setActiveSet(set);
       setSets((prev) => [set, ...prev.filter((s) => s._id !== set._id)]);
       setDirection(1);
@@ -187,24 +192,32 @@ export default function FlashcardsPage() {
       <div className="space-y-4 pb-3 sm:pb-2">
         <GlassCard className="p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            {notes.length > 0 ? (
+            {workspaces.length > 0 ? (
               <div className="w-full sm:max-w-xs sm:flex-1">
                 <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Source note
+                  Source workspace
                 </label>
-                <NoteSelect
-                  notes={notes}
-                  value={noteId}
+                <WorkspaceSelect
+                  workspaces={workspaces}
+                  value={workspaceId}
                   onChange={(id) => {
-                    setNoteId(id);
+                    setWorkspaceId(id);
                     setError("");
                   }}
-                  placeholder="Select note"
-                  triggerClassName="h-10 rounded-xl"
+                  placeholder="Select workspace"
+                  testId="flashcards-workspace-select"
                 />
               </div>
             ) : (
-              <p className="text-sm text-muted">Upload a note to generate your first deck.</p>
+              <p className="text-sm text-muted">
+                Create a workspace with study materials to generate your first deck.{" "}
+                <Link
+                  href="/workspace"
+                  className="font-medium text-[var(--primary)] hover:underline"
+                >
+                  Open Workspaces
+                </Link>
+              </p>
             )}
             <Button
               className="w-full whitespace-nowrap sm:w-auto"
@@ -319,9 +332,9 @@ export default function FlashcardsPage() {
                   <p className="text-sm text-muted">
                     {loading
                       ? "Loading your flashcard decks…"
-                      : noteId
+                      : workspaceId
                         ? "Click Generate flashcards to start studying."
-                        : "Select a note, then generate flashcards."}
+                        : "Select a workspace, then generate flashcards."}
                   </p>
                 </div>
               </GlassCard>
@@ -374,9 +387,9 @@ export default function FlashcardsPage() {
                 </div>
               ) : (
                 <p className="text-sm text-muted">
-                  {noteId
+                  {workspaceId
                     ? "Generate flashcards to see your deck here."
-                    : "Select a note first."}
+                    : "Select a workspace first."}
                 </p>
               )}
             </GlassCard>

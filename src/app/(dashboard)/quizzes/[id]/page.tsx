@@ -22,6 +22,7 @@ type QuestionResult = {
   correct: boolean;
   points: number;
   expected: string;
+  explanation?: string;
 };
 
 function normalizeAnswer(value: string) {
@@ -471,6 +472,12 @@ export default function QuizAttemptPage() {
                     {q.prompt}
                   </p>
                   {isReview ? renderReview(q, i, result) : renderInput(q, i)}
+                  {isReview && (result?.explanation || q.explanation) ? (
+                    <div className="mt-3 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-muted">
+                      <span className="font-semibold text-foreground">Explanation: </span>
+                      {result?.explanation || q.explanation}
+                    </div>
+                  ) : null}
                   {isReview && result ? (
                     <p className="mt-3 font-mono text-xs tabular-nums text-muted">
                       Points earned: {result.points} / 100

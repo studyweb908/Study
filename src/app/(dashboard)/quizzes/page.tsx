@@ -13,15 +13,15 @@ import { ProgressRing } from "@/components/charts/lazy-charts";
 import { useAuth } from "@/components/providers/auth-provider";
 import {
   aiApi,
-  notesApi,
   progressApi,
   quizzesApi,
-  type NoteRecord,
+  workspacesApi,
   type QuizRecord,
 } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import { loadChatThreads } from "@/lib/chat-history";
 import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
-import { NoteSelect } from "@/components/notes/note-select";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 type QuizFilter = "all" | "completed" | "pending";
@@ -41,8 +41,8 @@ const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = [
 export default function QuizzesPage() {
   const { user } = useAuth();
   const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
-  const [notes, setNotes] = useState<NoteRecord[]>([]);
-  const [noteId, setNoteId] = useState("");
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
   const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
   const [selectedChatId, setSelectedChatId] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
@@ -54,14 +54,23 @@ export default function QuizzesPage() {
 
   const load = useCallback(async () => {
     try {
-      const [quizRes, noteRes, progressRes] = await Promise.all([
+      const [quizRes, wsRes, progressRes] = await Promise.all([
         quizzesApi.list(),
-        notesApi.list(),
+        workspacesApi.list({ archived: "active" }),
         progressApi.get(),
       ]);
       setQuizzes(quizRes.quizzes);
-      setNotes(noteRes.notes);
+      setWorkspaces(wsRes.workspaces);
       setAvgScore(progressRes.stats.averageScore);
+      if (wsRes.workspaces.length > 0) {
+        const preferred =
+          wsRes.workspaces.find(
+            (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+          ) ?? wsRes.workspaces[0];
+        setWorkspaceId((prev) =>
+          prev && wsRes.workspaces.some((w) => w.id === prev) ? prev : preferred.id
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load quizzes");
     } finally {
@@ -93,14 +102,16 @@ export default function QuizzesPage() {
   );
 
   async function generateQuiz() {
-    if (!noteId && !activeChatContext) {
-      setError("Select a note or a previous AI Tutor chat thread first to generate a quiz.");
+    if (!workspaceId && !activeChatContext) {
+      setError("Select a workspace or a previous AI Tutor chat thread first to generate a quiz.");
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      await aiApi.generateQuiz(noteId || undefined, difficulty, {
+      await aiApi.generateQuiz({
+        workspaceId: workspaceId || undefined,
+        difficulty,
         chatContext: activeChatContext?.contextText,
         chatThreadTitle: activeChatContext?.threadTitle,
       });
@@ -136,7 +147,7 @@ export default function QuizzesPage() {
       header={
         <TopBar
           title="Quizzes"
-          subtitle="Practice assessments generated directly from your uploaded notes"
+          subtitle="Practice assessments generated directly from your workspaces"
         />
       }
     >
@@ -144,21 +155,31 @@ export default function QuizzesPage() {
         <GlassCard className="p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
-              {notes.length > 0 ? (
+              {workspaces.length > 0 ? (
                 <div className="w-full sm:max-w-xs sm:flex-1">
                   <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Source note
+                    Source workspace
                   </label>
-                  <NoteSelect
-                    notes={notes}
-                    value={noteId}
+                  <WorkspaceSelect
+                    workspaces={workspaces}
+                    value={workspaceId}
                     onChange={(next) => {
-                      setNoteId(next);
+                      setWorkspaceId(next);
                       setError("");
                     }}
-                    placeholder="Choose a note"
-                    triggerClassName="h-10 rounded-xl"
+                    placeholder="Choose a workspace"
+                    testId="quiz-workspace-select"
                   />
+                </div>
+              ) : !loading ? (
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <span>No active workspaces yet.</span>
+                  <Link
+                    href="/workspace"
+                    className="font-medium text-[var(--primary)] hover:underline"
+                  >
+                    Create a workspace
+                  </Link>
                 </div>
               ) : null}
 
@@ -292,7 +313,7 @@ export default function QuizzesPage() {
                 </p>
                 <p className="mt-1 text-xs text-muted">
                   {quizzes.length === 0
-                    ? "Select one of your notes above to build your first practice quiz."
+                    ? "Select one of your workspaces above to build your first practice quiz."
                     : "Switch tabs to view your other quizzes."}
                 </p>
               </GlassCard>

@@ -10,6 +10,8 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AUTH_UNAUTHORIZED_EVENT,
+  ApiError,
   authApi,
   clearToken,
   getToken,
@@ -100,9 +102,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { user: profile } = await authApi.me();
       setUser(toAuthUser(profile));
-    } catch {
-      clearToken();
-      setUser(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+        setUser(null);
+      }
     }
   }, [setUser]);
 
@@ -122,7 +126,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cached = readCachedUser();
       if (cached && !cancelled) {
         setUserState(cached);
-        setLoading(false);
       }
 
       try {
@@ -132,11 +135,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUserState(normalized);
           writeCachedUser(normalized);
         }
-      } catch {
-        clearToken();
-        writeCachedUser(null);
-        if (!cancelled) {
-          setUserState(null);
+      } catch (err) {
+        const isUnauthorized = err instanceof ApiError && err.status === 401;
+        if (isUnauthorized || !cached) {
+          clearToken();
+          writeCachedUser(null);
+          if (!cancelled) {
+            setUserState(null);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -145,8 +151,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     void initSession();
+
+    const handleUnauthorized = () => {
+      clearToken();
+      writeCachedUser(null);
+      if (!cancelled) {
+        setUserState(null);
+        setLoading(false);
+      }
+    };
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
     return () => {
       cancelled = true;
+      window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
     };
   }, []);
 

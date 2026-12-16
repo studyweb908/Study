@@ -54,6 +54,7 @@ export type QuizQuestion = {
   prompt: string;
   options?: string[];
   answer: string;
+  explanation?: string;
 };
 
 export type QuizRecord = {
@@ -196,6 +197,16 @@ export type ProgressPayload = {
 };
 
 const TOKEN_KEY = "studymind_token";
+export const AUTH_UNAUTHORIZED_EVENT = "studyweb:unauthorized";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 export function getToken() {
   if (typeof window === "undefined") return null;
@@ -230,7 +241,17 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || "Request failed");
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/auth/login") &&
+      !path.startsWith("/auth/register") &&
+      !path.startsWith("/auth/google") &&
+      !path.startsWith("/auth/demo")
+    ) {
+      window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(res.status, data.message || "Request failed");
   }
   return data as T;
 }
@@ -319,30 +340,62 @@ export const aiApi = {
     form.append("audio", new Blob([audio], { type }), `speech.${ext}`);
     return api<{ text: string }>("/ai/transcribe", { method: "POST", body: form });
   },
-  summarise: (payload: { text?: string; noteId?: string }) =>
+  summarise: (payload: { text?: string; noteId?: string; workspaceId?: string }) =>
     api<{ summary: StudySummary; format: "structured" | "text" }>("/ai/summarise", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
   generateQuiz: (
-    noteId?: string,
+    noteIdOrOptions?:
+      | string
+      | {
+          workspaceId?: string;
+          noteId?: string;
+          difficulty?: string;
+          questionCount?: number;
+          chatContext?: string;
+          chatThreadTitle?: string;
+        },
     difficulty?: string,
     options?: { chatContext?: string; chatThreadTitle?: string }
-  ) =>
-    api<{ quiz: QuizRecord }>("/ai/generate-quiz", {
+  ) => {
+    const payload =
+      typeof noteIdOrOptions === "object" && noteIdOrOptions !== null
+        ? {
+            workspaceId: noteIdOrOptions.workspaceId || undefined,
+            noteId: noteIdOrOptions.noteId || undefined,
+            difficulty: noteIdOrOptions.difficulty,
+            questionCount: noteIdOrOptions.questionCount,
+            chatContext: noteIdOrOptions.chatContext,
+            chatThreadTitle: noteIdOrOptions.chatThreadTitle,
+          }
+        : {
+            noteId: noteIdOrOptions || undefined,
+            difficulty,
+            chatContext: options?.chatContext,
+            chatThreadTitle: options?.chatThreadTitle,
+          };
+    return api<{ quiz: QuizRecord }>("/ai/generate-quiz", {
       method: "POST",
-      body: JSON.stringify({
-        noteId: noteId || undefined,
-        difficulty,
-        chatContext: options?.chatContext,
-        chatThreadTitle: options?.chatThreadTitle,
-      }),
-    }),
-  generateFlashcards: (noteId: string) =>
-    api<{ set: FlashcardSetRecord }>("/ai/generate-flashcards", {
+      body: JSON.stringify(payload),
+    });
+  },
+  generateFlashcards: (
+    noteIdOrOptions: string | { workspaceId?: string; noteId?: string; cardCount?: number }
+  ) => {
+    const payload =
+      typeof noteIdOrOptions === "string"
+        ? { noteId: noteIdOrOptions }
+        : {
+            workspaceId: noteIdOrOptions.workspaceId || undefined,
+            noteId: noteIdOrOptions.noteId || undefined,
+            cardCount: noteIdOrOptions.cardCount,
+          };
+    return api<{ set: FlashcardSetRecord }>("/ai/generate-flashcards", {
       method: "POST",
-      body: JSON.stringify({ noteId }),
-    }),
+      body: JSON.stringify(payload),
+    });
+  },
   generateMindMap: (noteId: string) =>
     api<{ map: MindMapRecord }>("/ai/generate-mind-map", {
       method: "POST",
@@ -356,7 +409,13 @@ export const quizzesApi = {
   submit: (id: string, answers: string[]) =>
     api<{
       score: number;
-      results: { index: number; correct: boolean; points: number; expected: string }[];
+      results: {
+        index: number;
+        correct: boolean;
+        points: number;
+        expected: string;
+        explanation?: string;
+      }[];
     }>(`/quizzes/${id}/submit`, {
       method: "POST",
       body: JSON.stringify({ answers }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -10,7 +10,9 @@ import {
   SummaryOutput,
   type StudySummary,
 } from "@/components/summariser/summary-output";
-import { aiApi, notesApi } from "@/lib/api";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import { aiApi, notesApi, workspacesApi } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 
 type SessionUpload = {
   id: string;
@@ -43,12 +45,29 @@ export default function SummariserPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [upload, setUpload] = useState<SessionUpload | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
   const [uploading, setUploading] = useState(false);
   const [summary, setSummary] = useState<StudySummary | null>(null);
   const [format, setFormat] = useState<"structured" | "text">("structured");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    workspacesApi
+      .list({ archived: "active" })
+      .then((res) => {
+        if (active) setWorkspaces(res.workspaces);
+      })
+      .catch(() => {
+        // Optional workspace selector — isolate failure from core summariser
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
 
@@ -84,8 +103,8 @@ export default function SummariserPage() {
   }
 
   async function generate() {
-    if (!text.trim() && !upload) {
-      setError("Upload a file or paste text to summarise.");
+    if (!text.trim() && !upload && !workspaceId) {
+      setError("Upload a file, select a workspace, or paste text to summarise.");
       return;
     }
     setPending(true);
@@ -95,6 +114,7 @@ export default function SummariserPage() {
       const result = await aiApi.summarise({
         text: text.trim() || undefined,
         noteId: upload?.id,
+        workspaceId: workspaceId || undefined,
       });
       setSummary(result.summary);
       setFormat(result.format);
@@ -142,13 +162,32 @@ export default function SummariserPage() {
                 ref={inputRef}
                 type="file"
                 className="hidden"
-                accept=".pdf,.docx,.pptx,image/*"
+                accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void handleUpload(file);
                   e.target.value = "";
                 }}
               />
+
+              {workspaces.length > 0 ? (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted">
+                    Summarise from a workspace (optional)
+                  </label>
+                  <WorkspaceSelect
+                    workspaces={workspaces}
+                    value={workspaceId}
+                    onChange={(next) => {
+                      setWorkspaceId(next);
+                      setError("");
+                    }}
+                    placeholder="None (use uploaded file or pasted notes)"
+                    allowClear
+                    testId="summariser-workspace-select"
+                  />
+                </div>
+              ) : null}
 
               {upload ? (
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3.5">
@@ -197,10 +236,10 @@ export default function SummariserPage() {
                     <Upload className="h-5 w-5" />
                   </div>
                   <p className="text-sm font-medium text-foreground">
-                    Drop a PDF, DOCX, PPTX, or image
+                    Drop a PDF, DOCX, PPTX, TXT, or image
                   </p>
                   <p className="mt-1 text-xs text-muted">
-                    Use a file alone or combine it with pasted notes below
+                    Use a file, workspace, or combine with pasted notes below
                   </p>
                   <Button
                     type="button"

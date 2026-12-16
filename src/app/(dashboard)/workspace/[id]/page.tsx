@@ -14,10 +14,12 @@ import {
   History,
   Layers,
   LayoutGrid,
+  Trash2,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
@@ -70,6 +72,8 @@ export default function WorkspaceDetailPage({
   } | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     setError("");
@@ -99,6 +103,22 @@ export default function WorkspaceDetailPage({
     },
     [activeTab]
   );
+
+  const handleDeleteWorkspace = useCallback(async () => {
+    if (!data) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await workspacesApi.remove(data.workspace.id);
+      setDeleteOpen(false);
+      router.push("/workspace");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete workspace.");
+      setDeleteOpen(false);
+    } finally {
+      setDeleting(false);
+    }
+  }, [data, router]);
 
   if (loading) {
     return (
@@ -181,6 +201,17 @@ export default function WorkspaceDetailPage({
               >
                 <Edit3 className="h-3.5 w-3.5" />
                 Edit
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="workspace-delete-trigger"
+                className="min-h-10 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Delete</span>
               </Button>
             </div>
           </div>
@@ -373,6 +404,17 @@ export default function WorkspaceDetailPage({
         open={exportOpen}
         data={data}
         onClose={() => setExportOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete workspace?"
+        description={`Permanently delete "${data.workspace.name}" and all its uploaded materials, summaries, quizzes, flashcards, and mind maps? This action cannot be undone.`}
+        confirmLabel="Delete workspace"
+        destructive
+        confirming={deleting}
+        onConfirm={handleDeleteWorkspace}
+        onCancel={() => setDeleteOpen(false)}
       />
     </PageShell>
   );

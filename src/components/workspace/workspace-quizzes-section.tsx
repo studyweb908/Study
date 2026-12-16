@@ -97,7 +97,7 @@ export function WorkspaceQuizzesSection({
           : "text"
   );
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
-    prefillSource?.noteId ? [prefillSource.noteId] : notes[0] ? [notes[0].id] : []
+    prefillSource?.noteId ? [prefillSource.noteId] : notes.map((n) => n.id)
   );
   const [selectedSummaryId, setSelectedSummaryId] = useState<string>(
     prefillSource?.summaryId || summaries[0]?.id || ""
@@ -203,8 +203,8 @@ export function WorkspaceQuizzesSection({
   const handleGenerateAiQuiz = async () => {
     setAiError("");
     const hasChatContext = Boolean(activeChatContext);
-    if (sourceKind === "notes" && selectedNoteIds.length === 0 && !hasChatContext) {
-      setAiError("Select at least one workspace note or attach a previous AI Tutor chat.");
+    if (sourceKind === "notes" && notes.length === 0 && !hasChatContext) {
+      setAiError("Add materials to this workspace or attach a previous AI Tutor chat first.");
       return;
     }
     if (sourceKind === "summary" && !selectedSummaryId && !hasChatContext) {
@@ -218,8 +218,9 @@ export function WorkspaceQuizzesSection({
 
     setGenerating(true);
     try {
+      const validSelectedIds = selectedNoteIds.filter((id) => notes.some((n) => n.id === id));
       const res = await workspacesApi.generateQuiz(workspaceId, {
-        noteIds: sourceKind === "notes" ? selectedNoteIds : undefined,
+        noteIds: sourceKind === "notes" && validSelectedIds.length > 0 ? validSelectedIds : undefined,
         summaryId: sourceKind === "summary" ? selectedSummaryId : undefined,
         customText: sourceKind === "text" ? customText.trim() : undefined,
         chatContext: activeChatContext?.contextText,
@@ -422,7 +423,7 @@ export function WorkspaceQuizzesSection({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: "notes", label: `Workspace Notes (${notes.length})` },
+                  { id: "notes", label: `Workspace Materials (${notes.length})` },
                   { id: "summary", label: `Summaries (${summaries.length})` },
                   { id: "text", label: "Pasted Text" },
                 ] as const

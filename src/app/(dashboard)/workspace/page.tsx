@@ -24,6 +24,7 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
@@ -63,6 +64,8 @@ export default function WorkspacesPage() {
   const [editingWorkspace, setEditingWorkspace] = useState<WorkspaceRecord | null>(null);
   const [importing, setImporting] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceCardSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadWorkspaces = useCallback(async () => {
     setError("");
@@ -86,6 +89,20 @@ export default function WorkspacesPage() {
   useEffect(() => {
     void loadWorkspaces();
   }, [loadWorkspaces]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleWindowClick = () => setOpenMenuId(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    window.addEventListener("click", handleWindowClick);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("click", handleWindowClick);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuId]);
 
   async function handleImportZip(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -140,16 +157,26 @@ export default function WorkspacesPage() {
     }
   }
 
-  async function handleDelete(e: React.MouseEvent, ws: WorkspaceCardSummary) {
+  function handleDelete(e: React.MouseEvent, ws: WorkspaceCardSummary) {
     e.stopPropagation();
     setOpenMenuId(null);
-    if (!window.confirm(`Delete workspace "${ws.name}" and all its materials?`)) return;
+    setDeleteTarget(ws);
+  }
+
+  async function confirmDeleteWorkspace() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    setError("");
     try {
-      await workspacesApi.remove(ws.id);
-      setNotice(`Deleted "${ws.name}".`);
+      await workspacesApi.remove(target.id);
+      setDeleteTarget(null);
+      setNotice(`Deleted "${target.name}".`);
       await loadWorkspaces();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete workspace.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -316,7 +343,10 @@ export default function WorkspacesPage() {
                   key={ws.id}
                   interactive
                   onClick={() => router.push(`/workspace/${ws.id}`)}
-                  className="group relative cursor-pointer p-5"
+                  className={cn(
+                    "group relative cursor-pointer p-5",
+                    menuOpen && "z-30"
+                  )}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div
@@ -331,7 +361,8 @@ export default function WorkspacesPage() {
                     <div className="relative" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
-                        aria-label="Workspace actions"
+                        aria-label={`Workspace actions for ${ws.name}`}
+                        aria-expanded={menuOpen}
                         onClick={() => setOpenMenuId(menuOpen ? null : ws.id)}
                         className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                       >
@@ -384,7 +415,7 @@ export default function WorkspacesPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={(e) => void handleDelete(e, ws)}
+                            onClick={(e) => handleDelete(e, ws)}
                             className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-red-600 dark:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -445,6 +476,21 @@ export default function WorkspacesPage() {
             void loadWorkspaces();
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete workspace?"
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.name}" and all its materials, quizzes, flashcards, and mind maps? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete workspace"
+        destructive
+        confirming={deleting}
+        onConfirm={confirmDeleteWorkspace}
+        onCancel={() => setDeleteTarget(null)}
       />
     </PageShell>
   );
