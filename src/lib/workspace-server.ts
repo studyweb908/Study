@@ -6,9 +6,16 @@ import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/work
 import {
   callStudyAiJson,
   extractDocumentTextWithGemini,
+  getLastStudyAiError,
+  isStudyAiConfigured,
   normalizeAiQuizQuestions,
   type StudyAiJsonOptions,
 } from "@/lib/server-ai";
+import {
+  classifyRemoteMedia,
+  inferImageMimeType,
+  validateSafePublicUrl,
+} from "@/lib/url-safety";
 import { gradeQuizAnswer } from "@/lib/study-validation";
 import {
   buildWorkspaceReadmeMarkdown,
@@ -305,28 +312,39 @@ export async function extractUploadedText(file: File): Promise<{ text: string; p
       return { text: aiPdfText, pageCount: pdfPages };
     }
 
-    return {
-      text:
-        extracted.length >= 25
-          ? extracted
-          : `Uploaded PDF document: "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB, ${pdfPages} pages).`,
-      pageCount: pdfPages,
-    };
+    if (extracted.length >= 25) {
+      return { text: extracted, pageCount: pdfPages };
+    }
+
+    const detail = getLastStudyAiError();
+    throw new WorkspaceAiError(
+      502,
+      detail
+        ? `Could not extract readable content from PDF "${file.name}" (${detail}). Please retry.`
+        : `Could not extract readable content from PDF "${file.name}". Please ensure it contains selectable text or retry.`
+    );
   }
 
-  // Extract readable study notes from uploaded images via Gemini vision
-  if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(lower)) {
-    const mime = file.type.startsWith("image/") ? file.type : "image/png";
+  // Extract readable study notes from uploaded images strictly via AI vision (never stub with filename)
+  if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(lower)) {
+    const mime = inferImageMimeType(file.type, file.name);
     const aiImageText = await extractDocumentTextWithGemini(buffer, mime, file.name);
     if (aiImageText) {
       return { text: aiImageText, pageCount: 1 };
     }
+    const detail = getLastStudyAiError();
+    throw new WorkspaceAiError(
+      502,
+      detail
+        ? `Could not visually analyze image "${file.name}" (${detail}). Please retry.`
+        : `Could not visually analyze image "${file.name}". Please retry with a clear PNG, JPG, or WEBP image.`
+    );
   }
 
-  return {
-    text: `Uploaded study material: "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB).`,
-    pageCount: estimatedPages,
-  };
+  throw new WorkspaceAiError(
+    400,
+    `Unsupported file format for "${file.name}". Upload an image (PNG/JPG/WEBP), PDF, DOCX, PPTX, TXT, or Markdown file.`
+  );
 }
 
 function emptyEnvelope(): UserWorkspaceEnvelope {
@@ -773,6 +791,141 @@ async function ensureWorkspaceAnalysis(
     );
     return existing ?? null;
   }
+}
+
+async function autoSummarizeAndAnalyzeMaterial(
+  workspace: WorkspaceRecord,
+  note: WorkspaceNoteRecord,
+  envelope: UserWorkspaceEnvelope,
+  db: DbAdapter,
+  user: DbUser
+): Promise<{
+  analysis: WorkspaceAnalysisRecord | null;
+  summary: WorkspaceSummaryRecord | null;
+}> {
+  if (!isStudyAiConfigured() || note.content.trim().length < 25) {
+    return { analysis: workspace.analysis ?? null, summary: null };
+  }
+
+  let summary: WorkspaceSummaryRecord | null = null;
+  let analysis: WorkspaceAnalysisRecord | null = workspace.analysis ?? null;
+
+  try {
+    const ai = await callWorkspaceAiJson<{
+      title?: string;
+      content?: string;
+      keyPoints?: string[];
+      definitions?: { term: string; meaning: string }[];
+      examTips?: string[];
+    }>(
+      `You are StudyWeb's academic summarizer. Create a clear, accurate "Quick Summary" grounded STRICTLY in the uploaded material below.
+NEVER invent or substitute facts from unrelated topics.
+Return JSON with keys:
+- "title": concise meaningful title (string)
+- "content": well-structured Markdown summary of the exact material (short overview, headings, crisp bullets)
+- "keyPoints": array of 4-6 crisp takeaways from this material (string[])
+- "definitions": array of 2-5 key terms found in this material ({"term": string, "meaning": string}[])
+- "examTips": array of 2-3 study/revision tips tied directly to this material (string[])`,
+      `Workspace: ${workspace.name}\nMaterial Title: "${note.title}" (${note.fileType})\n\nMaterial Content:\n${note.content.slice(0, 14000)}`,
+      1800,
+      { thinkingLevel: "low" }
+    );
+
+    if (ai.content && typeof ai.content === "string" && ai.content.trim().length >= 20) {
+      const now = new Date().toISOString();
+      summary = {
+        id: crypto.randomUUID(),
+        workspaceId: workspace.id,
+        sourceNoteId: note.id,
+        sourceTitle: note.title,
+        title: (ai.title?.trim() || `${note.title} — AI Summary`).slice(0, 160),
+        format: "Quick Summary",
+        content: ai.content.trim(),
+        keyPoints: Array.isArray(ai.keyPoints)
+          ? ai.keyPoints.map(String).filter(Boolean).slice(0, 8)
+          : [],
+        definitions: Array.isArray(ai.definitions)
+          ? ai.definitions
+              .filter((d) => d && typeof d.term === "string" && typeof d.meaning === "string")
+              .slice(0, 8)
+          : [],
+        examTips: Array.isArray(ai.examTips)
+          ? ai.examTips.map(String).filter(Boolean).slice(0, 6)
+          : [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      envelope.summaries.unshift(summary);
+      pushHistory(envelope, {
+        workspaceId: workspace.id,
+        activityType: "summary_generated",
+        title: summary.title,
+        action: "Auto-summary created from material",
+        resourceType: "summaries",
+        resourceId: summary.id,
+      });
+      await saveEnvelope(db, user, envelope);
+    }
+  } catch (err) {
+    console.warn(
+      "[Workspace auto-summary skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+
+  try {
+    const refreshed = await loadAndSyncEnvelope(db, user);
+    const freshWorkspace =
+      refreshed.envelope.workspaces.find((w) => w.id === workspace.id) || workspace;
+    const detail = hydrateWorkspaceData(freshWorkspace, refreshed);
+    analysis = await runWorkspaceAnalysis(
+      freshWorkspace,
+      detail,
+      refreshed.envelope,
+      db,
+      user
+    );
+  } catch (err) {
+    console.warn(
+      "[Workspace post-upload analysis skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+
+  return { analysis, summary };
+}
+
+function extractMetaImageFromHtml(html: string, baseUrl: URL): string | null {
+  const patterns = [
+    /<meta[^>]+property=["']og:image(?::secure_url)?["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image(?::secure_url)?["']/i,
+    /<meta[^>]+name=["']twitter:image(?::src)?["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image(?::src)?["']/i,
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m?.[1]) {
+      try {
+        const resolved = new URL(m[1].trim(), baseUrl).toString();
+        if (validateSafePublicUrl(resolved).ok) {
+          return resolved;
+        }
+      } catch {
+        // ignore invalid image URL
+      }
+    }
+  }
+  return null;
+}
+
+function deriveTitleFromUrl(url: URL): string {
+  const lastSeg = decodeURIComponent(
+    url.pathname.split("/").filter(Boolean).pop() || url.hostname
+  )
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .trim();
+  return (lastSeg || url.hostname).slice(0, 140);
 }
 
 async function readJsonBody<T = Record<string, unknown>>(req: NextRequest): Promise<T> {
@@ -1650,51 +1803,206 @@ export async function handleWorkspaceRequest(
     // SECTION: NOTES & UPLOADED MATERIALS (/api/workspaces/:id/notes)
     // ------------------------------------------------------------------
     if (section === "notes") {
-      // POST /api/workspaces/:id/notes/url — Upload URL link to workspace
+      // POST /api/workspaces/:id/notes/url — Fetch, safely validate, visually/textually analyze URL link & auto-summarize
       if (itemId === "url" && method === "POST") {
         const body = await readJsonBody<{ url?: string; title?: string }>(req);
         const urlStr = (body.url || "").trim();
-        if (!urlStr || !/^https?:\/\//i.test(urlStr)) {
+        const urlCheck = validateSafePublicUrl(urlStr);
+        if (!urlCheck.ok) {
           return NextResponse.json(
-            { success: false, message: "Please provide a valid http:// or https:// URL link." },
+            { success: false, message: urlCheck.reason },
             { status: 400 }
           );
         }
 
-        let extractedText = `Analyzed web link: ${urlStr}`;
-        let pageCount = 1;
-        let siteTitle = body.title?.trim() || urlStr;
-
+        let resp: Response;
         try {
-          const resp = await fetch(urlStr, {
-            headers: { "User-Agent": "Mozilla/5.0 (Compatible; StudyWeb/1.0)" },
+          resp = await fetch(urlCheck.url.toString(), {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0; +https://studyweb.app)",
+              Accept: "image/*,application/pdf,text/html,text/plain,*/*;q=0.8",
+            },
+            redirect: "follow",
+            signal: AbortSignal.timeout(25_000),
           });
-          if (resp.ok) {
-            const html = await resp.text();
-            const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-            if (titleMatch && titleMatch[1]) {
-              siteTitle = titleMatch[1].trim().slice(0, 160);
-            }
-            const bodyText = html
-              .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
-              .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
-              .replace(/<[^>]+>/g, " ")
-              .replace(/\s+/g, " ")
-              .trim();
-            if (bodyText.length > 50) {
-              extractedText = bodyText.slice(0, 40_000);
-              pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+        } catch (err) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Could not reach that link (${err instanceof Error ? err.message : "network error"}). Please check the URL and try again.`,
+            },
+            { status: 502 }
+          );
+        }
+
+        const finalUrlStr = resp.url || urlCheck.url.toString();
+        const finalCheck = validateSafePublicUrl(finalUrlStr);
+        if (!finalCheck.ok) {
+          return NextResponse.json(
+            { success: false, message: finalCheck.reason },
+            { status: 400 }
+          );
+        }
+
+        if (!resp.ok) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `Could not fetch that link (HTTP ${resp.status}). Make sure the link is publicly accessible.`,
+            },
+            { status: 502 }
+          );
+        }
+
+        const contentLengthHeader = Number(resp.headers.get("content-length") || "0");
+        if (contentLengthHeader > MAX_UPLOAD_BYTES) {
+          return NextResponse.json(
+            { success: false, message: "Linked file exceeds the 15 MB limit." },
+            { status: 400 }
+          );
+        }
+
+        const contentType = resp.headers.get("content-type") || "";
+        const mediaKind = classifyRemoteMedia(contentType, finalCheck.url.pathname);
+        let siteTitle = body.title?.trim() || deriveTitleFromUrl(finalCheck.url);
+        let extractedText = "";
+        let pageCount = 1;
+        let fileType = "Document";
+        let tags: string[] = ["Web Link"];
+
+        if (mediaKind === "image") {
+          const buf = Buffer.from(await resp.arrayBuffer());
+          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+            return NextResponse.json(
+              { success: false, message: "Linked image is empty or exceeds the 15 MB limit." },
+              { status: 400 }
+            );
+          }
+          const mime = inferImageMimeType(contentType, finalUrlStr);
+          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-image.png";
+          const aiImageText = await extractDocumentTextWithGemini(buf, mime, fileName);
+          if (!aiImageText) {
+            const detail = getLastStudyAiError();
+            throw new WorkspaceAiError(
+              502,
+              detail
+                ? `Could not visually analyze linked image (${detail}). Please retry.`
+                : "Could not visually analyze the linked image. Please ensure the URL points directly to a clear image."
+            );
+          }
+          extractedText = `Source Image URL: ${finalUrlStr}\n\n${aiImageText}`;
+          fileType = "Image";
+          tags = ["Image Link", "Web Link"];
+        } else if (mediaKind === "pdf") {
+          const buf = Buffer.from(await resp.arrayBuffer());
+          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+            return NextResponse.json(
+              { success: false, message: "Linked PDF is empty or exceeds the 15 MB limit." },
+              { status: 400 }
+            );
+          }
+          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-document.pdf";
+          const pdfFile = new File([buf], fileName, { type: "application/pdf" });
+          const parsed = await extractUploadedText(pdfFile);
+          extractedText = `Source PDF URL: ${finalUrlStr}\n\n${parsed.text}`;
+          pageCount = parsed.pageCount;
+          fileType = "PDF";
+          tags = ["PDF Link", "Web Link"];
+        } else if (mediaKind === "text") {
+          const rawText = (await resp.text()).trim();
+          if (rawText.length < 20) {
+            return NextResponse.json(
+              { success: false, message: "That link returned too little readable text to analyze." },
+              { status: 422 }
+            );
+          }
+          extractedText = rawText.slice(0, 40_000);
+          pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+        } else if (mediaKind === "html") {
+          const html = await resp.text();
+          const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          if (!body.title?.trim() && titleMatch?.[1]) {
+            const cleanTitle = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 160);
+            if (cleanTitle) siteTitle = cleanTitle;
+          }
+          const bodyText = html
+            .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+            .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+            .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ")
+            .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, " ")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;/gi, " ")
+            .replace(/&amp;/gi, "&")
+            .replace(/&lt;/gi, "<")
+            .replace(/&gt;/gi, ">")
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;/gi, "'")
+            .replace(/\s+/g, " ")
+            .trim();
+
+          const ogImage = extractMetaImageFromHtml(html, finalCheck.url);
+          let ogImageAnalysis = "";
+          if (ogImage && bodyText.length < 400) {
+            try {
+              const imgResp = await fetch(ogImage, {
+                headers: { "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0)" },
+                redirect: "follow",
+                signal: AbortSignal.timeout(20_000),
+              });
+              if (imgResp.ok && validateSafePublicUrl(imgResp.url || ogImage).ok) {
+                const imgMime = inferImageMimeType(imgResp.headers.get("content-type") || "", ogImage);
+                const imgBuf = Buffer.from(await imgResp.arrayBuffer());
+                if (imgBuf.length > 0 && imgBuf.length <= MAX_UPLOAD_BYTES) {
+                  const analyzed = await extractDocumentTextWithGemini(
+                    imgBuf,
+                    imgMime,
+                    `${siteTitle}.png`
+                  );
+                  if (analyzed) {
+                    ogImageAnalysis = analyzed;
+                    fileType = "Image";
+                    tags = ["Image Link", "Web Link"];
+                  }
+                }
+              }
+            } catch {
+              // Keep page text fallback if image fetch fails
             }
           }
-        } catch {
-          extractedText = `Study material analyzed from link: ${urlStr}.`;
+
+          if (ogImageAnalysis && bodyText.length >= 60) {
+            extractedText = `Source URL: ${finalUrlStr}\n\nVisual Image Analysis:\n${ogImageAnalysis}\n\nPage Text:\n${bodyText.slice(0, 20_000)}`;
+          } else if (ogImageAnalysis) {
+            extractedText = `Source URL: ${finalUrlStr}\n\n${ogImageAnalysis}`;
+          } else if (bodyText.length >= 50) {
+            extractedText = `Source URL: ${finalUrlStr}\n\n${bodyText.slice(0, 40_000)}`;
+            pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+          } else {
+            return NextResponse.json(
+              {
+                success: false,
+                message:
+                  "This web link did not expose readable text or an analyzable image (it may require login or block automated access). Try pasting the direct image URL or uploading the file directly.",
+              },
+              { status: 422 }
+            );
+          }
+        } else {
+          return NextResponse.json(
+            {
+              success: false,
+              message:
+                "Unsupported link content type. Paste a direct image link, PDF link, or public article URL.",
+            },
+            { status: 400 }
+          );
         }
 
         const created = await db.createNote({
           userId: user.id,
           title: siteTitle,
-          fileType: "Document",
-          fileUrl: urlStr,
+          fileType,
+          fileUrl: finalUrlStr,
           pageCount,
           extractedText,
         });
@@ -1705,19 +2013,19 @@ export async function handleWorkspaceRequest(
           isRichNote: false,
           pinned: false,
           favorite: false,
-          tags: ["Web Link"],
+          tags,
           updatedAt: now,
         };
         pushHistory(envelope, {
           workspaceId: workspace.id,
           activityType: "material_uploaded",
           title: created.title,
-          action: "URL link analyzed & saved",
-          resourceType: "notes",
+          action: fileType === "Image" ? "Linked image analyzed & saved" : "URL link analyzed & saved",
+          resourceType: "overview",
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await safeAddActivity(db, user.id, "Added web link", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Analyzed web link", `${workspace.name}: ${created.title}`);
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -1730,14 +2038,23 @@ export async function handleWorkspaceRequest(
           isRichNote: false,
           pinned: false,
           favorite: false,
-          tags: ["Web Link"],
+          tags,
           createdAt: created.createdAt,
           updatedAt: now,
         };
-        return NextResponse.json({ success: true, note }, { status: 201 });
+
+        const { analysis, summary } = await autoSummarizeAndAnalyzeMaterial(
+          workspace,
+          note,
+          envelope,
+          db,
+          user
+        );
+
+        return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
       }
 
-      // POST /api/workspaces/:id/notes/upload — Upload learning material to workspace
+      // POST /api/workspaces/:id/notes/upload — Upload learning material to workspace, analyze & auto-summarize
       if (itemId === "upload" && method === "POST") {
         const form = await req.formData();
         const file = form.get("file");
@@ -1780,8 +2097,8 @@ export async function handleWorkspaceRequest(
           workspaceId: workspace.id,
           activityType: "material_uploaded",
           title: created.title,
-          action: "Material uploaded",
-          resourceType: "notes",
+          action: created.fileType === "Image" ? "Image analyzed & uploaded" : "Material uploaded",
+          resourceType: "overview",
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
@@ -1802,7 +2119,16 @@ export async function handleWorkspaceRequest(
           createdAt: created.createdAt,
           updatedAt: now,
         };
-        return NextResponse.json({ success: true, note }, { status: 201 });
+
+        const { analysis, summary } = await autoSummarizeAndAnalyzeMaterial(
+          workspace,
+          note,
+          envelope,
+          db,
+          user
+        );
+
+        return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
       }
 
       // POST /api/workspaces/:id/notes — Create rich study note
@@ -3099,13 +3425,16 @@ export async function prepareWorkspaceStudyContext(
   db: DbAdapter,
   user: DbUser,
   workspaceId: string,
-  extra?: { chatContext?: string; chatThreadTitle?: string }
+  extra?: { chatContext?: string; chatThreadTitle?: string; skipAnalysis?: boolean }
 ): Promise<{
   workspace: WorkspaceRecord;
   sourceText: string;
   sourceTitle: string;
   sourceNoteId?: string;
   materialCount: number;
+  materials: { title: string; fileType: string; content: string }[];
+  summaries: { title: string; content: string }[];
+  analysisOverview?: string;
 } | null> {
   const loaded = await loadAndSyncEnvelope(db, user);
   const { envelope } = loaded;
@@ -3115,7 +3444,7 @@ export async function prepareWorkspaceStudyContext(
   if (!workspace) return null;
 
   const detail = hydrateWorkspaceData(workspace, loaded);
-  if (detail.notes.length > 0) {
+  if (!extra?.skipAnalysis && detail.notes.length > 0) {
     await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
   }
   const ctx = resolveWorkspaceSourceContext(detail, {
@@ -3129,6 +3458,20 @@ export async function prepareWorkspaceStudyContext(
     sourceTitle: workspace.name || ctx.sourceTitle,
     sourceNoteId: ctx.sourceNoteId || detail.notes[0]?.id,
     materialCount: detail.notes.length + detail.summaries.length,
+    materials: detail.notes
+      .filter((n) => n.content.trim().length > 0)
+      .map((n) => ({
+        title: n.title,
+        fileType: n.fileType,
+        content: n.content,
+      })),
+    summaries: detail.summaries
+      .filter((s) => s.content.trim().length > 0)
+      .map((s) => ({
+        title: s.title,
+        content: s.content,
+      })),
+    analysisOverview: detail.workspace.analysis?.overview,
   };
 }
 
@@ -3206,6 +3549,54 @@ export async function attachGeneratedDeckToWorkspace(
     resourceType: "flashcards",
     resourceId: deckId,
   });
+  await saveEnvelope(db, user, envelope);
+}
+
+export async function attachGeneratedMindMapToWorkspace(
+  db: DbAdapter,
+  user: DbUser,
+  workspaceId: string,
+  mapId: string,
+  title: string,
+  sourceNoteId?: string
+): Promise<void> {
+  const loaded = await loadAndSyncEnvelope(db, user);
+  const { envelope } = loaded;
+  const workspace = envelope.workspaces.find(
+    (w) => w.id === workspaceId && w.userId === user.id
+  );
+  if (!workspace) return;
+  const now = new Date().toISOString();
+  envelope.mindMapMeta[mapId] = {
+    workspaceId: workspace.id,
+    sourceNoteId,
+    updatedAt: now,
+  };
+  pushHistory(envelope, {
+    workspaceId: workspace.id,
+    activityType: "mind_map_created",
+    title,
+    action: "Mind map created",
+    resourceType: "mind-maps",
+    resourceId: mapId,
+  });
+  await saveEnvelope(db, user, envelope);
+}
+
+export async function removeQuizFromWorkspaceEnvelope(
+  db: DbAdapter,
+  user: DbUser,
+  quizId: string
+): Promise<void> {
+  const fresh = (await db.findUserById(user.id)) || user;
+  const envelope = readEnvelopeFromUser(fresh);
+  const meta = envelope.quizMeta[quizId];
+  if (!meta) return;
+  const ws = envelope.workspaces.find((w) => w.id === meta.workspaceId);
+  delete envelope.quizMeta[quizId];
+  if (ws) {
+    ws.updatedAt = new Date().toISOString();
+  }
   await saveEnvelope(db, user, envelope);
 }
 

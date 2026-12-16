@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   FolderKanban,
-  FileText,
   MessageSquare,
   Sparkles,
   ClipboardList,
@@ -25,7 +24,6 @@ export type NavItem = {
 export const mainNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Workspace", href: "/workspace", icon: FolderKanban },
-  { label: "Notes", href: "/notes", icon: FileText },
   { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
   { label: "Summariser", href: "/summariser", icon: Sparkles },
   { label: "Quizzes", href: "/quizzes", icon: ClipboardList },

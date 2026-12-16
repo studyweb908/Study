@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   BarChart3,
+  BookOpen,
   CalendarClock,
   Download,
   Edit3,
@@ -23,7 +24,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
-import { WorkspaceNotesSection } from "@/components/workspace/workspace-notes-section";
 import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
 import { WorkspaceQuizzesSection } from "@/components/workspace/workspace-quizzes-section";
 import { WorkspaceFlashcardsSection } from "@/components/workspace/workspace-flashcards-section";
@@ -44,6 +44,7 @@ const PRIMARY_TABS: {
   icon: typeof LayoutGrid;
 }[] = [
   { value: "overview", label: "Workspace", icon: LayoutGrid },
+  { value: "summaries", label: "Summaries", icon: BookOpen },
   { value: "quizzes", label: "Quizzes", icon: HelpCircle },
   { value: "flashcards", label: "Flashcards", icon: Layers },
   { value: "mind-maps", label: "Mind Maps", icon: GitBranch },
@@ -93,12 +94,13 @@ export default function WorkspaceDetailPage({
 
   const switchTab = useCallback(
     (next: WorkspaceResourceSection, resourceId?: string) => {
+      const resolved: WorkspaceResourceSection = next === "notes" ? "overview" : next;
       const prevIdx = PRIMARY_TABS.findIndex((t) => t.value === activeTab);
-      const nextIdx = PRIMARY_TABS.findIndex((t) => t.value === next);
+      const nextIdx = PRIMARY_TABS.findIndex((t) => t.value === resolved);
       if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
         setTabDirection(nextIdx > prevIdx ? 1 : -1);
       }
-      setActiveTab(next);
+      setActiveTab(resolved);
       setSelectedResourceId(resourceId);
     },
     [activeTab]
@@ -148,6 +150,7 @@ export default function WorkspaceDetailPage({
     : "overview";
 
   const tabCounts: Partial<Record<WorkspaceResourceSection, number>> = {
+    summaries: data.summaries.length,
     quizzes: data.quizzes.length,
     flashcards: data.flashcardDecks.length,
     "mind-maps": data.mindMaps.length,
@@ -295,19 +298,6 @@ export default function WorkspaceDetailPage({
               />
             ) : null}
 
-            {activeTab === "notes" ? (
-              <WorkspaceNotesSection
-                workspaceId={data.workspace.id}
-                notes={data.notes}
-                initialSelectedNoteId={selectedResourceId}
-                onWorkspaceMutated={loadWorkspace}
-                onStudyFromNote={(target, noteId) => {
-                  setPrefillSource({ noteId });
-                  switchTab(target);
-                }}
-              />
-            ) : null}
-
             {activeTab === "summaries" ? (
               <WorkspaceSummariesSection
                 workspaceId={data.workspace.id}
@@ -317,7 +307,7 @@ export default function WorkspaceDetailPage({
                 prefillNoteId={prefillSource?.noteId}
                 onClearPrefill={() => setPrefillSource(null)}
                 onWorkspaceMutated={loadWorkspace}
-                onOpenNote={(noteId) => switchTab("notes", noteId)}
+                onOpenNote={() => switchTab("overview")}
                 onGenerateFromSummary={(target, summaryId) => {
                   setPrefillSource({ summaryId });
                   switchTab(target);

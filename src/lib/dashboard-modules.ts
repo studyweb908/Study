@@ -1,6 +1,6 @@
 export type DashboardCategory =
   | "All"
-  | "Notes"
+  | "Workspaces"
   | "AI & Voice"
   | "Practice"
   | "Planning"
@@ -38,7 +38,7 @@ export type StackedActivityColumn = {
 
 export const DASHBOARD_CATEGORIES: DashboardCategory[] = [
   "All",
-  "Notes",
+  "Workspaces",
   "AI & Voice",
   "Practice",
   "Planning",
@@ -62,7 +62,7 @@ export function buildStudyModuleCards(
       href: "/assistant",
       tone: "rose",
       badge: `${studyHours}h`,
-      subtitle: `${notesCount} note${notesCount === 1 ? "" : "s"} connected`,
+      subtitle: `${notesCount} material${notesCount === 1 ? "" : "s"} connected`,
       featuredInAll: true,
     },
     {
@@ -86,20 +86,20 @@ export function buildStudyModuleCards(
       featuredInAll: true,
     },
     {
-      id: "notes",
-      category: "Notes",
-      title: "Smart Notes Library & AI Summariser",
-      href: "/notes",
+      id: "workspace",
+      category: "Workspaces",
+      title: "Subject Workspaces & Material Analysis",
+      href: "/workspace",
       tone: "mint",
       badge: `${notesCount}`,
-      secondaryBadge: "Top 10",
-      subtitle: "Upload PDFs, docs & slides",
+      secondaryBadge: "Core",
+      subtitle: "Upload images, PDFs & web links",
       featuredInAll: true,
     },
     {
       id: "summariser",
-      category: "Notes",
-      title: "One-Click Notes Summariser & Key Points",
+      category: "Workspaces",
+      title: "One-Click AI Summariser & Key Points",
       href: "/summariser",
       tone: "rose",
       badge: "Fast",
@@ -107,7 +107,7 @@ export function buildStudyModuleCards(
     },
     {
       id: "mind-maps",
-      category: "Notes",
+      category: "Workspaces",
       title: "Interactive Concept Mind Maps",
       href: "/mind-maps",
       tone: "lavender",

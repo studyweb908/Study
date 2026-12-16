@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, ClipboardList, Loader2, MessageSquareText, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardList, Loader2, MessageSquareText, Sparkles, Trash2 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ProgressRing } from "@/components/charts/lazy-charts";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -49,6 +50,8 @@ export default function QuizzesPage() {
   const [filter, setFilter] = useState<QuizFilter>("all");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<QuizRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [avgScore, setAvgScore] = useState(0);
 
@@ -120,6 +123,22 @@ export default function QuizzesPage() {
       setError(e instanceof Error ? e.message : "Quiz generation failed");
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function confirmDeleteQuiz() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await quizzesApi.delete(deleteTarget._id);
+      setQuizzes((prev) => prev.filter((q) => q._id !== deleteTarget._id));
+      setDeleteTarget(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete quiz");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -358,6 +377,18 @@ export default function QuizzesPage() {
                               <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
                           </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            data-testid="delete-quiz-button"
+                            aria-label={`Delete ${quiz.title}`}
+                            title="Delete quiz"
+                            onClick={() => setDeleteTarget(quiz)}
+                            className="h-8 w-8 p-0 text-muted hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
                         </div>
                       </div>
                     </GlassCard>
@@ -390,6 +421,21 @@ export default function QuizzesPage() {
           </GlassCard>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete quiz?"
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.title}" and all of its recorded attempts? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete quiz"
+        destructive
+        confirming={deleting}
+        onConfirm={() => void confirmDeleteQuiz()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </PageShell>
   );
 }

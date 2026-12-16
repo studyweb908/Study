@@ -31,7 +31,10 @@ const MAX_NOTE_CONTEXT_CHARS = 12000;
 
 export const MAX_TUTOR_MESSAGE_CHARS = 4000;
 
-const DEFAULT_WELCOME_PREFIX = "Hi! I can explain topics from your notes.";
+const DEFAULT_WELCOME_PREFIXES = [
+  "Hi! I can explain topics from your notes.",
+  "Hi! I can answer questions using your workspace files",
+];
 
 const STOP_WORDS = new Set([
   "a",
@@ -134,7 +137,12 @@ export function sanitizeChatHistory(
 
     const content = record.content.trim().slice(0, MAX_HISTORY_MESSAGE_CHARS);
     if (!content) continue;
-    if (role === "assistant" && content.startsWith(DEFAULT_WELCOME_PREFIX)) continue;
+    if (
+      role === "assistant" &&
+      DEFAULT_WELCOME_PREFIXES.some((prefix) => content.startsWith(prefix))
+    ) {
+      continue;
+    }
 
     normalized.push({ role, content });
   }
@@ -195,6 +203,64 @@ export function buildTutorSystemInstruction(
   }
 
   return baseLines.join("\n");
+}
+
+export type WorkspaceTutorMaterial = {
+  title: string;
+  fileType?: string;
+  content: string;
+};
+
+export function buildWorkspaceTutorSystemInstruction(params: {
+  workspaceName: string;
+  subject?: string;
+  analysisOverview?: string;
+  materials: WorkspaceTutorMaterial[];
+  summaries?: { title: string; content: string }[];
+}): string {
+  const baseLines = [
+    "You are StudyWeb AI Tutor, a clear, accurate, and encouraging academic study tutor.",
+    "Explain concepts step by step using clean Markdown (short headings, bullet points, bold key terms, and concrete examples when helpful).",
+    "Keep answers focused, well-structured, and directly responsive to the student's question and prior conversation turns.",
+    "CRITICAL GROUNDING RULE: Base your answer strictly on the student's uploaded workspace files, analyzed images, links, and summaries provided below. Cite the exact material title when referencing facts from a file.",
+    "If the student asks something not covered in the workspace materials, clearly say it is not in the uploaded workspace files before offering brief general guidance.",
+    "NEVER invent or hallucinate unrelated topics or pretend an uploaded image or document said something that is not in the provided context.",
+  ];
+
+  const blocks: string[] = [];
+  if (params.analysisOverview?.trim()) {
+    blocks.push(`Workspace AI Overview:\n${params.analysisOverview.trim()}`);
+  }
+  for (const m of params.materials) {
+    const clean = m.content.trim();
+    if (!clean) continue;
+    blocks.push(
+      `Material: "${m.title}" (${m.fileType || "Material"})\n${clean.slice(0, 4000)}`
+    );
+  }
+  for (const s of params.summaries || []) {
+    const clean = s.content.trim();
+    if (!clean) continue;
+    blocks.push(`Workspace Summary: "${s.title}"\n${clean.slice(0, 2500)}`);
+  }
+
+  if (blocks.length === 0) {
+    return [
+      ...baseLines,
+      "",
+      `Selected Workspace: "${params.workspaceName}"${params.subject ? ` (${params.subject})` : ""}.`,
+      "This workspace currently has no uploaded files or readable materials. Let the student know they can upload images, PDFs, or links in this workspace, while still answering their question accurately from general knowledge.",
+    ].join("\n");
+  }
+
+  return [
+    ...baseLines,
+    "",
+    `Selected Workspace: "${params.workspaceName}"${params.subject ? ` (${params.subject})` : ""}`,
+    "--- WORKSPACE UPLOADED MATERIALS & SUMMARIES ---",
+    blocks.join("\n\n---\n\n").slice(0, 16000),
+    "--- END WORKSPACE MATERIALS ---",
+  ].join("\n");
 }
 
 export function buildOpenRouterMessages(
@@ -351,6 +417,70 @@ export function extractRelevantNoteSources(
     title: note.title,
     excerpt: chunk.length > 220 ? `${chunk.slice(0, 217).trimEnd()}…` : chunk,
   }));
+}
+
+export function extractRelevantWorkspaceSources(
+  materials: WorkspaceTutorMaterial[],
+  query: string,
+  maxSources = 3
+): TutorSourceExcerpt[] {
+  if (!Array.isArray(materials) || materials.length === 0) return [];
+  const keywords = Array.from(
+    new Set(
+      query
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !STOP_WORDS.has(w))
+    )
+  );
+
+  const candidates: { title: string; excerpt: string; score: number; order: number }[] = [];
+  let order = 0;
+
+  for (const mat of materials) {
+    const raw = (mat.content || "").replace(/\r\n/g, "\n").trim();
+    if (!raw) continue;
+    const paragraphs = raw
+      .split(/\n{2,}/)
+      .map((p) => p.replace(/\s+/g, " ").trim())
+      .filter((p) => p.length >= 20);
+    const chunks = paragraphs.length > 0 ? paragraphs : [raw];
+    const titleLower = mat.title.toLowerCase();
+
+    for (const chunk of chunks) {
+      const lower = chunk.toLowerCase();
+      let score = 0;
+      for (const kw of keywords) {
+        if (lower.includes(kw)) score += 2;
+        if (titleLower.includes(kw)) score += 1;
+      }
+      candidates.push({
+        title: mat.title,
+        excerpt: chunk.length > 220 ? `${chunk.slice(0, 217).trimEnd()}…` : chunk,
+        score,
+        order: order++,
+      });
+    }
+  }
+
+  if (candidates.length === 0) return [];
+  candidates.sort((a, b) => b.score - a.score || a.order - b.order);
+
+  const picked: TutorSourceExcerpt[] = [];
+  const seenTitles = new Map<string, number>();
+  const positive = candidates.filter((c) => c.score > 0);
+  const pool = positive.length > 0 ? positive : candidates;
+
+  for (const item of pool) {
+    if (picked.length >= maxSources) break;
+    const count = seenTitles.get(item.title) || 0;
+    if (count >= 2) continue;
+    seenTitles.set(item.title, count + 1);
+    picked.push({ title: item.title, excerpt: item.excerpt });
+  }
+
+  return picked;
 }
 
 export function classifyOpenRouterError(

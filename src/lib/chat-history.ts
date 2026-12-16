@@ -12,6 +12,7 @@ export type ChatMessage = {
 export type ChatThread = {
   id: string;
   title: string;
+  workspaceId?: string;
   noteId?: string;
   messages: ChatMessage[];
   updatedAt: string;
@@ -22,7 +23,7 @@ const STORAGE_PREFIX = "studymind_chat_threads_";
 export const WELCOME_MESSAGE: ChatMessage = {
   role: "assistant",
   content:
-    "Hi! I can explain topics from your notes. Ask a question and I will answer using your uploaded materials when available.",
+    "Hi! I can answer questions using your workspace files, analyzed images, links, and summaries. Select a workspace above and ask anything about your uploaded materials.",
 };
 
 function storageKey(userId: string) {
@@ -50,12 +51,12 @@ export function persistChatThreads(userId: string, threads: ChatThread[]) {
   }
 }
 
-export function createThread(noteId?: string): ChatThread {
+export function createThread(workspaceId?: string): ChatThread {
   const now = new Date().toISOString();
   return {
     id: `thread_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     title: "New conversation",
-    noteId,
+    workspaceId,
     messages: [WELCOME_MESSAGE],
     updatedAt: now,
   };

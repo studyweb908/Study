@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
   BookOpen,
   Bot,
-  FileText,
+  FolderKanban,
   History,
   Loader2,
   MessageSquarePlus,
@@ -27,14 +28,15 @@ import { PageShell } from "@/components/layout/page-shell";
 import { TopBar } from "@/components/layout/top-bar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
-import { aiApi, notesApi, type NoteRecord } from "@/lib/api";
+import { aiApi, workspacesApi } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import {
   createAiCompletionNotification,
   getAiSoundEnabled,
   primeNotificationAudio,
   setAiSoundEnabled,
 } from "@/lib/notification-sound";
-import { NoteSelect } from "@/components/notes/note-select";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import {
   WELCOME_MESSAGE,
   createThread,
@@ -50,14 +52,17 @@ import { cn } from "@/lib/utils";
 const HISTORY_PREVIEW = 5;
 
 const STARTER_PROMPTS = [
-  "Walk me through the core concepts step by step",
-  "Quiz me with 3 short exam questions on this topic",
-  "Explain the trickiest part using a simple analogy",
+  "Summarize the main ideas from my workspace materials",
+  "Quiz me with 3 short exam questions based on my uploaded files",
+  "Explain the trickiest concept in this workspace simply",
 ];
 
-export default function AssistantPage() {
+function AssistantPageContent() {
   const { user } = useAuth();
   const { notify } = useNotifications();
+  const searchParams = useSearchParams();
+  const queryWorkspaceId = searchParams.get("workspace") || "";
+
   const userId = user?.id || "guest";
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -68,14 +73,14 @@ export default function AssistantPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
-  const [notes, setNotes] = useState<NoteRecord[]>([]);
-  const [noteId, setNoteId] = useState("");
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState(queryWorkspaceId);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [failedRequest, setFailedRequest] = useState<{
     threadId: string | null;
     message: string;
-    noteId?: string;
+    workspaceId?: string;
     history: { role: "user" | "assistant"; content: string }[];
     messagesWithUser: ChatMessage[];
   } | null>(null);
@@ -99,7 +104,7 @@ export default function AssistantPage() {
   );
 
   const saveThreadById = useCallback(
-    (targetThreadId: string | null, nextMessages: ChatMessage[], nextNoteId?: string) => {
+    (targetThreadId: string | null, nextMessages: ChatMessage[], nextWorkspaceId?: string) => {
       if (!targetThreadId) return;
       setThreads((prev) => {
         const next = prev.map((t) =>
@@ -107,7 +112,7 @@ export default function AssistantPage() {
             ? {
                 ...t,
                 messages: nextMessages,
-                noteId: nextNoteId ?? t.noteId,
+                workspaceId: nextWorkspaceId ?? t.workspaceId,
                 title: threadTitleFromMessages(nextMessages),
                 updatedAt: new Date().toISOString(),
               }
@@ -124,13 +129,29 @@ export default function AssistantPage() {
   );
 
   useEffect(() => {
-    notesApi
-      .list()
-      .then(({ notes: data }) => {
-        setNotes(data);
+    let active = true;
+    workspacesApi
+      .list({ archived: "active" })
+      .then(({ workspaces: list }) => {
+        if (!active) return;
+        setWorkspaces(list);
+        if (queryWorkspaceId && list.some((w) => w.id === queryWorkspaceId)) {
+          setWorkspaceId(queryWorkspaceId);
+        } else if (list.length > 0) {
+          setWorkspaceId((prev) => {
+            if (prev && list.some((w) => w.id === prev)) return prev;
+            const withMaterials = list.find(
+              (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+            );
+            return withMaterials?.id || prev;
+          });
+        }
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [queryWorkspaceId]);
 
   useEffect(() => {
     const stored = loadChatThreads(String(userId));
@@ -139,15 +160,19 @@ export default function AssistantPage() {
       const latest = stored[0];
       setActiveId(latest.id);
       setMessages(latest.messages);
-      if (latest.noteId) setNoteId(latest.noteId);
+      if (queryWorkspaceId) {
+        setWorkspaceId(queryWorkspaceId);
+      } else if (latest.workspaceId) {
+        setWorkspaceId(latest.workspaceId);
+      }
       return;
     }
-    const fresh = createThread();
+    const fresh = createThread(queryWorkspaceId || undefined);
     setThreads([fresh]);
     setActiveId(fresh.id);
     setMessages(fresh.messages);
     persistChatThreads(String(userId), [fresh]);
-  }, [userId]);
+  }, [userId, queryWorkspaceId]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -163,7 +188,7 @@ export default function AssistantPage() {
   }
 
   function startNewChat() {
-    const fresh = createThread(noteId || undefined);
+    const fresh = createThread(workspaceId || undefined);
     upsertThreads([fresh, ...threads]);
     setActiveId(fresh.id);
     setMessages(fresh.messages);
@@ -177,7 +202,7 @@ export default function AssistantPage() {
   function openThread(thread: ChatThread) {
     setActiveId(thread.id);
     setMessages(thread.messages);
-    setNoteId(thread.noteId || "");
+    setWorkspaceId(thread.workspaceId || "");
     setError("");
     setFailedRequest(null);
     setShowAllHistory(false);
@@ -188,7 +213,7 @@ export default function AssistantPage() {
     e.stopPropagation();
     const next = threads.filter((t) => t.id !== id);
     if (next.length === 0) {
-      const fresh = createThread(noteId || undefined);
+      const fresh = createThread(workspaceId || undefined);
       upsertThreads([fresh]);
       setActiveId(fresh.id);
       setMessages(fresh.messages);
@@ -205,7 +230,7 @@ export default function AssistantPage() {
   async function executeChatRequest(params: {
     threadId: string | null;
     message: string;
-    noteId?: string;
+    workspaceId?: string;
     history: { role: "user" | "assistant"; content: string }[];
     messagesWithUser: ChatMessage[];
   }) {
@@ -218,7 +243,7 @@ export default function AssistantPage() {
     try {
       const { reply, sources } = await aiApi.chat(
         params.message,
-        params.noteId,
+        { workspaceId: params.workspaceId },
         params.history
       );
       const assistantMessage: ChatMessage = {
@@ -227,7 +252,7 @@ export default function AssistantPage() {
         sources: sources?.length ? sources : undefined,
       };
       const withReply = [...params.messagesWithUser, assistantMessage];
-      saveThreadById(params.threadId, withReply, params.noteId);
+      saveThreadById(params.threadId, withReply, params.workspaceId);
       if (activeIdRef.current === params.threadId) {
         setMessages(withReply);
       }
@@ -258,19 +283,19 @@ export default function AssistantPage() {
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
     const currentThreadId = activeId;
-    const currentNoteId = noteId || undefined;
+    const currentWorkspaceId = workspaceId || undefined;
     const priorHistory = messages.map((m) => ({
       role: m.role,
       content: m.content,
     }));
     const withUser: ChatMessage[] = [...messages, { role: "user", content: message }];
     setMessages(withUser);
-    saveThreadById(currentThreadId, withUser, currentNoteId);
+    saveThreadById(currentThreadId, withUser, currentWorkspaceId);
 
     await executeChatRequest({
       threadId: currentThreadId,
       message,
-      noteId: currentNoteId,
+      workspaceId: currentWorkspaceId,
       history: priorHistory,
       messagesWithUser: withUser,
     });
@@ -286,24 +311,34 @@ export default function AssistantPage() {
     await sendMessage(input);
   }
 
-  function onNoteChange(nextId: string) {
-    setNoteId(nextId);
+  function onWorkspaceChange(nextId: string) {
+    setWorkspaceId(nextId);
     if (activeId) {
       upsertThreads(
-        threads.map((t) => (t.id === activeId ? { ...t, noteId: nextId || undefined } : t))
+        threads.map((t) =>
+          t.id === activeId ? { ...t, workspaceId: nextId || undefined } : t
+        )
       );
     }
   }
 
   const visibleThreads = showAllHistory ? threads : threads.slice(0, HISTORY_PREVIEW);
-  const selectedNote = notes.find((n) => n._id === noteId);
+  const selectedWorkspace = workspaces.find((w) => w.id === workspaceId);
+  const selectedMaterialCount = selectedWorkspace
+    ? (selectedWorkspace.counts?.notes ?? 0) + (selectedWorkspace.counts?.materials ?? 0)
+    : 0;
   const isFreshConversation = messages.length <= 1;
 
   return (
     <PageShell
       scrollBody={false}
       bodyClassName="p-2 sm:px-5 sm:py-3"
-      header={<TopBar title="AI Assistant" subtitle="Study conversations grounded in your notes" />}
+      header={
+        <TopBar
+          title="AI Tutor"
+          subtitle="Study conversations grounded in your workspace files, images, and links"
+        />
+      }
     >
       <FeatureErrorBoundary
         title="AI Tutor encountered a display issue"
@@ -346,366 +381,386 @@ export default function AssistantPage() {
             </div>
           ) : null}
 
-        <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
-          <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:px-5 sm:py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
-                  <FileText className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Note context
-                  </p>
-                  {notes.length === 0 ? (
-                    <p className="truncate text-sm text-muted">
-                      No notes yet —{" "}
-                      <Link
-                        href="/notes"
-                        className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
-                      >
-                        upload materials
-                      </Link>
+          <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
+            <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:px-5 sm:py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
+                    <FolderKanban className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                      Workspace context
                     </p>
-                  ) : (
-                    <NoteSelect
-                      notes={notes}
-                      value={noteId}
-                      onChange={onNoteChange}
-                      placeholder="General study mode"
-                      className="mt-0.5 max-w-sm"
-                    />
-                  )}
+                    {workspaces.length === 0 ? (
+                      <p className="truncate text-sm text-muted">
+                        No workspaces yet —{" "}
+                        <Link
+                          href="/workspace"
+                          className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                        >
+                          create a workspace and upload materials
+                        </Link>
+                      </p>
+                    ) : (
+                      <WorkspaceSelect
+                        workspaces={workspaces}
+                        value={workspaceId}
+                        onChange={onWorkspaceChange}
+                        placeholder="General study mode (no workspace)"
+                        className="mt-0.5 max-w-sm"
+                        testId="assistant-workspace-select"
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {selectedWorkspace ? (
+                    <Link
+                      href={`/workspace/${selectedWorkspace.id}`}
+                      className="hidden items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground sm:inline-flex"
+                    >
+                      <span>
+                        {selectedMaterialCount}{" "}
+                        {selectedMaterialCount === 1 ? "file" : "files"}
+                      </span>
+                      <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground"
+                    aria-label={soundEnabled ? "Mute answer sound" : "Enable answer sound"}
+                    aria-pressed={soundEnabled}
+                    title={soundEnabled ? "Answer sound on" : "Answer sound muted"}
+                    onClick={() => {
+                      const next = !soundEnabled;
+                      setSoundEnabled(next);
+                      setAiSoundEnabled(next);
+                      if (next) primeNotificationAudio();
+                    }}
+                  >
+                    {soundEnabled ? (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 gap-1 px-2.5 text-xs lg:hidden"
+                    onClick={() => setMobileHistoryOpen((v) => !v)}
+                    aria-expanded={mobileHistoryOpen}
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>Threads</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 gap-1 px-2.5 text-xs lg:hidden"
+                    onClick={startNewChat}
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" />
+                    <span>New</span>
+                  </Button>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {selectedNote ? (
-                  <span className="hidden rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 py-1 font-mono text-[11px] uppercase text-muted sm:inline">
-                    {selectedNote.fileType}
-                  </span>
+
+              <AnimatePresence initial={false}>
+                {mobileHistoryOpen ? (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/85 backdrop-blur-xl lg:hidden"
+                  >
+                    <div className="p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                          Recent threads
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setMobileHistoryOpen(false)}
+                          aria-label="Close chat history"
+                          className="rounded-lg p-1 text-muted hover:text-foreground"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <ul className="max-h-48 space-y-1 overflow-y-auto">
+                        {threads.map((t) => (
+                          <li key={t.id} className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openThread(t)}
+                              className={cn(
+                                "min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
+                                t.id === activeId
+                                  ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)]"
+                                  : "text-foreground/85 hover:bg-[var(--panel-hover)]"
+                              )}
+                            >
+                              <p className="truncate">{t.title}</p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => deleteThread(t.id, e)}
+                              className="shrink-0 rounded-lg p-1.5 text-muted hover:text-red-500"
+                              aria-label="Delete conversation"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </motion.div>
                 ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground"
-                  aria-label={soundEnabled ? "Mute answer sound" : "Enable answer sound"}
-                  aria-pressed={soundEnabled}
-                  title={soundEnabled ? "Answer sound on" : "Answer sound muted"}
-                  onClick={() => {
-                    const next = !soundEnabled;
-                    setSoundEnabled(next);
-                    setAiSoundEnabled(next);
-                    if (next) primeNotificationAudio();
-                  }}
+              </AnimatePresence>
+
+              <div
+                ref={scrollRef}
+                className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-6"
+              >
+                {messages.map((m, i) => (
+                  <motion.div
+                    key={`${activeId}-${m.role}-${i}`}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    className={cn(
+                      "flex gap-2.5 sm:gap-3.5",
+                      m.role === "user" ? "justify-end" : "justify-start"
+                    )}
+                  >
+                    {m.role === "assistant" ? (
+                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm">
+                        <Bot className="h-4 w-4" />
+                      </div>
+                    ) : null}
+                    <div
+                      className={cn(
+                        "min-w-0 max-w-[84%] sm:max-w-[min(100%,720px)]",
+                        m.role === "user"
+                          ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
+                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 backdrop-blur-md"
+                      )}
+                    >
+                      {m.role === "user" ? (
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
+                      ) : (
+                        <div className="space-y-3">
+                          <ChatMarkdown content={m.content} />
+                          {m.sources && m.sources.length > 0 ? (
+                            <div className="border-t border-[var(--panel-divider)] pt-2.5">
+                              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                                <BookOpen className="h-3 w-3" />
+                                Referenced from your workspace materials
+                              </p>
+                              <div className="space-y-1.5">
+                                {m.sources.map((src, idx) => (
+                                  <div
+                                    key={`${src.title}-${idx}`}
+                                    className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-3 py-2 text-xs"
+                                  >
+                                    <p className="font-medium text-foreground">{src.title}</p>
+                                    <p className="mt-0.5 line-clamp-3 leading-relaxed text-muted">
+                                      {src.excerpt}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </div>
+                    {m.role === "user" ? (
+                      <UserAvatar name={user?.name} avatar={user?.avatar} size="sm" className="mt-0.5" />
+                    ) : null}
+                  </motion.div>
+                ))}
+
+                {isFreshConversation && !pending ? (
+                  <div className="mx-auto max-w-2xl pt-2">
+                    <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                      Suggested starting points
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {STARTER_PROMPTS.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          onClick={() => void sendMessage(prompt)}
+                          className="glass-interactive rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 text-left text-xs leading-relaxed text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {pending ? (
+                  <div className="flex items-center gap-3 text-sm text-muted">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]">
+                      <Loader2 className="h-4 w-4 animate-spin text-foreground" />
+                    </div>
+                    <span>Analyzing workspace context &amp; composing response…</span>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2.5 sm:p-3.5">
+                <form
+                  className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-2xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1.5 pl-3.5 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:p-2 sm:pl-4"
+                  onSubmit={onSend}
                 >
-                  {soundEnabled ? (
-                    <Volume2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <VolumeX className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1 px-2.5 text-xs lg:hidden"
-                  onClick={() => setMobileHistoryOpen((v) => !v)}
-                  aria-expanded={mobileHistoryOpen}
-                >
-                  <History className="h-3.5 w-3.5" />
-                  <span>Threads</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1 px-2.5 text-xs lg:hidden"
-                  onClick={startNewChat}
-                >
-                  <MessageSquarePlus className="h-3.5 w-3.5" />
-                  <span>New</span>
-                </Button>
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
+                    placeholder={
+                      selectedWorkspace
+                        ? `Ask anything about "${selectedWorkspace.name}" files, images, or links…`
+                        : "Ask a question about your workspace materials or any topic…"
+                    }
+                    value={input}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      resizeTextarea();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void onSend();
+                      }
+                    }}
+                    className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted"
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    asChild
+                    className="shrink-0"
+                    title="Switch to Voice Tutor"
+                  >
+                    <Link href="/voice-tutor" aria-label="Open Voice Tutor">
+                      <Mic className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button
+                    size="icon"
+                    type="submit"
+                    disabled={pending || !input.trim()}
+                    className="shrink-0"
+                    aria-label="Send message"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </form>
               </div>
             </div>
 
-            <AnimatePresence initial={false}>
-              {mobileHistoryOpen ? (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="overflow-hidden border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/85 backdrop-blur-xl lg:hidden"
-                >
-                  <div className="p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                        Recent threads
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setMobileHistoryOpen(false)}
-                        aria-label="Close chat history"
-                        className="rounded-lg p-1 text-muted hover:text-foreground"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <ul className="max-h-48 space-y-1 overflow-y-auto">
-                      {threads.map((t) => (
-                        <li key={t.id} className="flex items-center gap-1">
+            <aside className="hidden min-h-0 flex-col bg-[var(--panel-subtle)]/55 lg:flex">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                  Threads
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  {threads.length > HISTORY_PREVIEW ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHistory((v) => !v)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      aria-label={showAllHistory ? "Show recent chats" : "View all chats"}
+                      title={showAllHistory ? "Show recent" : "View all"}
+                    >
+                      <ArrowUpRight className={cn("h-4 w-4 transition-transform", showAllHistory && "rotate-90")} />
+                    </button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={startNewChat}
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" />
+                    New
+                  </Button>
+                </div>
+              </div>
+              <ul className="scrollbar-thin flex-1 space-y-1 overflow-y-auto p-2.5">
+                {visibleThreads.length === 0 ? (
+                  <li className="px-2 py-4 text-sm text-muted">No conversations yet.</li>
+                ) : (
+                  visibleThreads.map((t) => {
+                    const isActive = t.id === activeId;
+                    return (
+                      <li key={t.id} className="relative">
+                        <div className="group relative flex items-start gap-1 rounded-xl">
+                          {isActive ? (
+                            <motion.span
+                              layoutId="assistant-active-thread"
+                              transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
+                              className="pointer-events-none absolute inset-0 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 shadow-sm"
+                            />
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => openThread(t)}
                             className={cn(
-                              "min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
-                              t.id === activeId
-                                ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)]"
-                                : "text-foreground/85 hover:bg-[var(--panel-hover)]"
+                              "relative z-10 min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition-colors",
+                              isActive
+                                ? "text-foreground"
+                                : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground"
                             )}
                           >
-                            <p className="truncate">{t.title}</p>
+                            <p className="line-clamp-2 text-sm font-medium leading-snug">{t.title}</p>
+                            <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
+                              {formatThreadTime(t.updatedAt)}
+                            </p>
                           </button>
                           <button
                             type="button"
                             onClick={(e) => deleteThread(t.id, e)}
-                            className="shrink-0 rounded-lg p-1.5 text-muted hover:text-red-500"
+                            className="relative z-10 mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/12 hover:text-red-500 group-hover:opacity-100"
                             aria-label="Delete conversation"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </motion.div>
+                        </div>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+              {showAllHistory && threads.length > HISTORY_PREVIEW ? (
+                <p className="shrink-0 border-t border-[var(--panel-divider)] px-4 py-2 text-center font-mono text-[11px] tabular-nums text-muted">
+                  {threads.length} conversations
+                </p>
               ) : null}
-            </AnimatePresence>
-
-            <div
-              ref={scrollRef}
-              className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-6"
-            >
-              {messages.map((m, i) => (
-                <motion.div
-                  key={`${activeId}-${m.role}-${i}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className={cn(
-                    "flex gap-2.5 sm:gap-3.5",
-                    m.role === "user" ? "justify-end" : "justify-start"
-                  )}
-                >
-                  {m.role === "assistant" ? (
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm">
-                      <Bot className="h-4 w-4" />
-                    </div>
-                  ) : null}
-                  <div
-                    className={cn(
-                      "min-w-0 max-w-[84%] sm:max-w-[min(100%,720px)]",
-                      m.role === "user"
-                        ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
-                        : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 backdrop-blur-md"
-                    )}
-                  >
-                    {m.role === "user" ? (
-                      <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
-                    ) : (
-                      <div className="space-y-3">
-                        <ChatMarkdown content={m.content} />
-                        {m.sources && m.sources.length > 0 ? (
-                          <div className="border-t border-[var(--panel-divider)] pt-2.5">
-                            <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
-                              <BookOpen className="h-3 w-3" />
-                              Referenced from your note
-                            </p>
-                            <div className="space-y-1.5">
-                              {m.sources.map((src, idx) => (
-                                <div
-                                  key={`${src.title}-${idx}`}
-                                  className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-3 py-2 text-xs"
-                                >
-                                  <p className="font-medium text-foreground">{src.title}</p>
-                                  <p className="mt-0.5 line-clamp-3 leading-relaxed text-muted">
-                                    {src.excerpt}
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    )}
-                  </div>
-                  {m.role === "user" ? (
-                    <UserAvatar name={user?.name} avatar={user?.avatar} size="sm" className="mt-0.5" />
-                  ) : null}
-                </motion.div>
-              ))}
-
-              {isFreshConversation && !pending ? (
-                <div className="mx-auto max-w-2xl pt-2">
-                  <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Suggested starting points
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {STARTER_PROMPTS.map((prompt) => (
-                      <button
-                        key={prompt}
-                        type="button"
-                        onClick={() => void sendMessage(prompt)}
-                        className="glass-interactive rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 text-left text-xs leading-relaxed text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
-                      >
-                        {prompt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {pending ? (
-                <div className="flex items-center gap-3 text-sm text-muted">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]">
-                    <Loader2 className="h-4 w-4 animate-spin text-foreground" />
-                  </div>
-                  <span>Composing response…</span>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2.5 sm:p-3.5">
-              <form
-                className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-2xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1.5 pl-3.5 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:p-2 sm:pl-4"
-                onSubmit={onSend}
-              >
-                <textarea
-                  ref={textareaRef}
-                  rows={1}
-                  placeholder="Ask a question about your notes or any topic…"
-                  value={input}
-                  onChange={(e) => {
-                    setInput(e.target.value);
-                    resizeTextarea();
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void onSend();
-                    }
-                  }}
-                  className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted"
-                />
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  asChild
-                  className="shrink-0"
-                  title="Switch to Voice Tutor"
-                >
-                  <Link href="/voice-tutor" aria-label="Open Voice Tutor">
-                    <Mic className="h-4 w-4" />
-                  </Link>
-                </Button>
-                <Button
-                  size="icon"
-                  type="submit"
-                  disabled={pending || !input.trim()}
-                  className="shrink-0"
-                  aria-label="Send message"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </form>
-            </div>
+            </aside>
           </div>
-
-          <aside className="hidden min-h-0 flex-col bg-[var(--panel-subtle)]/55 lg:flex">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                Threads
-              </h2>
-              <div className="flex items-center gap-1.5">
-                {threads.length > HISTORY_PREVIEW ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllHistory((v) => !v)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
-                    aria-label={showAllHistory ? "Show recent chats" : "View all chats"}
-                    title={showAllHistory ? "Show recent" : "View all"}
-                  >
-                    <ArrowUpRight className={cn("h-4 w-4 transition-transform", showAllHistory && "rotate-90")} />
-                  </button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 gap-1.5 px-2.5 text-xs"
-                  onClick={startNewChat}
-                >
-                  <MessageSquarePlus className="h-3.5 w-3.5" />
-                  New
-                </Button>
-              </div>
-            </div>
-            <ul className="scrollbar-thin flex-1 space-y-1 overflow-y-auto p-2.5">
-              {visibleThreads.length === 0 ? (
-                <li className="px-2 py-4 text-sm text-muted">No conversations yet.</li>
-              ) : (
-                visibleThreads.map((t) => {
-                  const isActive = t.id === activeId;
-                  return (
-                    <li key={t.id} className="relative">
-                      <div className="group relative flex items-start gap-1 rounded-xl">
-                        {isActive ? (
-                          <motion.span
-                            layoutId="assistant-active-thread"
-                            transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
-                            className="pointer-events-none absolute inset-0 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 shadow-sm"
-                          />
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => openThread(t)}
-                          className={cn(
-                            "relative z-10 min-w-0 flex-1 rounded-xl px-3 py-2.5 text-left transition-colors",
-                            isActive
-                              ? "text-foreground"
-                              : "text-foreground/75 hover:bg-[var(--panel-hover)] hover:text-foreground"
-                          )}
-                        >
-                          <p className="line-clamp-2 text-sm font-medium leading-snug">{t.title}</p>
-                          <p className="mt-1 font-mono text-[11px] tabular-nums text-muted">
-                            {formatThreadTime(t.updatedAt)}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => deleteThread(t.id, e)}
-                          className="relative z-10 mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/12 hover:text-red-500 group-hover:opacity-100"
-                          aria-label="Delete conversation"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-            {showAllHistory && threads.length > HISTORY_PREVIEW ? (
-              <p className="shrink-0 border-t border-[var(--panel-divider)] px-4 py-2 text-center font-mono text-[11px] tabular-nums text-muted">
-                {threads.length} conversations
-              </p>
-            ) : null}
-          </aside>
         </div>
-      </div>
       </FeatureErrorBoundary>
     </PageShell>
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense fallback={null}>
+      <AssistantPageContent />
+    </Suspense>
   );
 }

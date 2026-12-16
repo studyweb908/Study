@@ -1,10 +1,13 @@
 import { GoogleGenAI } from "@google/genai";
 import {
   OPENROUTER_CHAT_COMPLETIONS_URL,
+  buildOpenRouterMessages,
   extractOpenRouterReplyText,
   resolveOpenRouterMaxTokens,
   resolveOpenRouterModel,
+  type TutorHistoryItem,
 } from "@/lib/ai-tutor";
+import { inferImageMimeType } from "@/lib/url-safety";
 
 export {
   normalizeAiQuizQuestions,
@@ -129,8 +132,13 @@ async function callOpenRouterJson<T>(
         const errText = await res.text().catch(() => "");
         errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
         console.error("[StudyWeb OpenRouter JSON error]", model, res.status, errText.slice(0, 240));
-        // Retry with fallback router on rate-limit, upstream error, or missing model
-        if (res.status === 429 || res.status === 404 || res.status >= 500) {
+        if (
+          res.status === 400 ||
+          res.status === 402 ||
+          res.status === 404 ||
+          res.status === 429 ||
+          res.status >= 500
+        ) {
           continue;
         }
         return null;
@@ -221,7 +229,6 @@ export async function callStudyAiJson<T>(
     const thinkingLevel =
       options.thinkingLevel === "minimal" ? "low" : options.thinkingLevel ?? "low";
 
-    // Attempt 1: structured JSON via Interactions API response_format
     try {
       const interaction = await gemini.interactions.create({
         model: GEMINI_STUDY_MODEL,
@@ -259,7 +266,6 @@ export async function callStudyAiJson<T>(
       );
     }
 
-    // Attempt 2: plain Interactions API call with explicit JSON instruction
     try {
       const interaction = await gemini.interactions.create({
         model: GEMINI_STUDY_MODEL,
@@ -300,60 +306,307 @@ export async function callStudyAiJson<T>(
   return null;
 }
 
+export async function callStudyAiChat(params: {
+  systemInstruction: string;
+  history: TutorHistoryItem[];
+  message: string;
+  maxTokens?: number;
+}): Promise<{ reply: string; model: string } | null> {
+  lastStudyAiError = "";
+  const errors: string[] = [];
+  const maxTokens = params.maxTokens ?? 1600;
+
+  const gemini = getGeminiClient();
+  if (gemini) {
+    try {
+      const transcriptParts: string[] = [];
+      if (params.history.length > 0) {
+        transcriptParts.push("Prior conversation:");
+        for (const turn of params.history) {
+          transcriptParts.push(
+            `${turn.role === "user" ? "Student" : "AI Tutor"}: ${turn.content}`
+          );
+        }
+        transcriptParts.push("");
+      }
+      transcriptParts.push(`Student's current question: ${params.message}`);
+
+      const interaction = await gemini.interactions.create({
+        model: GEMINI_STUDY_MODEL,
+        store: false,
+        system_instruction: params.systemInstruction,
+        input: transcriptParts.join("\n"),
+        generation_config: {
+          thinking_level: "low",
+        },
+      });
+      const reply = extractInteractionText(interaction).trim();
+      if (reply) {
+        return { reply, model: GEMINI_STUDY_MODEL };
+      }
+      errors.push("Gemini returned an empty tutor reply");
+    } catch (err) {
+      errors.push(`Gemini chat error: ${sanitizeAiError(err)}`);
+      console.error(
+        "[StudyWeb Gemini Interactions chat error]",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
+
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (apiKey) {
+    const primaryModel = resolveOpenRouterModel(process.env.OPENROUTER_MODEL);
+    const candidateModels = [...new Set([primaryModel, "openrouter/free"])];
+    const messages = buildOpenRouterMessages(
+      params.systemInstruction,
+      params.history,
+      params.message
+    );
+
+    for (const model of candidateModels) {
+      try {
+        const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": getOpenRouterReferer(),
+            "X-Title": "StudyWeb AI Tutor",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: resolveOpenRouterMaxTokens(
+              process.env.OPENROUTER_MAX_TOKENS,
+              maxTokens
+            ),
+            temperature: 0.4,
+            messages,
+          }),
+          signal: AbortSignal.timeout(45000),
+        });
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
+          if (
+            res.status === 400 ||
+            res.status === 402 ||
+            res.status === 404 ||
+            res.status === 429 ||
+            res.status >= 500
+          ) {
+            continue;
+          }
+          break;
+        }
+
+        const payload = await res.json().catch(() => null);
+        const { text } = extractOpenRouterReplyText(payload);
+        if (text) {
+          return { reply: text, model };
+        }
+        errors.push(`OpenRouter(${model}) returned empty chat output`);
+      } catch (err) {
+        errors.push(`OpenRouter(${model}) error: ${sanitizeAiError(err)}`);
+      }
+    }
+  }
+
+  lastStudyAiError = errors.join(" | ").slice(0, 260);
+  return null;
+}
+
+async function extractImageWithOpenRouter(
+  buffer: Buffer,
+  resolvedMime: string,
+  promptText: string,
+  errors: string[]
+): Promise<string | null> {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const rawEnvVisionModel = process.env.OPENROUTER_VISION_MODEL?.trim();
+  const isImageGenerationModel =
+    Boolean(rawEnvVisionModel) &&
+    /(-image$|imagen|dall-e|flux|stable-diffusion)/i.test(rawEnvVisionModel || "");
+  const envVisionModel = isImageGenerationModel ? undefined : rawEnvVisionModel;
+  const candidateModels = [
+    ...new Set(
+      [
+        envVisionModel,
+        "google/gemini-2.5-flash",
+        "google/gemini-2.0-flash-001",
+        "openai/gpt-4o-mini",
+        "google/gemma-3-27b-it:free",
+        "google/gemma-3-12b-it:free",
+        "mistralai/mistral-small-3.1-24b-instruct:free",
+        "nvidia/nemotron-nano-12b-v2-vl:free",
+      ].filter((m): m is string => Boolean(m))
+    ),
+  ];
+
+  const dataUrl = `data:${resolvedMime};base64,${buffer.toString("base64")}`;
+
+  for (const model of candidateModels) {
+    try {
+      const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": getOpenRouterReferer(),
+          "X-Title": "StudyWeb Vision Engine",
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: resolveOpenRouterMaxTokens(
+            process.env.OPENROUTER_MAX_TOKENS,
+            2400
+          ),
+          temperature: 0.2,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: promptText },
+                { type: "image_url", image_url: { url: dataUrl } },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        errors.push(
+          `OpenRouter Vision(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`
+        );
+        if (
+          res.status === 400 ||
+          res.status === 402 ||
+          res.status === 404 ||
+          res.status === 429 ||
+          res.status >= 500
+        ) {
+          continue;
+        }
+        break;
+      }
+
+      const payload = await res.json().catch(() => null);
+      const { text } = extractOpenRouterReplyText(payload);
+      if (text && text.trim().length >= 20) {
+        return text.trim().slice(0, 45000);
+      }
+      errors.push(`OpenRouter Vision(${model}) returned empty output`);
+    } catch (err) {
+      errors.push(`OpenRouter Vision(${model}) error: ${sanitizeAiError(err)}`);
+    }
+  }
+
+  return null;
+}
+
 export async function extractDocumentTextWithGemini(
   buffer: Buffer,
   mimeType: string,
   fileName: string
 ): Promise<string | null> {
+  lastStudyAiError = "";
+  const errors: string[] = [];
+
+  const rawMime = (mimeType || "").split(";")[0].trim().toLowerCase();
+  const isImage =
+    rawMime.startsWith("image/") ||
+    /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(fileName);
+  const resolvedMime = isImage
+    ? inferImageMimeType(rawMime, fileName)
+    : rawMime || "application/pdf";
+
+  const promptText = isImage
+    ? `Analyze ONLY what is actually visible in this uploaded image ("${fileName}").
+Provide accurate, grounded study notes structured clearly into:
+1. Visual Overview: Describe the exact subject, diagram, chart, photo, slide, or scene shown in the image.
+2. Transcribed Text, Labels & Formulas: Transcribe all visible headings, labels, equations, numbers, annotations, and captions verbatim.
+3. Key Concepts & Takeaways: Summarize the core factual study concepts directly demonstrated by this image.
+
+CRITICAL RULES:
+- Base every single sentence strictly on what you actually see in the image.
+- NEVER guess, invent, or substitute an unrelated topic or generic textbook subject.`
+    : `Extract all readable study text, headings, formulas, bullet points, tables, and key concepts from "${fileName}". Return clean plain text preserving section structure without inventing any content that is not in the document.`;
+
   const gemini = getGeminiClient();
-  if (!gemini) return null;
+  if (gemini) {
+    try {
+      const mediaBlock = isImage
+        ? {
+            type: "image" as const,
+            data: buffer.toString("base64"),
+            mime_type: resolvedMime,
+          }
+        : {
+            type: "document" as const,
+            data: buffer.toString("base64"),
+            mime_type: resolvedMime,
+          };
 
-  try {
-    const resolvedMime = mimeType || "application/octet-stream";
-    const isImage = resolvedMime.startsWith("image/");
-    const mediaBlock = isImage
-      ? {
-          type: "image" as const,
-          data: buffer.toString("base64"),
-          mime_type: resolvedMime,
-        }
-      : {
-          type: "document" as const,
-          data: buffer.toString("base64"),
-          mime_type: resolvedMime,
-        };
-
-    const extractionPromise = gemini.interactions.create({
-      model: GEMINI_STUDY_MODEL,
-      store: false,
-      input: [
-        {
-          type: "text",
-          text: `Extract all readable study text, headings, formulas, bullet points, and key concepts from "${fileName}". Return clean plain text preserving section structure without commentary.`,
+      const extractionPromise = gemini.interactions.create({
+        model: GEMINI_STUDY_MODEL,
+        store: false,
+        input: [
+          {
+            type: "text",
+            text: promptText,
+          },
+          mediaBlock,
+        ],
+        generation_config: {
+          thinking_level: "low",
         },
-        mediaBlock,
-      ],
-      generation_config: {
-        thinking_level: "low",
-      },
-    });
+      });
 
-    const timeoutPromise = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), 30_000)
-    );
-    const interaction = await Promise.race([extractionPromise, timeoutPromise]);
-    if (!interaction) {
-      console.warn("[StudyWeb Gemini document extraction timed out]", fileName);
-      return null;
+      const timeoutPromise = new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), 45_000)
+      );
+      const interaction = await Promise.race([extractionPromise, timeoutPromise]);
+      if (!interaction) {
+        errors.push(`Gemini visual analysis timed out for "${fileName}".`);
+        console.warn("[StudyWeb Gemini document extraction timed out]", fileName);
+      } else {
+        const text = extractInteractionText(interaction).trim();
+        if (text.length >= 20) {
+          return text.slice(0, 45000);
+        }
+        errors.push(`Gemini returned no readable content for "${fileName}".`);
+      }
+    } catch (err) {
+      errors.push(`Gemini visual analysis failed: ${sanitizeAiError(err)}`);
+      console.error(
+        "[StudyWeb Gemini document extraction error]",
+        err instanceof Error ? err.message : String(err)
+      );
     }
-
-    const text = extractInteractionText(interaction).trim();
-    return text.length >= 20 ? text.slice(0, 45000) : null;
-  } catch (err) {
-    console.error(
-      "[StudyWeb Gemini document extraction error]",
-      err instanceof Error ? err.message : String(err)
-    );
-    return null;
+  } else {
+    errors.push("GEMINI_API_KEY is not configured.");
   }
+
+  if (isImage) {
+    const openRouterVisionText = await extractImageWithOpenRouter(
+      buffer,
+      resolvedMime,
+      promptText,
+      errors
+    );
+    if (openRouterVisionText) {
+      return openRouterVisionText;
+    }
+  }
+
+  lastStudyAiError =
+    errors.length > 0
+      ? errors.join(" | ").slice(0, 260)
+      : "No AI vision provider is configured (GEMINI_API_KEY or OPENROUTER_API_KEY).";
+  return null;
 }

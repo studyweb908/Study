@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  BookOpen,
+  Bot,
   CalendarClock,
   CheckCircle2,
   FileText,
@@ -46,9 +49,10 @@ export function WorkspaceOverviewSection({
   onNavigate: (section: WorkspaceResourceSection, resourceId?: string) => void;
   onWorkspaceMutated: () => Promise<void>;
 }) {
-  const { workspace, notes, quizzes, flashcardDecks, plannerTasks, mindMaps, progress } = data;
+  const { workspace, notes, summaries, quizzes, flashcardDecks, plannerTasks, mindMaps, progress } = data;
   const color = getWorkspaceColor(workspace.color);
   const analysis = workspace.analysis ?? null;
+  const latestSummary = summaries[0] ?? null;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [inputTab, setInputTab] = useState<MaterialInputTab>("file");
@@ -84,11 +88,15 @@ export function WorkspaceOverviewSection({
     setUploading(true);
     setError("");
     try {
-      await workspacesApi.uploadMaterial(workspace.id, file);
-      setNotice(`Uploaded "${file.name}". Run Material Analysis below or generate study tools.`);
+      const res = await workspacesApi.uploadMaterial(workspace.id, file);
+      setNotice(
+        res.summary
+          ? `Analyzed "${file.name}" and generated an AI summary in this workspace. AI Tutor, Flashcards, Quizzes, and Mind Maps are ready.`
+          : `Analyzed and saved "${file.name}". Ready for AI Tutor, summaries, quizzes, flashcards, and mind maps.`
+      );
       await onWorkspaceMutated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload file.");
+      setError(err instanceof Error ? err.message : "Failed to upload and analyze file.");
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -106,8 +114,12 @@ export function WorkspaceOverviewSection({
     setUrlLoading(true);
     setError("");
     try {
-      await workspacesApi.uploadUrl(workspace.id, trimmed);
-      setNotice("Fetched and saved web study material.");
+      const res = await workspacesApi.uploadUrl(workspace.id, trimmed);
+      setNotice(
+        res.summary
+          ? `Analyzed link "${res.note.title}" and generated an AI summary in this workspace.`
+          : `Analyzed and saved "${res.note.title}" to your workspace.`
+      );
       setUrlInput("");
       await onWorkspaceMutated();
     } catch (err) {
@@ -295,20 +307,31 @@ export function WorkspaceOverviewSection({
           </div>
         </div>
 
-        <div className="w-full shrink-0 sm:w-[220px]">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted">Mastery Progress</span>
-            <span className="font-mono font-semibold tabular-nums text-foreground">
-              {progress.overallProgress}%
-            </span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--rail-bg)]">
-            <div
-              className="h-full rounded-full bg-[var(--primary)] transition-all"
-              style={{
-                width: `${Math.min(100, Math.max(0, progress.overallProgress))}%`,
-              }}
-            />
+        <div className="flex w-full shrink-0 flex-col gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
+          <Button asChild size="sm" className="min-h-10 shrink-0">
+            <Link
+              href={`/assistant?workspace=${workspace.id}`}
+              data-testid="workspace-ask-tutor"
+            >
+              <Bot className="h-4 w-4" />
+              Ask AI Tutor
+            </Link>
+          </Button>
+          <div className="w-full sm:w-[200px]">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted">Mastery Progress</span>
+              <span className="font-mono font-semibold tabular-nums text-foreground">
+                {progress.overallProgress}%
+              </span>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--rail-bg)]">
+              <div
+                className="h-full rounded-full bg-[var(--primary)] transition-all"
+                style={{
+                  width: `${Math.min(100, Math.max(0, progress.overallProgress))}%`,
+                }}
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -460,10 +483,52 @@ export function WorkspaceOverviewSection({
         ) : (
           <div className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/60 px-4 py-4 text-xs text-muted">
             {notes.length === 0
-              ? "Add at least one file, web link, or pasted study note below to unlock Material Analysis."
+              ? "Add at least one file, image, web link, or pasted study material below to unlock Material Analysis and automatic summaries."
               : `You have ${notes.length} study material${notes.length === 1 ? "" : "s"} ready. Click "Analyze Materials" to map key concepts before generating quizzes, flashcards, or mind maps.`}
           </div>
         )}
+
+        {latestSummary ? (
+          <div
+            data-testid="workspace-latest-summary"
+            className="space-y-2.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
+                  Latest AI Summary
+                </h3>
+                <span className="rounded-md bg-[var(--panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-foreground">
+                  {latestSummary.format}
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => onNavigate("summaries", latestSummary.id)}
+              >
+                Open Summaries ({summaries.length})
+              </Button>
+            </div>
+            <p className="text-sm font-semibold text-foreground">{latestSummary.title}</p>
+            <p className="line-clamp-4 whitespace-pre-line text-xs leading-relaxed text-muted">
+              {latestSummary.content}
+            </p>
+            {latestSummary.keyPoints.length > 0 ? (
+              <ul className="space-y-1 pt-1 text-xs text-foreground/90">
+                {latestSummary.keyPoints.slice(0, 3).map((pt, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--primary)]" />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       {/* Add Study Materials — 3-mode sliding switcher */}
@@ -472,7 +537,7 @@ export function WorkspaceOverviewSection({
           <div>
             <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
             <p className="mt-0.5 text-xs leading-relaxed text-muted">
-              Upload a document (PDF, DOCX, PPTX, TXT, or image), paste an article link, or paste study notes directly.
+              Upload an image, PDF, or document, paste any image/PDF/webpage link, or paste study text directly. StudyWeb analyzes the real content and auto-creates a workspace summary.
             </p>
           </div>
 
@@ -551,13 +616,16 @@ export function WorkspaceOverviewSection({
             >
               <div className="flex items-center gap-2.5">
                 <LinkIcon className="h-4 w-4 text-[var(--primary)]" />
-                <h3 className="text-sm font-semibold text-foreground">Import from Web URL</h3>
+                <h3 className="text-sm font-semibold text-foreground">Import &amp; Analyze Any Link</h3>
               </div>
+              <p className="text-xs text-muted">
+                Paste a direct image link, PDF link, or webpage URL — StudyWeb inspects the image or page content and generates a grounded workspace summary.
+              </p>
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Input
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="https://example.com/lecture-notes"
+                  placeholder="https://example.com/diagram.png or article URL"
                   disabled={urlLoading}
                   className="min-h-11 flex-1"
                 />
@@ -569,12 +637,12 @@ export function WorkspaceOverviewSection({
                   {urlLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Fetching…
+                      Analyzing…
                     </>
                   ) : (
                     <>
                       <LinkIcon className="h-4 w-4" />
-                      Fetch &amp; Save Link
+                      Analyze &amp; Save Link
                     </>
                   )}
                 </Button>

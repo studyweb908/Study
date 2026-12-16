@@ -5,9 +5,11 @@ import {
   OPENROUTER_CHAT_COMPLETIONS_URL,
   buildOpenRouterMessages,
   buildTutorSystemInstruction,
+  buildWorkspaceTutorSystemInstruction,
   classifyOpenRouterError,
   extractOpenRouterReplyText,
   extractRelevantNoteSources,
+  extractRelevantWorkspaceSources,
   resolveOpenRouterMaxTokens,
   resolveOpenRouterModel,
   sanitizeChatHistory,
@@ -149,4 +151,50 @@ test("classifyOpenRouterError maps 401/402/404/429/503 appropriately", () => {
   const unavailable = classifyOpenRouterError(503, "Upstream overloaded");
   assert.equal(unavailable.status, 503);
   assert.equal(unavailable.retryable, true);
+});
+
+test("buildWorkspaceTutorSystemInstruction grounds prompt in workspace files and summaries", () => {
+  const instruction = buildWorkspaceTutorSystemInstruction({
+    workspaceName: "Solar Physics Lab",
+    subject: "Astrophysics",
+    analysisOverview: "Covers coronal mass ejections and solar flares.",
+    materials: [
+      {
+        title: "solar-diagram.png",
+        fileType: "image",
+        content: "Diagram shows the photosphere, chromosphere, and outer corona with sunspots.",
+      },
+    ],
+    summaries: [
+      {
+        title: "Auto Summary — solar-diagram.png",
+        format: "Quick Summary",
+        content: "Key solar layers include the photosphere and corona.",
+      },
+    ],
+  });
+  assert.match(instruction, /Solar Physics Lab/);
+  assert.match(instruction, /solar-diagram\.png/);
+  assert.match(instruction, /photosphere, chromosphere, and outer corona/);
+  assert.match(instruction, /Auto Summary — solar-diagram\.png/);
+});
+
+test("extractRelevantWorkspaceSources selects best matching workspace materials", () => {
+  const sources = extractRelevantWorkspaceSources(
+    [
+      {
+        title: "Lecture 1 - Lab Safety",
+        content: "Always wear protective goggles and inspect power supplies before turning on lasers.",
+      },
+      {
+        title: "coronal-diagram.png",
+        content:
+          "The solar corona reaches temperatures above one million Kelvin and emits X-rays visible during eclipses.",
+      },
+    ],
+    "How hot is the solar corona?"
+  );
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].title, "coronal-diagram.png");
+  assert.match(sources[0].excerpt, /one million Kelvin/i);
 });

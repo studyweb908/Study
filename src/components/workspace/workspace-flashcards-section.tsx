@@ -116,6 +116,16 @@ export function WorkspaceFlashcardsSection({
     onClearPrefill?.();
   }, [prefillSource, onClearPrefill]);
 
+  const notesIdKey = notes.map((n) => n.id).join(",");
+
+  useEffect(() => {
+    const allIds = notesIdKey ? notesIdKey.split(",") : [];
+    setSelectedNoteIds((prev) => {
+      const validPrev = prev.filter((id) => allIds.includes(id));
+      return validPrev.length > 0 ? validPrev : allIds;
+    });
+  }, [notesIdKey]);
+
   useEffect(() => {
     if (initialSelectedDeckId && decks.some((d) => d.id === initialSelectedDeckId)) {
       setActiveDeckId(initialSelectedDeckId);
@@ -312,7 +322,7 @@ export function WorkspaceFlashcardsSection({
           <div>
             <h2 className="text-sm font-semibold text-foreground">Workspace Flashcards</h2>
             <p className="text-xs text-muted">
-              Review with 3D flip cards and SM-2 spaced repetition, or generate decks from notes and summaries.
+              Review with 3D flip cards and SM-2 spaced repetition, or generate decks from your uploaded workspace materials and summaries.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -362,7 +372,7 @@ export function WorkspaceFlashcardsSection({
 
             {sourceKind === "notes" ? (
               notes.length === 0 ? (
-                <p className="text-xs text-muted">No notes available yet. Add a note or paste text.</p>
+                <p className="text-xs text-muted">No workspace materials yet. Upload a file, image, or link in the Workspace tab, or paste text.</p>
               ) : (
                 <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
                   {notes.map((n) => {

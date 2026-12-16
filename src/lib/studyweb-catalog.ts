@@ -141,29 +141,8 @@ export const STUDYWEB_FEATURES: StudyWebFeature[] = [
     previewSummary: "All-in-one course containers with ZIP backup export and import.",
     previewItems: [
       "Filter by subject, search, or archive completed courses",
-      "Pin and favorite high-priority study notes",
+      "Upload images, PDFs, and links with automatic AI analysis",
       "Export or import complete subject workspaces",
-    ],
-  },
-  {
-    id: "notes",
-    name: "Smart Notes & Document Library",
-    appRoute: "/notes",
-    category: "study-organization",
-    shortDesc:
-      "Upload PDFs, Word documents, presentations, images, and text files into a searchable personal library.",
-    benefit: "Keep all course materials accessible and ready for AI tools.",
-    whatItDoes:
-      "Stores uploaded study files with extracted text so they can immediately power AI chat, summaries, quizzes, flashcards, and mind maps.",
-    whyItMatters:
-      "You never have to copy-paste the same chapter across multiple apps—upload once and use everywhere in StudyWeb.",
-    howStudentsUseIt:
-      "Upload lecture files from your device, organize them in your library, and launch revision tools straight from any note.",
-    previewSummary: "Central library for uploaded documents and extracted study text.",
-    previewItems: [
-      "Supports PDFs, documents, presentations, and text",
-      "Automatic text extraction for AI study tools",
-      "Direct launch into chat, quizzes, and flashcards",
     ],
   },
   {

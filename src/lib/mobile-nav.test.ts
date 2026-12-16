@@ -7,7 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Layers,
-  FileText,
+  GitBranch,
   Settings,
 } from "lucide-react";
 import type { NavItem } from "./navigation";
@@ -26,7 +26,7 @@ import {
 const sampleNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Workspace", href: "/workspace", icon: FolderKanban },
-  { label: "Notes", href: "/notes", icon: FileText },
+  { label: "Mind Maps", href: "/mind-maps", icon: GitBranch },
   { label: "AI Assistant", href: "/assistant", icon: MessageSquare },
   { label: "Quizzes", href: "/quizzes", icon: ClipboardList },
   { label: "Flashcards", href: "/flashcards", icon: Layers },
@@ -53,7 +53,7 @@ test("getMobileOverflowItems returns remaining routes for the More sheet", () =>
   const overflow = getMobileOverflowItems(sampleNav);
   assert.deepEqual(
     overflow.map((i) => i.href),
-    ["/notes", "/quizzes", "/flashcards", "/settings"]
+    ["/mind-maps", "/quizzes", "/flashcards", "/settings"]
   );
 });
 
@@ -120,7 +120,7 @@ test("moveMobileNavSlot reorders slots cleanly and ignores out-of-bounds moves",
 test("getCustomizableMobileNavItems resolves 5 customized items with concise labels", () => {
   const items = getCustomizableMobileNavItems(sampleNav, [
     "/dashboard",
-    "/notes",
+    "/mind-maps",
     "/quizzes",
     "/flashcards",
     "/settings",
@@ -129,7 +129,7 @@ test("getCustomizableMobileNavItems resolves 5 customized items with concise lab
     items.map((i) => ({ href: i.href, label: i.label })),
     [
       { href: "/dashboard", label: "Home" },
-      { href: "/notes", label: "Notes" },
+      { href: "/mind-maps", label: "Mind Maps" },
       { href: "/quizzes", label: "Quizzes" },
       { href: "/flashcards", label: "Flashcards" },
       { href: "/settings", label: "Profile" },

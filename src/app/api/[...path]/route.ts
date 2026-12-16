@@ -27,15 +27,19 @@ import {
 } from "@/lib/public-validation";
 import {
   attachGeneratedDeckToWorkspace,
+  attachGeneratedMindMapToWorkspace,
   attachGeneratedQuizToWorkspace,
   extractUploadedText,
   findWorkspaceIdForQuiz,
   handleWorkspaceRequest,
   mapFileType,
   prepareWorkspaceStudyContext,
+  removeQuizFromWorkspaceEnvelope,
   stripPrivatePreferences,
+  WorkspaceAiError,
 } from "@/lib/workspace-server";
 import {
+  callStudyAiChat,
   callStudyAiJson,
   getLastStudyAiError,
   isStudyAiConfigured,
@@ -46,15 +50,14 @@ import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
   OPENROUTER_CHAT_COMPLETIONS_URL,
-  buildOpenRouterMessages,
   buildTutorSystemInstruction,
-  classifyOpenRouterError,
+  buildWorkspaceTutorSystemInstruction,
   extractOpenRouterReplyText,
   extractRelevantNoteSources,
+  extractRelevantWorkspaceSources,
   resolveOpenRouterMaxTokens,
   resolveOpenRouterModel,
   sanitizeChatHistory,
-  type TutorHistoryItem,
 } from "@/lib/ai-tutor";
 import type {
   ApiUser,
@@ -509,29 +512,12 @@ function checkIpRateLimit(
   return result;
 }
 
-class OpenRouterTutorError extends Error {
-  status: number;
-  code: string;
-  retryable: boolean;
-
-  constructor(status: number, code: string, message: string, retryable: boolean) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.retryable = retryable;
-  }
-}
-
 function getOpenRouterReferer(): string {
   return (
     process.env.CLIENT_URL?.trim() ||
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     "https://studyweb.app"
   );
-}
-
-async function sleepMs(ms: number) {
-  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function callOpenRouterText(prompt: string): Promise<string | null> {
@@ -565,149 +551,6 @@ async function callOpenRouterText(prompt: string): Promise<string | null> {
     console.error("[OpenRouter text error]", err instanceof Error ? err.message : String(err));
     return null;
   }
-}
-
-async function callOpenRouterTutorChat(params: {
-  message: string;
-  history: TutorHistoryItem[];
-  note?: NoteRecord | null;
-}): Promise<{ reply: string; model: string }> {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) {
-    throw new OpenRouterTutorError(
-      503,
-      "OPENROUTER_NOT_CONFIGURED",
-      "AI Tutor requires OPENROUTER_API_KEY to be configured on the server.",
-      false
-    );
-  }
-
-  const model = resolveOpenRouterModel(process.env.OPENROUTER_MODEL);
-  const maxTokens = resolveOpenRouterMaxTokens(process.env.OPENROUTER_MAX_TOKENS, 1400);
-  const systemInstruction = buildTutorSystemInstruction(params.note);
-  const messages = buildOpenRouterMessages(systemInstruction, params.history, params.message);
-  const backoffDelays = [350, 900];
-
-  let lastError: OpenRouterTutorError | null = null;
-
-  for (let attempt = 0; attempt <= backoffDelays.length; attempt += 1) {
-    let res: Response;
-    try {
-      res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": getOpenRouterReferer(),
-          "X-Title": "StudyWeb AI Tutor",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: maxTokens,
-          temperature: 0.45,
-          messages,
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-    } catch (err) {
-      const classified = classifyOpenRouterError(
-        undefined,
-        err instanceof Error ? err.message : String(err)
-      );
-      console.error(
-        `[AI Tutor OpenRouter network error attempt=${attempt + 1}]`,
-        err instanceof Error ? err.message : String(err)
-      );
-      const wrapped = new OpenRouterTutorError(
-        classified.status,
-        classified.code,
-        classified.message,
-        classified.retryable
-      );
-      if (!wrapped.retryable || attempt === backoffDelays.length) {
-        throw wrapped;
-      }
-      lastError = wrapped;
-      await sleepMs(backoffDelays[attempt]);
-      continue;
-    }
-
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      console.error(
-        `[AI Tutor OpenRouter HTTP error attempt=${attempt + 1}]`,
-        res.status,
-        errBody.slice(0, 300)
-      );
-      const classified = classifyOpenRouterError(res.status, errBody);
-      const wrapped = new OpenRouterTutorError(
-        classified.status,
-        classified.code,
-        classified.message,
-        classified.retryable
-      );
-      if (!wrapped.retryable || attempt === backoffDelays.length) {
-        throw wrapped;
-      }
-      lastError = wrapped;
-      await sleepMs(backoffDelays[attempt]);
-      continue;
-    }
-
-    const payload = await res.json().catch(() => null);
-    const { text, upstreamError } = extractOpenRouterReplyText(payload);
-
-    if (upstreamError) {
-      console.error(
-        `[AI Tutor OpenRouter payload error attempt=${attempt + 1}]`,
-        upstreamError.code,
-        upstreamError.message
-      );
-      const classified = classifyOpenRouterError(
-        upstreamError.code,
-        upstreamError.message
-      );
-      const wrapped = new OpenRouterTutorError(
-        classified.status,
-        classified.code,
-        classified.message,
-        classified.retryable
-      );
-      if (!wrapped.retryable || attempt === backoffDelays.length) {
-        throw wrapped;
-      }
-      lastError = wrapped;
-      await sleepMs(backoffDelays[attempt]);
-      continue;
-    }
-
-    if (!text) {
-      const emptyErr = new OpenRouterTutorError(
-        502,
-        "OPENROUTER_EMPTY_RESPONSE",
-        "OpenRouter returned an empty response for the AI Tutor. Please retry.",
-        true
-      );
-      if (attempt === backoffDelays.length) {
-        throw emptyErr;
-      }
-      lastError = emptyErr;
-      await sleepMs(backoffDelays[attempt]);
-      continue;
-    }
-
-    return { reply: text, model };
-  }
-
-  throw (
-    lastError ||
-    new OpenRouterTutorError(
-      502,
-      "OPENROUTER_REQUEST_FAILED",
-      "OpenRouter could not generate an AI Tutor response right now. Please try again.",
-      false
-    )
-  );
 }
 
 function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): GroupDetail {
@@ -1328,6 +1171,14 @@ async function handleRequest(
         if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
         return NextResponse.json({ quiz });
       }
+      if (id && !sub && method === "DELETE") {
+        const quiz = await db.getQuiz(id, user.id);
+        if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
+        await db.deleteQuiz(id, user.id);
+        await removeQuizFromWorkspaceEnvelope(db, user, id);
+        await safeAddActivity(db, user.id, "Deleted quiz", quiz.title);
+        return NextResponse.json({ success: true });
+      }
       if (id && sub === "submit" && method === "POST") {
         const quiz = await db.getQuiz(id, user.id);
         if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
@@ -1629,6 +1480,7 @@ Rules:
       if (id === "chat") {
         const body = (await req.json().catch(() => ({}))) as {
           message?: unknown;
+          workspaceId?: unknown;
           noteId?: unknown;
           history?: unknown;
         };
@@ -1639,43 +1491,79 @@ Rules:
             { status: 400 }
           );
         }
-        const message = rawMessage.slice(0, MAX_TUTOR_MESSAGE_CHARS);
-        const noteId = typeof body.noteId === "string" && body.noteId.trim() ? body.noteId.trim() : undefined;
-        const history = sanitizeChatHistory(body.history);
-        const note = noteId ? await db.getNote(noteId, user.id) : null;
-
-        try {
-          const { reply, model } = await callOpenRouterTutorChat({ message, history, note });
-          const sources = extractRelevantNoteSources(note, message);
-          return NextResponse.json({
-            reply,
-            sources,
-            model,
-          });
-        } catch (err) {
-          if (err instanceof OpenRouterTutorError) {
-            return NextResponse.json(
-              {
-                message: err.message,
-                code: err.code,
-                retryable: err.retryable,
-              },
-              { status: err.status }
-            );
-          }
-          const classified = classifyOpenRouterError(
-            undefined,
-            err instanceof Error ? err.message : String(err)
-          );
+        if (!isStudyAiConfigured()) {
           return NextResponse.json(
             {
-              message: classified.message,
-              code: classified.code,
-              retryable: classified.retryable,
+              message:
+                "AI Tutor requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
             },
-            { status: classified.status }
+            { status: 503 }
           );
         }
+
+        const message = rawMessage.slice(0, MAX_TUTOR_MESSAGE_CHARS);
+        const workspaceId =
+          typeof body.workspaceId === "string" && body.workspaceId.trim()
+            ? body.workspaceId.trim()
+            : undefined;
+        const noteId =
+          typeof body.noteId === "string" && body.noteId.trim()
+            ? body.noteId.trim()
+            : undefined;
+        const history = sanitizeChatHistory(body.history);
+
+        let systemInstruction: string;
+        let sources: { title: string; excerpt: string }[] = [];
+        let workspaceName: string | undefined;
+        let materialCount: number | undefined;
+
+        if (workspaceId) {
+          const wsCtx = await prepareWorkspaceStudyContext(db, user, workspaceId, {
+            skipAnalysis: true,
+          });
+          if (!wsCtx) {
+            return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
+          }
+          workspaceName = wsCtx.workspace.name;
+          materialCount = wsCtx.materials.length;
+          systemInstruction = buildWorkspaceTutorSystemInstruction({
+            workspaceName: wsCtx.workspace.name,
+            subject: wsCtx.workspace.subject,
+            analysisOverview: wsCtx.analysisOverview,
+            materials: wsCtx.materials,
+            summaries: wsCtx.summaries,
+          });
+          sources = extractRelevantWorkspaceSources(wsCtx.materials, message);
+        } else {
+          const note = noteId ? await db.getNote(noteId, user.id) : null;
+          systemInstruction = buildTutorSystemInstruction(note);
+          sources = extractRelevantNoteSources(note, message);
+        }
+
+        const result = await callStudyAiChat({
+          systemInstruction,
+          history,
+          message,
+        });
+        if (!result) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `AI Tutor could not respond right now (${detail}). Please retry.`
+                : "AI Tutor could not respond right now. Please retry.",
+              retryable: true,
+            },
+            { status: 502 }
+          );
+        }
+
+        return NextResponse.json({
+          reply: result.reply,
+          sources,
+          model: result.model,
+          ...(workspaceName ? { workspaceName, materialCount } : {}),
+        });
       }
 
       if (id === "summarise") {
@@ -2051,30 +1939,142 @@ Rules:
       }
 
       if (id === "generate-mind-map") {
-        const body = (await req.json().catch(() => ({}))) as { noteId?: string };
-        const note = body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        if (!note) return NextResponse.json({ message: "Please select a note." }, { status: 400 });
-        const sentences = (note.extractedText || "")
-          .split(/(?<=[.!?])\s+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 15)
-          .slice(0, 5);
-        const nodes: MindMapRecord["nodes"] = [
-          { id: "root", label: note.title, parentId: null },
-          ...sentences.map((s, idx) => ({
-            id: `n-${idx + 1}`,
-            label: s.slice(0, 48),
-            parentId: "root",
-            detail: s,
-          })),
-        ];
+        const body = (await req.json().catch(() => ({}))) as {
+          workspaceId?: string;
+          noteId?: string;
+          title?: string;
+        };
+
+        let wsCtx: Awaited<ReturnType<typeof prepareWorkspaceStudyContext>> = null;
+        if (body.workspaceId) {
+          wsCtx = await prepareWorkspaceStudyContext(db, user, body.workspaceId);
+          if (!wsCtx) {
+            return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
+          }
+          if (wsCtx.materialCount === 0) {
+            return NextResponse.json(
+              {
+                message: `Workspace "${wsCtx.workspace.name}" has no study materials yet. Upload a file, image, or link in that workspace first.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        const note = !wsCtx && body.noteId ? await db.getNote(body.noteId, user.id) : null;
+        if (!wsCtx && !note) {
+          return NextResponse.json(
+            { message: "Please select a workspace with study materials first." },
+            { status: 400 }
+          );
+        }
+
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI mind map generation requires GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const sourceText = wsCtx
+          ? wsCtx.sourceText
+          : `Study Material "${note!.title}":\n${(note!.extractedText || "").slice(0, 12000)}`;
+        const sourceTitle = wsCtx ? wsCtx.sourceTitle : note!.title;
+
+        const aiResult = await callStudyAiJson<{
+          title?: string;
+          nodes?: { id?: string; label?: string; parentId?: string | null; detail?: string }[];
+        }>(
+          `You are StudyWeb's visual concept-mapping architect. Analyze the student's uploaded workspace materials and construct a clear, hierarchical mind map grounded strictly in those materials.
+Return ONLY valid JSON:
+{
+  "title": "Concise Mind Map title",
+  "nodes": [
+    { "id": "root", "label": "Central Topic", "parentId": null, "detail": "1-sentence overview" },
+    { "id": "b1", "label": "Key Theme", "parentId": "root", "detail": "Concise explanation from the material" },
+    { "id": "b1-1", "label": "Specific Concept", "parentId": "b1", "detail": "Concrete fact, formula, or mechanism" }
+  ]
+}
+Rules:
+- Create 10 to 16 well-connected nodes (1 root, 3-5 main branches, 2-3 sub-branches each).
+- Every node must reflect real concepts from the workspace materials — never invent unrelated topics.
+- Keep labels concise (2-6 words) and details clear (1-2 sentences).`,
+          sourceText.slice(0, 16000),
+          2400,
+          { thinkingLevel: "low" }
+        );
+
+        const rawNodes = Array.isArray(aiResult?.nodes) ? aiResult.nodes : [];
+        const validNodes: MindMapRecord["nodes"] = [];
+        const seenIds = new Set<string>();
+        for (let i = 0; i < rawNodes.length; i += 1) {
+          const item = rawNodes[i];
+          if (!item || typeof item.label !== "string" || !item.label.trim()) continue;
+          const nodeId =
+            typeof item.id === "string" && item.id.trim() && !seenIds.has(item.id.trim())
+              ? item.id.trim()
+              : i === 0
+                ? "root"
+                : `n-${i + 1}`;
+          seenIds.add(nodeId);
+          validNodes.push({
+            id: nodeId,
+            label: item.label.trim().slice(0, 80),
+            parentId:
+              i === 0
+                ? null
+                : typeof item.parentId === "string" && item.parentId.trim()
+                  ? item.parentId.trim()
+                  : "root",
+            detail: typeof item.detail === "string" ? item.detail.trim().slice(0, 320) : "",
+          });
+        }
+
+        if (validNodes.length < 3) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `AI could not build a mind map from your workspace materials (${detail}). Please retry.`
+                : "AI could not build a mind map from your workspace materials right now. Please retry.",
+            },
+            { status: 502 }
+          );
+        }
+
+        const rootId = validNodes[0].id;
+        validNodes[0].parentId = null;
+        for (let i = 1; i < validNodes.length; i += 1) {
+          if (!validNodes[i].parentId || !seenIds.has(validNodes[i].parentId!)) {
+            validNodes[i].parentId = rootId;
+          }
+        }
+
         const map = await db.createMindMap({
           userId: user.id,
-          noteId: note._id,
-          title: `${note.title} Mind Map`,
-          nodes,
+          noteId: wsCtx?.sourceNoteId || note?._id,
+          title: (body.title?.trim() || aiResult?.title?.trim() || `${sourceTitle} Mind Map`).slice(
+            0,
+            160
+          ),
+          nodes: validNodes,
         });
-        await db.addActivity(user.id, "Generated mind map", map.title);
+
+        if (wsCtx) {
+          await attachGeneratedMindMapToWorkspace(
+            db,
+            user,
+            wsCtx.workspace.id,
+            map._id,
+            map.title,
+            wsCtx.sourceNoteId
+          );
+        }
+
+        await safeAddActivity(db, user.id, "Generated mind map", map.title);
         return NextResponse.json({ map }, { status: 201 });
       }
 
@@ -2301,6 +2301,9 @@ Rules:
 
     return NextResponse.json({ message: "Endpoint not found" }, { status: 404 });
   } catch (err) {
+    if (err instanceof WorkspaceAiError) {
+      return NextResponse.json({ message: err.message }, { status: err.status });
+    }
     if (err instanceof SupabaseAppError) {
       return NextResponse.json({ message: err.message }, { status: err.status });
     }

@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowUpRight,
+  CalendarDays,
   Camera,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Flame,
   Lock,
   LogOut,
   Moon,
@@ -16,6 +20,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sun,
+  Trophy,
   User,
   UserRound,
 } from "lucide-react";
@@ -25,7 +30,18 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
-import { authApi } from "@/lib/api";
+import {
+  authApi,
+  plannerApi,
+  progressApi,
+  type PlannerTaskRecord,
+  type ProgressPayload,
+} from "@/lib/api";
+import {
+  buildDayActivityMap,
+  computeStreakSummary,
+  type StreakSummary,
+} from "@/lib/dashboard-calendar";
 import { isDemoEmail } from "@/lib/demo-seed";
 import { mainNav } from "@/lib/navigation";
 import {
@@ -117,8 +133,19 @@ export default function SettingsPage() {
     weeklyReport: true,
   });
 
+  const [streakProgress, setStreakProgress] = useState<ProgressPayload | null>(null);
+  const [streakTodayTasks, setStreakTodayTasks] = useState<PlannerTaskRecord[]>([]);
+  const [streakWeekTasks, setStreakWeekTasks] = useState<PlannerTaskRecord[]>([]);
+  const [streakLoading, setStreakLoading] = useState(true);
+  const [streakError, setStreakError] = useState(false);
+  const [streakNow, setStreakNow] = useState<Date | null>(null);
+
   const isGoogle = authProvider === "google";
   const isDemoUser = isDemoEmail(user?.email);
+
+  useEffect(() => {
+    setStreakNow(new Date());
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -128,6 +155,65 @@ export default function SettingsPage() {
       setAuthProvider(user.authProvider || "local");
     }
   }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStreakData() {
+      setStreakLoading(true);
+      setStreakError(false);
+      try {
+        const [progressRes, todayRes, weekRes] = await Promise.allSettled([
+          progressApi.get(),
+          plannerApi.listToday(),
+          plannerApi.listWeek(),
+        ]);
+        if (cancelled) return;
+        let anySucceeded = false;
+        if (progressRes.status === "fulfilled") {
+          setStreakProgress(progressRes.value);
+          anySucceeded = true;
+        }
+        if (todayRes.status === "fulfilled") {
+          setStreakTodayTasks(todayRes.value.tasks ?? []);
+          anySucceeded = true;
+        }
+        if (weekRes.status === "fulfilled") {
+          setStreakWeekTasks(weekRes.value.tasks ?? []);
+          anySucceeded = true;
+        }
+        if (!anySucceeded) {
+          setStreakError(true);
+        }
+      } catch {
+        if (!cancelled) setStreakError(true);
+      } finally {
+        if (!cancelled) setStreakLoading(false);
+      }
+    }
+    void loadStreakData();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  const streakSummary: StreakSummary = useMemo(() => {
+    if (!streakNow) {
+      return {
+        currentStreak: 0,
+        longestStreak: 0,
+        activeToday: false,
+        activeDaysThisMonth: 0,
+        totalActiveDays: 0,
+        weekDays: [],
+      };
+    }
+    const activityMap = buildDayActivityMap({
+      activities: streakProgress?.recentActivity,
+      activityDates: streakProgress?.activityDates,
+      tasks: streakWeekTasks.length > 0 ? streakWeekTasks : streakTodayTasks,
+    });
+    return computeStreakSummary(activityMap, streakNow);
+  }, [streakProgress, streakWeekTasks, streakTodayTasks, streakNow]);
 
   useEffect(() => {
     const stored = readStoredMobileNavRoutes(ALLOWED_NAV_ROUTES);
@@ -415,9 +501,22 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-base font-semibold text-foreground">
-                      {name || user?.name || "Your profile"}
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-base font-semibold text-foreground">
+                        {name || user?.name || "Your profile"}
+                      </h2>
+                      <span
+                        data-testid="profile-streak-badge"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/12 px-2.5 py-0.5 text-xs font-semibold text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
+                      >
+                        <Flame className="h-3.5 w-3.5 shrink-0" />
+                        {streakLoading
+                          ? "Loading streak…"
+                          : `${streakSummary.currentStreak} ${
+                              streakSummary.currentStreak === 1 ? "day" : "days"
+                            } streak`}
+                      </span>
+                    </div>
                     <p className="truncate text-sm text-muted">{user?.email}</p>
                     <p className="mt-1 text-xs text-muted">
                       {isGoogle
@@ -445,6 +544,128 @@ export default function SettingsPage() {
                     )}
                   </div>
                 </div>
+
+                {/* Study Streak Summary */}
+                <section
+                  data-testid="profile-streak-card"
+                  className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300">
+                        <Flame className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                          Study streak
+                        </p>
+                        <div className="mt-0.5 flex items-baseline gap-2">
+                          <span
+                            data-testid="profile-streak-count"
+                            className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground"
+                          >
+                            {streakLoading ? "—" : streakSummary.currentStreak}
+                          </span>
+                          <span className="text-sm font-medium text-muted">
+                            {streakSummary.currentStreak === 1 ? "day streak" : "days streak"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Link
+                      href="/progress"
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                    >
+                      Progress
+                      <ArrowUpRight className="h-3.5 w-3.5 text-muted" />
+                    </Link>
+                  </div>
+
+                  <p className="mt-2.5 text-xs text-muted">
+                    {streakError
+                      ? "Streak data is temporarily unavailable. Your profile settings remain fully editable."
+                      : streakLoading
+                        ? "Checking your study activity…"
+                        : streakSummary.activeToday
+                          ? "Active today — your study streak is secured for today."
+                          : streakSummary.currentStreak > 0
+                            ? "Complete one study action today to extend your active streak."
+                            : "Upload material, complete a quiz, or finish a study task today to start your streak."}
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-3 gap-2.5">
+                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                        <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                        <span>Best streak</span>
+                      </div>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {streakLoading
+                          ? "—"
+                          : `${streakSummary.longestStreak} ${
+                              streakSummary.longestStreak === 1 ? "day" : "days"
+                            }`}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                        <CalendarDays className="h-3.5 w-3.5 text-emerald-500" />
+                        <span>This month</span>
+                      </div>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {streakLoading
+                          ? "—"
+                          : `${streakSummary.activeDaysThisMonth} ${
+                              streakSummary.activeDaysThisMonth === 1 ? "day" : "days"
+                            }`}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                        <Flame className="h-3.5 w-3.5 text-orange-500" />
+                        <span>Total active</span>
+                      </div>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                        {streakLoading
+                          ? "—"
+                          : `${streakSummary.totalActiveDays} ${
+                              streakSummary.totalActiveDays === 1 ? "day" : "days"
+                            }`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Compact Mon-Sun weekly activity strip */}
+                  <div className="mt-3.5 grid grid-cols-7 gap-1.5">
+                    {streakSummary.weekDays.map((day) => (
+                      <div
+                        key={day.dateKey}
+                        title={`${day.shortLabel} ${day.dayNumber}: ${
+                          day.active ? `${day.count} study action${day.count === 1 ? "" : "s"}` : "No activity"
+                        }`}
+                        className={cn(
+                          "flex flex-col items-center justify-center rounded-xl border py-1.5 text-center transition-colors",
+                          day.active
+                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300"
+                            : day.isToday
+                              ? "border-[var(--primary)]/50 bg-[var(--surface-solid)] text-foreground"
+                              : "border-[var(--panel-border)] bg-[var(--surface-solid)]/60 text-muted",
+                          day.isFuture && "opacity-55"
+                        )}
+                      >
+                        <span className="text-[10px] font-semibold leading-none">
+                          {day.shortLabel}
+                        </span>
+                        <span className="mt-1 font-mono text-[11px] font-medium tabular-nums leading-none">
+                          {day.dayNumber}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
 
                 <section className="space-y-4">
                   <div className="flex items-center gap-2">

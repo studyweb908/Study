@@ -65,7 +65,7 @@ export function WorkspaceSummariesSection({
   ) => void;
 }) {
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
-    prefillNoteId ? [prefillNoteId] : notes[0] ? [notes[0].id] : []
+    prefillNoteId ? [prefillNoteId] : notes.map((n) => n.id)
   );
   const [useCustomText, setUseCustomText] = useState(notes.length === 0);
   const [customText, setCustomText] = useState("");
@@ -103,6 +103,16 @@ export function WorkspaceSummariesSection({
     }
   }, [prefillNoteId, onClearPrefill]);
 
+  const notesIdKey = notes.map((n) => n.id).join(",");
+
+  useEffect(() => {
+    const allIds = notesIdKey ? notesIdKey.split(",") : [];
+    setSelectedNoteIds((prev) => {
+      const validPrev = prev.filter((id) => allIds.includes(id));
+      return validPrev.length > 0 ? validPrev : allIds;
+    });
+  }, [notesIdKey]);
+
   useEffect(() => {
     if (initialSelectedSummaryId && summaries.some((s) => s.id === initialSelectedSummaryId)) {
       queueMicrotask(() => setActiveSummaryId(initialSelectedSummaryId));
@@ -138,8 +148,8 @@ export function WorkspaceSummariesSection({
 
   const handleGenerate = async () => {
     setGenError("");
-    if (!useCustomText && selectedNoteIds.length === 0) {
-      setGenError("Select at least one workspace note or switch to pasted text.");
+    if (!useCustomText && notes.length === 0) {
+      setGenError("Upload a workspace material first or switch to pasted text.");
       return;
     }
     if (useCustomText && customText.trim().length < 20) {
@@ -149,8 +159,9 @@ export function WorkspaceSummariesSection({
 
     setGenerating(true);
     try {
+      const validSelectedIds = selectedNoteIds.filter((id) => notes.some((n) => n.id === id));
       const res = await workspacesApi.generateSummary(workspaceId, {
-        noteIds: useCustomText ? undefined : selectedNoteIds,
+        noteIds: useCustomText ? undefined : validSelectedIds.length > 0 ? validSelectedIds : undefined,
         customText: useCustomText ? customText.trim() : undefined,
         format,
         title: customTitle.trim() || undefined,
@@ -225,7 +236,7 @@ export function WorkspaceSummariesSection({
           <div>
             <h2 className="text-sm font-semibold text-foreground">AI Summary Studio</h2>
             <p className="text-xs text-muted">
-              Generate study summaries in 6 structured formats directly from workspace notes or selected text.
+              Generate study summaries in 6 structured formats directly from uploaded workspace materials or selected text.
             </p>
           </div>
           <Button
@@ -251,7 +262,7 @@ export function WorkspaceSummariesSection({
                     : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
                 }`}
               >
-                From Workspace Notes ({notes.length})
+                From Workspace Materials ({notes.length})
               </button>
               <button
                 type="button"
@@ -269,11 +280,11 @@ export function WorkspaceSummariesSection({
             {!useCustomText ? (
               notes.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-[var(--panel-border)] p-4 text-xs text-muted">
-                  No notes in this workspace yet. Add a note in the Notes tab or paste study text instead.
+                  No materials in this workspace yet. Upload a file, image, or link in the Workspace tab, or paste study text instead.
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-muted">Select source notes &amp; materials</p>
+                  <p className="text-xs font-medium text-muted">Select source materials</p>
                   <div className="grid max-h-40 gap-1.5 overflow-y-auto sm:grid-cols-2">
                     {notes.map((n) => {
                       const checked = selectedNoteIds.includes(n.id);

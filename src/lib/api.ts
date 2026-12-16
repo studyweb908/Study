@@ -317,16 +317,33 @@ export const notesApi = {
 export const aiApi = {
   chat: (
     message: string,
-    noteId?: string,
+    context?: string | { workspaceId?: string; noteId?: string },
     history?: { role: "user" | "assistant"; content: string }[]
-  ) =>
-    api<{ reply: string; sources: { title: string; excerpt: string }[]; model?: string }>(
-      "/ai/chat",
-      {
-        method: "POST",
-        body: JSON.stringify({ message, noteId, history }),
-      }
-    ),
+  ) => {
+    const payload =
+      typeof context === "object" && context !== null
+        ? {
+            message,
+            workspaceId: context.workspaceId || undefined,
+            noteId: context.noteId || undefined,
+            history,
+          }
+        : {
+            message,
+            noteId: context || undefined,
+            history,
+          };
+    return api<{
+      reply: string;
+      sources: { title: string; excerpt: string }[];
+      model?: string;
+      workspaceName?: string;
+      materialCount?: number;
+    }>("/ai/chat", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
   transcribe: (audio: Blob) => {
     const form = new FormData();
     const type = (audio.type || "audio/webm").split(";")[0] || "audio/webm";
@@ -396,11 +413,22 @@ export const aiApi = {
       body: JSON.stringify(payload),
     });
   },
-  generateMindMap: (noteId: string) =>
-    api<{ map: MindMapRecord }>("/ai/generate-mind-map", {
+  generateMindMap: (
+    noteIdOrOptions: string | { workspaceId?: string; noteId?: string; title?: string }
+  ) => {
+    const payload =
+      typeof noteIdOrOptions === "string"
+        ? { noteId: noteIdOrOptions }
+        : {
+            workspaceId: noteIdOrOptions.workspaceId || undefined,
+            noteId: noteIdOrOptions.noteId || undefined,
+            title: noteIdOrOptions.title || undefined,
+          };
+    return api<{ map: MindMapRecord }>("/ai/generate-mind-map", {
       method: "POST",
-      body: JSON.stringify({ noteId }),
-    }),
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const quizzesApi = {
@@ -422,6 +450,8 @@ export const quizzesApi = {
     }),
   regenerate: (id: string) =>
     api<{ quiz: QuizRecord }>(`/quizzes/${id}/regenerate`, { method: "POST" }),
+  delete: (id: string) =>
+    api<{ success: boolean }>(`/quizzes/${id}`, { method: "DELETE" }),
 };
 
 export const flashcardsApi = {
@@ -654,13 +684,21 @@ export const workspacesApi = {
     const form = new FormData();
     form.append("file", file);
     if (title) form.append("title", title);
-    return api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes/upload`, {
+    return api<{
+      note: WorkspaceNoteRecord;
+      analysis?: WorkspaceAnalysisRecord | null;
+      summary?: WorkspaceSummaryRecord | null;
+    }>(`/workspaces/${workspaceId}/notes/upload`, {
       method: "POST",
       body: form,
     });
   },
   uploadUrl: (workspaceId: string, url: string, title?: string) =>
-    api<{ note: WorkspaceNoteRecord }>(`/workspaces/${workspaceId}/notes/url`, {
+    api<{
+      note: WorkspaceNoteRecord;
+      analysis?: WorkspaceAnalysisRecord | null;
+      summary?: WorkspaceSummaryRecord | null;
+    }>(`/workspaces/${workspaceId}/notes/url`, {
       method: "POST",
       body: JSON.stringify({ url, title }),
     }),

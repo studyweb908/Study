@@ -5,8 +5,8 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
-  FileText,
   FolderKanban,
+  GitBranch,
   HelpCircle,
   History,
   Layers,
@@ -31,7 +31,7 @@ type QuickLaunchItem = {
 const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
   {
     title: "AI Assistant",
-    description: "Notes-aware study chat",
+    description: "Workspace-aware study chat",
     href: "/assistant",
     icon: Sparkles,
     sectionId: "assistant",
@@ -45,17 +45,17 @@ const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
   },
   {
     title: "Workspaces",
-    description: "Courses & study decks",
+    description: "Images, PDFs, links & decks",
     href: "/workspace",
     icon: FolderKanban,
     sectionId: "workspace",
   },
   {
-    title: "Smart Notes",
-    description: "PDFs, slides & docs",
-    href: "/notes",
-    icon: FileText,
-    sectionId: "notes",
+    title: "Mind Maps",
+    description: "Visual concept trees",
+    href: "/mind-maps",
+    icon: GitBranch,
+    sectionId: "mind-maps",
   },
   {
     title: "Flashcards",

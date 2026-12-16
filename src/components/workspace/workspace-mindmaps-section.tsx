@@ -75,7 +75,7 @@ export function WorkspaceMindMapsSection({
           : "text"
   );
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
-    prefillSource?.noteId ? [prefillSource.noteId] : notes[0] ? [notes[0].id] : []
+    prefillSource?.noteId ? [prefillSource.noteId] : notes.map((n) => n.id)
   );
   const [selectedSummaryId, setSelectedSummaryId] = useState<string>(
     prefillSource?.summaryId || summaries[0]?.id || ""
@@ -115,6 +115,16 @@ export function WorkspaceMindMapsSection({
     }
     onClearPrefill?.();
   }, [prefillSource, onClearPrefill]);
+
+  const notesIdKey = notes.map((n) => n.id).join(",");
+
+  useEffect(() => {
+    const allIds = notesIdKey ? notesIdKey.split(",") : [];
+    setSelectedNoteIds((prev) => {
+      const validPrev = prev.filter((id) => allIds.includes(id));
+      return validPrev.length > 0 ? validPrev : allIds;
+    });
+  }, [notesIdKey]);
 
   useEffect(() => {
     if (initialSelectedMapId && mindMaps.some((m) => m.id === initialSelectedMapId)) {
@@ -163,8 +173,8 @@ export function WorkspaceMindMapsSection({
 
   const handleGenerateAi = async () => {
     setAiError("");
-    if (sourceKind === "notes" && selectedNoteIds.length === 0) {
-      setAiError("Select at least one workspace note.");
+    if (sourceKind === "notes" && notes.length === 0) {
+      setAiError("Upload at least one material in this workspace first.");
       return;
     }
     if (sourceKind === "summary" && !selectedSummaryId) {
@@ -178,8 +188,9 @@ export function WorkspaceMindMapsSection({
 
     setGenerating(true);
     try {
+      const validSelectedIds = selectedNoteIds.filter((id) => notes.some((n) => n.id === id));
       const res = await workspacesApi.generateMindMap(workspaceId, {
-        noteIds: sourceKind === "notes" ? selectedNoteIds : undefined,
+        noteIds: sourceKind === "notes" && validSelectedIds.length > 0 ? validSelectedIds : undefined,
         summaryId: sourceKind === "summary" ? selectedSummaryId : undefined,
         customText: sourceKind === "text" ? customText.trim() : undefined,
         title: aiTitle.trim() || undefined,
@@ -338,7 +349,7 @@ export function WorkspaceMindMapsSection({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: "notes", label: `Workspace Notes (${notes.length})` },
+                  { id: "notes", label: `Workspace Materials (${notes.length})` },
                   { id: "summary", label: `Summaries (${summaries.length})` },
                   { id: "text", label: "Pasted Text" },
                 ] as const
@@ -360,7 +371,7 @@ export function WorkspaceMindMapsSection({
 
             {sourceKind === "notes" ? (
               notes.length === 0 ? (
-                <p className="text-xs text-muted">No notes available yet.</p>
+                <p className="text-xs text-muted">No workspace materials yet. Upload files, images, or links in the Workspace tab.</p>
               ) : (
                 <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
                   {notes.map((n) => {
@@ -518,7 +529,7 @@ export function WorkspaceMindMapsSection({
           <GitBranch className="h-8 w-8 text-muted" />
           <p className="mt-3 text-sm font-semibold text-foreground">No mind maps yet</p>
           <p className="mt-1 max-w-sm text-xs text-muted">
-            Generate a concept map from your workspace notes or start a blank interactive map above.
+            Generate a concept map from your workspace materials or start a blank interactive map above.
           </p>
         </GlassCard>
       ) : (

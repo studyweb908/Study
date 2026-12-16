@@ -17,8 +17,9 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
-import { aiApi, mindMapsApi, notesApi, type MindMapRecord, type NoteRecord } from "@/lib/api";
-import { NoteSelect } from "@/components/notes/note-select";
+import { aiApi, mindMapsApi, workspacesApi, type MindMapRecord } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 15;
@@ -114,8 +115,8 @@ function MindMapListCard({
 
 export default function MindMapsPage() {
   const [maps, setMaps] = useState<MindMapRecord[]>([]);
-  const [notes, setNotes] = useState<NoteRecord[]>([]);
-  const [noteId, setNoteId] = useState("");
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
   const [generating, setGenerating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -123,14 +124,24 @@ export default function MindMapsPage() {
   const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
-    const [mapRes, noteRes] = await Promise.all([mindMapsApi.list(), notesApi.list()]);
+    const [mapRes, wsRes] = await Promise.all([
+      mindMapsApi.list(),
+      workspacesApi.list({ archived: "active" }),
+    ]);
     const sorted = [...mapRes.maps].sort((a, b) => {
       const ta = new Date(a.createdAt || a.updatedAt || 0).getTime();
       const tb = new Date(b.createdAt || b.updatedAt || 0).getTime();
       return tb - ta;
     });
     setMaps(sorted);
-    setNotes(noteRes.notes);
+    setWorkspaces(wsRes.workspaces);
+    if (wsRes.workspaces.length > 0) {
+      const preferred =
+        wsRes.workspaces.find(
+          (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+        ) ?? wsRes.workspaces[0];
+      setWorkspaceId((prev) => prev || preferred.id);
+    }
   }, []);
 
   useEffect(() => {
@@ -159,14 +170,14 @@ export default function MindMapsPage() {
   }, [filteredMaps, page]);
 
   async function createMap() {
-    if (!noteId) {
-      setError("Select a note first.");
+    if (!workspaceId) {
+      setError("Select a workspace with uploaded materials first.");
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      await aiApi.generateMindMap(noteId);
+      await aiApi.generateMindMap({ workspaceId });
       setPage(1);
       await load();
     } catch (e) {
@@ -195,7 +206,7 @@ export default function MindMapsPage() {
       header={
         <TopBar
           title="Mind Maps"
-          subtitle="Structured visual concept maps generated from your notes"
+          subtitle="Structured visual concept maps generated from your workspace materials"
         />
       }
     >
@@ -219,29 +230,40 @@ export default function MindMapsPage() {
                 </div>
               </div>
 
-              {notes.length > 0 ? (
+              {workspaces.length > 0 ? (
                 <div className="w-full sm:max-w-xs sm:flex-1">
                   <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Source note
+                    Source workspace
                   </label>
-                  <NoteSelect
-                    notes={notes}
-                    value={noteId}
+                  <WorkspaceSelect
+                    workspaces={workspaces}
+                    value={workspaceId}
                     onChange={(next) => {
-                      setNoteId(next);
+                      setWorkspaceId(next);
                       setError("");
                     }}
-                    placeholder="Choose a note"
+                    placeholder="Choose a workspace"
                     triggerClassName="h-10 rounded-xl"
+                    testId="mindmaps-workspace-select"
                   />
                 </div>
-              ) : null}
+              ) : (
+                <p className="text-sm text-muted">
+                  Create a workspace and upload study materials to generate a mind map.{" "}
+                  <Link
+                    href="/workspace"
+                    className="font-medium text-[var(--primary)] hover:underline"
+                  >
+                    Open Workspaces
+                  </Link>
+                </p>
+              )}
             </div>
 
             <Button
               className="w-full shrink-0 sm:w-auto"
               onClick={() => void createMap()}
-              disabled={generating}
+              disabled={generating || !workspaceId}
             >
               {generating ? (
                 <>
@@ -271,7 +293,7 @@ export default function MindMapsPage() {
             </div>
             <p className="text-sm font-medium text-foreground">No mind maps yet</p>
             <p className="mt-1 text-xs text-muted">
-              Choose a note above and create your first interactive concept tree.
+              Choose a workspace above and create your first interactive concept tree.
             </p>
           </GlassCard>
         ) : filteredMaps.length === 0 ? (

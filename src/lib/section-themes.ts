@@ -1,7 +1,6 @@
 export type SectionThemeId =
   | "dashboard"
   | "workspace"
-  | "notes"
   | "assistant"
   | "summariser"
   | "quizzes"
@@ -66,20 +65,6 @@ export const SECTION_THEMES: Record<SectionThemeId, SectionThemeMeta> = {
     iconClass: "text-indigo-700 dark:text-indigo-400",
     tileClass:
       "border-indigo-600/20 bg-indigo-600/8 hover:border-indigo-600/40 hover:bg-indigo-600/14",
-  },
-  notes: {
-    id: "notes",
-    label: "Notes",
-    route: "/notes",
-    paletteName: "Scholarly Ochre",
-    psychologyNote: "Warmth, attentive highlighting, and memory encoding",
-    accentLight: "#a16207",
-    accentDark: "#facc15",
-    softBgLight: "rgba(161, 98, 7, 0.11)",
-    softBgDark: "rgba(250, 204, 21, 0.16)",
-    iconClass: "text-amber-700 dark:text-amber-300",
-    tileClass:
-      "border-amber-600/22 bg-amber-500/10 hover:border-amber-600/42 hover:bg-amber-500/16",
   },
   assistant: {
     id: "assistant",
@@ -240,7 +225,6 @@ export const SECTION_THEMES: Record<SectionThemeId, SectionThemeMeta> = {
 const ROUTE_TO_SECTION: { prefix: string; id: SectionThemeId }[] = [
   { prefix: "/dashboard", id: "dashboard" },
   { prefix: "/workspace", id: "workspace" },
-  { prefix: "/notes", id: "notes" },
   { prefix: "/assistant", id: "assistant" },
   { prefix: "/summariser", id: "summariser" },
   { prefix: "/quizzes", id: "quizzes" },

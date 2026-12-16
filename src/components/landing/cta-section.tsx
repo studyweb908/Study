@@ -87,8 +87,8 @@ export function LandingFooter() {
           <Link href="/dashboard" className="hover:text-foreground">
             Dashboard
           </Link>
-          <Link href="/notes" className="hover:text-foreground">
-            Notes
+          <Link href="/workspace" className="hover:text-foreground">
+            Workspaces
           </Link>
           <Link href="/assistant" className="hover:text-foreground">
             AI Assistant

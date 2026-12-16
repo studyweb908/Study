@@ -22,7 +22,6 @@ export const DEFAULT_MOBILE_NAV_ROUTES = [
 export const MOBILE_PRIMARY_LABELS: Record<string, string> = {
   "/dashboard": "Home",
   "/workspace": "Workspace",
-  "/notes": "Notes",
   "/assistant": "Chat",
   "/summariser": "Summarise",
   "/quizzes": "Quizzes",

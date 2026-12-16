@@ -2,17 +2,23 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
   AlertCircle,
   CircleDot,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Trophy,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/input";
+import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { PageShell } from "@/components/layout/page-shell";
 import { cn } from "@/lib/utils";
@@ -212,7 +218,7 @@ function QuestionStatusBadge({ status }: { status: ReturnType<typeof resultStatu
   return null;
 }
 
-export default function QuizAttemptPage() {
+function QuizAttemptContent() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -222,6 +228,9 @@ export default function QuizAttemptPage() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [score, setScore] = useState<number | null>(null);
   const [results, setResults] = useState<QuestionResult[] | null>(null);
+  const [showPerformanceOverlay, setShowPerformanceOverlay] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -317,6 +326,15 @@ export default function QuizAttemptPage() {
     );
   }
 
+  function retakeSameQuiz() {
+    if (!quiz) return;
+    setAnswers(quiz.questions.map(() => ""));
+    setScore(null);
+    setResults(null);
+    setShowPerformanceOverlay(false);
+    setError("");
+  }
+
   async function tryAgainWithNewQuestions() {
     if (!quiz) return;
     setRetrying(true);
@@ -327,10 +345,27 @@ export default function QuizAttemptPage() {
       setAnswers(next.questions.map(() => ""));
       setScore(null);
       setResults(null);
+      setShowPerformanceOverlay(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not generate new questions");
     } finally {
       setRetrying(false);
+    }
+  }
+
+  async function handleDeleteQuiz() {
+    if (!quiz) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await quizzesApi.delete(id);
+      setDeleteOpen(false);
+      router.push("/quizzes");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete quiz");
+      setDeleteOpen(false);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -347,6 +382,7 @@ export default function QuizAttemptPage() {
       const result = await quizzesApi.submit(id, answers);
       setScore(result.score);
       setResults(result.results);
+      setShowPerformanceOverlay(true);
       if (groupId && quiz) {
         void groupsApi
           .recordQuizScore(groupId, { quizTitle: quiz.title, score: result.score })
@@ -393,36 +429,51 @@ export default function QuizAttemptPage() {
               </p>
             </div>
 
-            {isReview ? (
-              <GlassCard className="px-4 py-2.5">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-mono text-sm font-bold tabular-nums",
-                      score >= 70
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : score >= 50
-                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                          : "bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                    )}
-                  >
-                    {score}%
+            <div className="flex flex-wrap items-center gap-2.5">
+              {isReview ? (
+                <GlassCard className="px-4 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={cn(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-mono text-sm font-bold tabular-nums",
+                        score >= 70
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : score >= 50
+                            ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                            : "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                      )}
+                    >
+                      {score}%
+                    </div>
+                    <div className="text-left">
+                      <p className="text-[11px] uppercase tracking-[0.1em] text-muted">
+                        Overall score
+                      </p>
+                      <p className="text-sm font-semibold text-foreground">
+                        {score >= 70
+                          ? "Well done"
+                          : score >= 50
+                            ? "Keep practicing"
+                            : "Review answers below"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-left">
-                    <p className="text-[11px] uppercase tracking-[0.1em] text-muted">
-                      Overall score
-                    </p>
-                    <p className="text-sm font-semibold text-foreground">
-                      {score >= 70
-                        ? "Well done"
-                        : score >= 50
-                          ? "Keep practicing"
-                          : "Review answers below"}
-                    </p>
-                  </div>
-                </div>
-              </GlassCard>
-            ) : null}
+                </GlassCard>
+              ) : null}
+              {quiz ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="delete-quiz-detail-button"
+                  onClick={() => setDeleteOpen(true)}
+                  className="text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           {total > 0 && !isReview ? (
@@ -491,17 +542,26 @@ export default function QuizAttemptPage() {
 
         <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-1 pt-3 backdrop-blur-xl">
           {isReview ? (
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <Button
                 className="w-full sm:w-auto"
-                variant="secondary"
-                onClick={() => router.push("/quizzes")}
+                data-testid="quiz-retake-button"
+                onClick={retakeSameQuiz}
               >
-                Back to quizzes
+                <RotateCcw className="h-4 w-4" />
+                Retake quiz
               </Button>
               <Button
                 className="w-full sm:w-auto"
-                variant="ghost"
+                variant="outline"
+                onClick={() => setShowPerformanceOverlay(true)}
+              >
+                <Trophy className="h-4 w-4" />
+                View performance
+              </Button>
+              <Button
+                className="w-full sm:w-auto"
+                variant="outline"
                 disabled={retrying}
                 onClick={() => void tryAgainWithNewQuestions()}
               >
@@ -511,8 +571,18 @@ export default function QuizAttemptPage() {
                     New questions…
                   </>
                 ) : (
-                  "Try again"
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    New questions
+                  </>
                 )}
+              </Button>
+              <Button
+                className="w-full sm:ml-auto sm:w-auto"
+                variant="secondary"
+                onClick={() => router.push("/quizzes")}
+              >
+                Back to quizzes
               </Button>
             </div>
           ) : (
@@ -529,6 +599,41 @@ export default function QuizAttemptPage() {
           )}
         </footer>
       </div>
+
+      {quiz && score !== null && results ? (
+        <QuizPerformanceOverlay
+          open={showPerformanceOverlay}
+          quizTitle={quiz.title}
+          score={score}
+          results={results}
+          onReviewAnswers={() => setShowPerformanceOverlay(false)}
+          onRetake={retakeSameQuiz}
+          onClose={() => setShowPerformanceOverlay(false)}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete quiz?"
+        description={
+          quiz
+            ? `Permanently delete "${quiz.title}" and all of its recorded attempts? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete quiz"
+        destructive
+        confirming={deleting}
+        onConfirm={() => void handleDeleteQuiz()}
+        onCancel={() => setDeleteOpen(false)}
+      />
     </PageShell>
+  );
+}
+
+export default function QuizAttemptPage() {
+  return (
+    <Suspense fallback={null}>
+      <QuizAttemptContent />
+    </Suspense>
   );
 }

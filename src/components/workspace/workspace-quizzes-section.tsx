@@ -2,7 +2,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Check,
@@ -19,8 +18,10 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
+import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { useAuth } from "@/components/providers/auth-provider";
 import { formatRelativeTime } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
@@ -152,8 +153,19 @@ export function WorkspaceQuizzesSection({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [reviewAttempt, setReviewAttempt] = useState<WorkspaceQuizAttempt | null>(null);
+  const [showPerformanceOverlay, setShowPerformanceOverlay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<WorkspaceQuizRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const notesIdKey = notes.map((n) => n.id).join(",");
+
+  useEffect(() => {
+    const allIds = notesIdKey ? notesIdKey.split(",") : [];
+    setSelectedNoteIds((prev) => {
+      const validPrev = prev.filter((id) => allIds.includes(id));
+      return validPrev.length > 0 ? validPrev : allIds;
+    });
+  }, [notesIdKey]);
 
   useEffect(() => {
     if (!prefillSource) return;
@@ -352,6 +364,7 @@ export function WorkspaceQuizzesSection({
       const answerArray = activeQuiz.questions.map((_, i) => answers[i] || "");
       const res = await workspacesApi.submitQuizAttempt(workspaceId, activeQuiz.id, answerArray);
       setReviewAttempt(res.attempt);
+      setShowPerformanceOverlay(true);
       await onWorkspaceMutated();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not submit quiz");
@@ -364,6 +377,7 @@ export function WorkspaceQuizzesSection({
     setAnswers({});
     setMatchSelections({});
     setReviewAttempt(null);
+    setShowPerformanceOverlay(false);
     setSubmitError("");
   };
 
@@ -445,7 +459,7 @@ export function WorkspaceQuizzesSection({
 
             {sourceKind === "notes" ? (
               notes.length === 0 ? (
-                <p className="text-xs text-muted">No notes available. Add a note or paste text.</p>
+                <p className="text-xs text-muted">No workspace materials yet. Upload files, images, or links in the Workspace tab, or paste text.</p>
               ) : (
                 <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
                   {notes.map((n) => {
@@ -483,7 +497,7 @@ export function WorkspaceQuizzesSection({
             ) : sourceKind === "summary" ? (
               summaries.length === 0 ? (
                 <p className="text-xs text-muted">
-                  No summaries yet. Generate a summary first or pick Workspace Notes.
+                  No summaries yet. Generate a summary first or pick Workspace Materials.
                 </p>
               ) : (
                 <select
@@ -930,16 +944,33 @@ export function WorkspaceQuizzesSection({
                   </div>
                   <h3 className="mt-1 text-lg font-bold text-foreground">{activeQuiz.title}</h3>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {reviewAttempt ? (
-                    <Button type="button" size="sm" variant="outline" onClick={handleRetake}>
-                      <RotateCcw className="h-3.5 w-3.5" /> Retake Quiz
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setShowPerformanceOverlay(true)}
+                      >
+                        <Trophy className="h-3.5 w-3.5" /> Performance
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid="workspace-quiz-retake-button"
+                        onClick={handleRetake}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Retake Quiz
+                      </Button>
+                    </>
                   ) : null}
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
+                    data-testid="workspace-quiz-delete-button"
                     onClick={() => setConfirmDelete(activeQuiz)}
                     className="text-muted hover:text-red-600 dark:hover:text-red-400"
                     title="Delete quiz"
@@ -1146,43 +1177,32 @@ export function WorkspaceQuizzesSection({
         </GlassCard>
       </div>
 
-      {/* Delete Quiz Confirmation */}
-      {confirmDelete && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-              role="dialog"
-              aria-modal="true"
-            >
-              <div className="w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl">
-                <h3 className="text-base font-semibold text-foreground">Delete quiz?</h3>
-                <p className="mt-1.5 text-sm text-muted">
-                  &ldquo;{confirmDelete.title}&rdquo; and all recorded attempts will be permanently removed.
-                </p>
-                <div className="mt-5 flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setConfirmDelete(null)}
-                    disabled={deleting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="danger"
-                    onClick={() => void handleDeleteQuiz()}
-                    disabled={deleting}
-                  >
-                    {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                    Delete Quiz
-                  </Button>
-                </div>
-              </div>
-            </div>,
-            document.body
-          )
-        : null}
+      {activeQuiz && reviewAttempt ? (
+        <QuizPerformanceOverlay
+          open={showPerformanceOverlay}
+          quizTitle={activeQuiz.title}
+          score={reviewAttempt.score}
+          results={reviewAttempt.results}
+          onReviewAnswers={() => setShowPerformanceOverlay(false)}
+          onRetake={handleRetake}
+          onClose={() => setShowPerformanceOverlay(false)}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Delete quiz?"
+        description={
+          confirmDelete
+            ? `"${confirmDelete.title}" and all recorded attempts will be permanently removed.`
+            : ""
+        }
+        confirmLabel="Delete quiz"
+        destructive
+        confirming={deleting}
+        onConfirm={() => void handleDeleteQuiz()}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }

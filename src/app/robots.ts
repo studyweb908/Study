@@ -24,7 +24,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/dashboard",
           "/workspace",
-          "/notes",
           "/assistant",
           "/summariser",
           "/quizzes",

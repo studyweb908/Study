@@ -28,9 +28,10 @@ test("filterStudyModules returns the 4 featured pastel cards for All", () => {
 
 test("filterStudyModules narrows cards by selected study category", () => {
   const modules = buildStudyModuleCards(null);
-  const notes = filterStudyModules(modules, "Notes");
-  assert.equal(notes.length, 3);
-  assert.ok(notes.every((m) => m.category === "Notes"));
+  const workspaces = filterStudyModules(modules, "Workspaces");
+  assert.equal(workspaces.length, 3);
+  assert.ok(workspaces.every((m) => m.category === "Workspaces"));
+  assert.ok(modules.every((m) => m.href !== "/notes"));
 
   const planning = filterStudyModules(modules, "Planning");
   assert.equal(planning.length, 2);
