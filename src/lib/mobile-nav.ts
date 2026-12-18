@@ -205,3 +205,109 @@ export function saveStoredMobileNavRoutes(routes: readonly string[]): void {
     // Ignore storage errors in restricted browsing modes
   }
 }
+
+export type FloatingDockTabId = "home" | "study" | "progress" | "profile";
+
+export type FloatingDockTab = {
+  id: FloatingDockTabId;
+  label: string;
+  href: string;
+  matchPrefixes: readonly string[];
+};
+
+export const FLOATING_DOCK_TABS: readonly FloatingDockTab[] = [
+  {
+    id: "home",
+    label: "Home",
+    href: "/dashboard",
+    matchPrefixes: ["/dashboard"],
+  },
+  {
+    id: "study",
+    label: "Study",
+    href: "/workspace",
+    matchPrefixes: [
+      "/workspace",
+      "/summariser",
+      "/quizzes",
+      "/flashcards",
+      "/planner",
+      "/mind-maps",
+      "/assistant",
+      "/voice-tutor",
+      "/groups",
+    ],
+  },
+  {
+    id: "progress",
+    label: "Progress",
+    href: "/progress",
+    matchPrefixes: ["/progress", "/activity"],
+  },
+  {
+    id: "profile",
+    label: "Profile",
+    href: "/settings",
+    matchPrefixes: ["/settings"],
+  },
+] as const;
+
+export type FloatingCreateActionId =
+  | "notes"
+  | "quiz"
+  | "flashcards"
+  | "ai-tutor"
+  | "workspace";
+
+export type FloatingCreateAction = {
+  id: FloatingCreateActionId;
+  label: string;
+  description: string;
+  href: string;
+};
+
+export const FLOATING_CREATE_ACTIONS: readonly FloatingCreateAction[] = [
+  {
+    id: "notes",
+    label: "Create Notes",
+    description: "Upload files or paste notes",
+    href: "/summariser",
+  },
+  {
+    id: "quiz",
+    label: "Generate Quiz",
+    description: "Practice from your material",
+    href: "/quizzes",
+  },
+  {
+    id: "flashcards",
+    label: "Create Flashcards",
+    description: "Build active recall decks",
+    href: "/flashcards",
+  },
+  {
+    id: "ai-tutor",
+    label: "Open AI Tutor",
+    description: "Ask questions & revise",
+    href: "/assistant",
+  },
+  {
+    id: "workspace",
+    label: "Open Workspace",
+    description: "Subject hubs & study files",
+    href: "/workspace",
+  },
+] as const;
+
+export function getActiveFloatingDockTab(
+  pathname: string | null | undefined
+): FloatingDockTabId | null {
+  if (!pathname) return null;
+  for (const tab of FLOATING_DOCK_TABS) {
+    if (tab.matchPrefixes.some((prefix) => isRouteActive(pathname, prefix))) {
+      return tab.id;
+    }
+  }
+  return null;
+}
+

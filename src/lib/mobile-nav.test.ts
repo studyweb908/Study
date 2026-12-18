@@ -13,6 +13,9 @@ import {
 import type { NavItem } from "./navigation";
 import {
   DEFAULT_MOBILE_NAV_ROUTES,
+  FLOATING_CREATE_ACTIONS,
+  FLOATING_DOCK_TABS,
+  getActiveFloatingDockTab,
   getCustomizableMobileNavItems,
   getMobileOverflowItems,
   getMobilePrimaryItems,
@@ -136,3 +139,43 @@ test("getCustomizableMobileNavItems resolves 5 customized items with concise lab
     ]
   );
 });
+
+test("FLOATING_DOCK_TABS and FLOATING_CREATE_ACTIONS expose real StudyWeb routes", () => {
+  assert.deepEqual(
+    FLOATING_DOCK_TABS.map((t) => ({ id: t.id, href: t.href })),
+    [
+      { id: "home", href: "/dashboard" },
+      { id: "study", href: "/workspace" },
+      { id: "progress", href: "/progress" },
+      { id: "profile", href: "/settings" },
+    ]
+  );
+
+  assert.deepEqual(
+    FLOATING_CREATE_ACTIONS.map((a) => ({ label: a.label, href: a.href })),
+    [
+      { label: "Create Notes", href: "/summariser" },
+      { label: "Generate Quiz", href: "/quizzes" },
+      { label: "Create Flashcards", href: "/flashcards" },
+      { label: "Open AI Tutor", href: "/assistant" },
+      { label: "Open Workspace", href: "/workspace" },
+    ]
+  );
+});
+
+test("getActiveFloatingDockTab maps StudyWeb routes and nested sub-routes accurately", () => {
+  assert.equal(getActiveFloatingDockTab("/dashboard"), "home");
+  assert.equal(getActiveFloatingDockTab("/workspace"), "study");
+  assert.equal(getActiveFloatingDockTab("/workspace/ws-123"), "study");
+  assert.equal(getActiveFloatingDockTab("/quizzes/q-1"), "study");
+  assert.equal(getActiveFloatingDockTab("/flashcards"), "study");
+  assert.equal(getActiveFloatingDockTab("/assistant"), "study");
+  assert.equal(getActiveFloatingDockTab("/summariser"), "study");
+  assert.equal(getActiveFloatingDockTab("/progress"), "progress");
+  assert.equal(getActiveFloatingDockTab("/progress/weak-topics"), "progress");
+  assert.equal(getActiveFloatingDockTab("/activity"), "progress");
+  assert.equal(getActiveFloatingDockTab("/settings"), "profile");
+  assert.equal(getActiveFloatingDockTab("/login"), null);
+  assert.equal(getActiveFloatingDockTab(null), null);
+});
+

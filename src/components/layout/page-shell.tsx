@@ -41,13 +41,25 @@ export function PageShell({
   }, [setPageHeader]);
 
   return (
-    <div className={cn("flex h-full min-h-0 w-full flex-col", className)}>
+    <div
+      className={cn(
+        "flex h-full min-h-0 w-full flex-col",
+        !scrollBody && "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0",
+        className
+      )}
+    >
       <div
         className={cn(
           "min-h-0 w-full flex-1",
-          scrollBody ? "scrollbar-thin overflow-y-auto overscroll-contain" : "flex flex-col overflow-hidden",
+          scrollBody
+            ? "scrollbar-thin overflow-y-auto overscroll-contain"
+            : "flex flex-col overflow-hidden",
           inset && "px-4 py-3 sm:px-6 sm:py-4",
-          bodyClassName
+          bodyClassName,
+          scrollBody &&
+            (inset
+              ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-4"
+              : "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0")
         )}
       >
         {children}

@@ -88,7 +88,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 <Sidebar />
                 <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
                   <DashboardTopBar onOpenMobileSidebar={handleOpenMobileSidebar} />
-                  <main className="min-h-0 flex-1 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+                  <main className="min-h-0 flex-1 overflow-hidden">
                     <RouteSlideViewport>{children}</RouteSlideViewport>
                   </main>
                 </div>
