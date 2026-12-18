@@ -22,6 +22,8 @@ import type {
   WorkspaceTaskStatus,
 } from "@/lib/workspace-types";
 
+import type { MobileNavCustomization } from "@/lib/mobile-nav";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 export type ApiUser = {
@@ -36,6 +38,7 @@ export type ApiUser = {
     theme?: string;
     aiResponseLength?: string;
     mobileNavRoutes?: string[];
+    mobileCustomization?: Partial<MobileNavCustomization>;
   };
 };
 
@@ -217,43 +220,89 @@ export function setToken(token: string) {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+const shortGetCache = new Map<string, { expiresAt: number; data: unknown }>();
+const SHORT_CACHE_PATHS = new Set(["/auth/me", "/progress", "/planner", "/planner/week"]);
+const SHORT_CACHE_TTL_MS = 1800;
+
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
+  inFlightGetRequests.clear();
+  shortGetCache.clear();
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method || "GET").toUpperCase();
   const token = getToken();
-  const headers = new Headers(options.headers);
-  if (!(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const cacheKey = `${token || "anon"}::${path}`;
+
+  if (method !== "GET" && method !== "HEAD") {
+    shortGetCache.clear();
+  } else if (typeof window !== "undefined") {
+    const cached = shortGetCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const existing = inFlightGetRequests.get(cacheKey);
+    if (existing) {
+      return existing as Promise<T>;
+    }
   }
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, { ...options, headers });
-  } catch {
-    throw new Error(
-      "Cannot reach the StudyWeb API right now. Please refresh the page and try again."
-    );
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (
-      res.status === 401 &&
-      typeof window !== "undefined" &&
-      !path.startsWith("/auth/login") &&
-      !path.startsWith("/auth/register") &&
-      !path.startsWith("/auth/google") &&
-      !path.startsWith("/auth/demo")
-    ) {
-      window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+  const runRequest = async (): Promise<T> => {
+    const headers = new Headers(options.headers);
+    if (!(options.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
     }
-    throw new ApiError(res.status, data.message || "Request failed");
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    } catch {
+      throw new Error(
+        "Cannot reach the StudyWeb API right now. Please refresh the page and try again."
+      );
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (
+        res.status === 401 &&
+        typeof window !== "undefined" &&
+        !path.startsWith("/auth/login") &&
+        !path.startsWith("/auth/register") &&
+        !path.startsWith("/auth/google") &&
+        !path.startsWith("/auth/demo")
+      ) {
+        window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
+      }
+      throw new ApiError(res.status, data.message || "Request failed");
+    }
+
+    if (
+      method === "GET" &&
+      typeof window !== "undefined" &&
+      SHORT_CACHE_PATHS.has(path)
+    ) {
+      shortGetCache.set(cacheKey, {
+        expiresAt: Date.now() + SHORT_CACHE_TTL_MS,
+        data,
+      });
+    }
+    return data as T;
+  };
+
+  if (method === "GET" && typeof window !== "undefined") {
+    const promise = runRequest().finally(() => {
+      inFlightGetRequests.delete(cacheKey);
+    });
+    inFlightGetRequests.set(cacheKey, promise);
+    return promise;
   }
-  return data as T;
+
+  return runRequest();
 }
 
 export const authApi = {

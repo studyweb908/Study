@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { useAuth } from "@/components/providers/auth-provider";
 
 function GoogleMark() {
@@ -84,53 +84,57 @@ export function GoogleSignInButton({
 
   if (variant === "light") {
     return (
-      <div ref={containerRef} className="relative h-[var(--auth-field-h)] w-full">
-        <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 rounded-lg border text-[length:var(--auth-button-text-size)] font-semibold shadow-sm"
-          style={{
-            borderColor: "var(--auth-google-border)",
-            background: "var(--auth-google-bg)",
-            color: "var(--auth-google-text)",
-          }}
-          aria-hidden
-        >
-          <GoogleMark />
-          Continue with Google
-        </div>
-        {buttonWidth > 0 ? (
-          <div className="absolute inset-0 z-10 overflow-hidden rounded-lg opacity-0 [&>div]:!h-full [&>div]:!w-full">
-            <GoogleLogin
-              size="large"
-              width={buttonWidth}
-              theme="outline"
-              shape="rectangular"
-              text="continue_with"
-              onSuccess={(r) => void handleCredential(r.credential)}
-              onError={() => onError?.("Google sign-in failed")}
-            />
+      <GoogleOAuthProvider clientId={clientId}>
+        <div ref={containerRef} className="relative h-[var(--auth-field-h)] w-full">
+          <div
+            className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 rounded-lg border text-[length:var(--auth-button-text-size)] font-semibold shadow-sm"
+            style={{
+              borderColor: "var(--auth-google-border)",
+              background: "var(--auth-google-bg)",
+              color: "var(--auth-google-text)",
+            }}
+            aria-hidden
+          >
+            <GoogleMark />
+            Continue with Google
           </div>
-        ) : (
-          <div className="absolute inset-0 animate-pulse rounded-lg bg-gray-100" />
-        )}
-      </div>
+          {buttonWidth > 0 ? (
+            <div className="absolute inset-0 z-10 overflow-hidden rounded-lg opacity-0 [&>div]:!h-full [&>div]:!w-full">
+              <GoogleLogin
+                size="large"
+                width={buttonWidth}
+                theme="outline"
+                shape="rectangular"
+                text="continue_with"
+                onSuccess={(r) => void handleCredential(r.credential)}
+                onError={() => onError?.("Google sign-in failed")}
+              />
+            </div>
+          ) : (
+            <div className="absolute inset-0 animate-pulse rounded-lg bg-gray-100" />
+          )}
+        </div>
+      </GoogleOAuthProvider>
     );
   }
 
   return (
-    <div ref={containerRef} className="flex w-full justify-center">
-      {buttonWidth > 0 ? (
-        <GoogleLogin
-          size="large"
-          width={buttonWidth}
-          theme="filled_black"
-          shape="rectangular"
-          text="continue_with"
-          onSuccess={(r) => void handleCredential(r.credential)}
-          onError={() => onError?.("Google sign-in failed")}
-        />
-      ) : (
-        <div className="h-11 w-full animate-pulse rounded-lg bg-white/5" />
-      )}
-    </div>
+    <GoogleOAuthProvider clientId={clientId}>
+      <div ref={containerRef} className="flex w-full justify-center">
+        {buttonWidth > 0 ? (
+          <GoogleLogin
+            size="large"
+            width={buttonWidth}
+            theme="filled_black"
+            shape="rectangular"
+            text="continue_with"
+            onSuccess={(r) => void handleCredential(r.credential)}
+            onError={() => onError?.("Google sign-in failed")}
+          />
+        ) : (
+          <div className="h-11 w-full animate-pulse rounded-lg bg-white/5" />
+        )}
+      </div>
+    </GoogleOAuthProvider>
   );
 }

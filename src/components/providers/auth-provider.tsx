@@ -126,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cached = readCachedUser();
       if (cached && !cancelled) {
         setUserState(cached);
+        setLoading(false);
       }
 
       try {

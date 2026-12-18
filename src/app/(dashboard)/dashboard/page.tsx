@@ -156,9 +156,9 @@ export default function DashboardPage() {
     >
       <div className="mx-auto max-w-7xl space-y-6 pb-8">
         <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 12 }}
+          initial={prefersReduced ? false : { opacity: 0.85, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
           <WelcomeHero
             firstName={firstName}
@@ -172,11 +172,7 @@ export default function DashboardPage() {
           />
         </motion.div>
 
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div>
           <LearningCalendarStreak
             today={today}
             viewYear={viewYear}
@@ -190,31 +186,23 @@ export default function DashboardPage() {
             activityMap={activityMap}
             streak={streak}
           />
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div>
           <TodaysPlanSection
             tasks={todayTasks}
             onCycleStatus={handleCycleTaskStatus}
             onAddTask={handleAddTodayTask}
           />
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div>
           <QuickLaunchReset
             recentActivity={progress?.recentActivity ?? []}
             onResetRecent={handleResetRecent}
             onResetView={handleResetCalendarToToday}
           />
-        </motion.div>
+        </div>
       </div>
     </PageShell>
   );

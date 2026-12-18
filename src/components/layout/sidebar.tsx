@@ -95,6 +95,9 @@ export function Sidebar() {
   }, [clearTimers]);
 
   useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+    if (!mediaQuery.matches) return;
+
     const handlePointerMove = (e: PointerEvent) => {
       const anchor = anchorRef.current;
       if (!anchor) return;
@@ -256,6 +259,7 @@ export function Sidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 title={isExpanded ? undefined : item.label}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
@@ -310,6 +314,7 @@ export function Sidebar() {
         <div className="shrink-0 space-y-1 border-t border-[var(--panel-divider)] pt-2.5 transition-colors duration-200">
           <Link
             href="/settings"
+            prefetch={false}
             aria-label="Settings"
             title={isExpanded ? undefined : "Settings"}
             aria-current={settingsActive ? "page" : undefined}
@@ -360,6 +365,7 @@ export function Sidebar() {
 
           <Link
             href="/settings"
+            prefetch={false}
             aria-label="Profile settings"
             title={isExpanded ? undefined : user?.name || "Demo Student"}
             className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"

@@ -2,27 +2,42 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import {
   ArrowUpRight,
+  BarChart3,
+  BookOpen,
+  Bot,
   CalendarDays,
   Camera,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ClipboardList,
   Eye,
   EyeOff,
+  FilePlus2,
   Flame,
+  FolderKanban,
+  GitBranch,
+  House,
+  Layers,
   Lock,
   LogOut,
   Moon,
   Palette,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Sun,
   Trophy,
   User,
   UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -45,14 +60,24 @@ import {
 import { isDemoEmail } from "@/lib/demo-seed";
 import { mainNav } from "@/lib/navigation";
 import {
-  DEFAULT_MOBILE_NAV_ROUTES,
-  getCustomizableMobileNavItems,
+  ALL_FLOATING_CREATE_ACTIONS,
+  DEFAULT_MOBILE_CUSTOMIZATION,
+  getTabAnimationDuration,
+  MOBILE_CUSTOMIZATION_STORAGE_KEY,
   MOBILE_PRIMARY_LABELS,
   moveMobileNavSlot,
-  normalizeMobileNavRoutes,
-  readStoredMobileNavRoutes,
+  normalizeMobileCustomization,
+  readStoredMobileCustomization,
+  resolveMobileCreateActions,
+  resolveMobileDockTabs,
+  saveStoredMobileCustomization,
   saveStoredMobileNavRoutes,
   swapOrSetMobileNavSlot,
+  type FloatingCreateActionId,
+  type MobileDockSurfaceStyle,
+  type MobileNavCustomization,
+  type MobileTabAnimationSpeed,
+  type MobileTabAnimationStyle,
 } from "@/lib/mobile-nav";
 import { getSectionTheme } from "@/lib/section-themes";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -62,6 +87,76 @@ import { cn } from "@/lib/utils";
 type SettingsTab = "account" | "customization" | "notifications";
 
 const ALLOWED_NAV_ROUTES = mainNav.map((item) => item.href);
+
+const DOCK_ICON_OVERRIDES: Record<string, LucideIcon> = {
+  "/dashboard": House,
+  "/workspace": BookOpen,
+  "/progress": BarChart3,
+  "/settings": User,
+};
+
+const DOCK_ICON_MAP = new Map<string, LucideIcon>(
+  mainNav.map((item) => [
+    item.href,
+    DOCK_ICON_OVERRIDES[item.href] ?? item.icon,
+  ])
+);
+
+const CREATE_ACTION_ICONS: Record<FloatingCreateActionId, LucideIcon> = {
+  notes: FilePlus2,
+  quiz: ClipboardList,
+  flashcards: Layers,
+  "ai-tutor": Bot,
+  workspace: FolderKanban,
+  planner: CalendarDays,
+  "mind-maps": GitBranch,
+};
+
+function CustomizationToggleRow({
+  title,
+  description,
+  checked,
+  onToggle,
+  testId,
+}: {
+  title: string;
+  description: string;
+  checked: boolean;
+  onToggle: () => void;
+  testId: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        data-testid={testId}
+        aria-checked={checked}
+        aria-label={`${title}: ${checked ? "On" : "Off"}`}
+        onClick={onToggle}
+        className={cn(
+          "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+          checked
+            ? "border-[var(--primary)] bg-[var(--primary)]"
+            : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
+        )}
+      >
+        <span
+          className={cn(
+            "inline-block h-4 w-4 rounded-full shadow-sm transition-transform duration-150",
+            checked
+              ? "translate-x-5 bg-[var(--primary-fg)]"
+              : "translate-x-0 bg-foreground/45"
+          )}
+        />
+      </button>
+    </div>
+  );
+}
 
 function PasswordField({
   label,
@@ -121,10 +216,12 @@ export default function SettingsPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const [mobileNavRoutes, setMobileNavRoutes] = useState<string[]>([
-    ...DEFAULT_MOBILE_NAV_ROUTES,
-  ]);
+  const [mobilePrefs, setMobilePrefs] = useState<MobileNavCustomization>(
+    DEFAULT_MOBILE_CUSTOMIZATION
+  );
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
+  const [previewDirection, setPreviewDirection] = useState<1 | -1>(1);
+  const [previewMenuOpen, setPreviewMenuOpen] = useState(false);
 
   const [notifPrefs, setNotifPrefs] = useState({
     studyReminders: true,
@@ -215,19 +312,38 @@ export default function SettingsPage() {
     return computeStreakSummary(activityMap, streakNow);
   }, [streakProgress, streakWeekTasks, streakTodayTasks, streakNow]);
 
+  const userMobileCustomization = user?.preferences?.mobileCustomization;
+  const userLegacyMobileNavRoutes = user?.preferences?.mobileNavRoutes;
+
   useEffect(() => {
-    const stored = readStoredMobileNavRoutes(ALLOWED_NAV_ROUTES);
-    if (stored) {
-      setMobileNavRoutes(stored);
-    } else if (user?.preferences?.mobileNavRoutes?.length) {
-      setMobileNavRoutes(
-        normalizeMobileNavRoutes(
-          user.preferences.mobileNavRoutes,
+    const hasLocal = Boolean(
+      typeof window !== "undefined" &&
+        localStorage.getItem(MOBILE_CUSTOMIZATION_STORAGE_KEY)
+    );
+    if (hasLocal) {
+      setMobilePrefs(readStoredMobileCustomization(ALLOWED_NAV_ROUTES));
+      return;
+    }
+    if (userMobileCustomization) {
+      setMobilePrefs(
+        normalizeMobileCustomization(
+          userMobileCustomization,
           ALLOWED_NAV_ROUTES
         )
       );
+      return;
     }
-  }, [user?.preferences?.mobileNavRoutes]);
+    if (userLegacyMobileNavRoutes?.length) {
+      setMobilePrefs(
+        normalizeMobileCustomization(
+          { dockRoutes: userLegacyMobileNavRoutes.slice(0, 4) },
+          ALLOWED_NAV_ROUTES
+        )
+      );
+      return;
+    }
+    setMobilePrefs(readStoredMobileCustomization(ALLOWED_NAV_ROUTES));
+  }, [userMobileCustomization, userLegacyMobileNavRoutes]);
 
   useEffect(() => {
     try {
@@ -241,9 +357,14 @@ export default function SettingsPage() {
     }
   }, []);
 
-  const previewItems = useMemo(
-    () => getCustomizableMobileNavItems(mainNav, mobileNavRoutes),
-    [mobileNavRoutes]
+  const previewTabs = useMemo(
+    () => resolveMobileDockTabs(mainNav, mobilePrefs.dockRoutes),
+    [mobilePrefs.dockRoutes]
+  );
+
+  const previewCreateActions = useMemo(
+    () => resolveMobileCreateActions(mobilePrefs.createActionIds),
+    [mobilePrefs.createActionIds]
   );
 
   function handleLogout() {
@@ -283,18 +404,25 @@ export default function SettingsPage() {
     }
   }
 
-  async function saveMobileNavigation(routesToSave: string[] = mobileNavRoutes) {
+  async function saveMobileCustomization(
+    nextPrefs: MobileNavCustomization = mobilePrefs
+  ) {
     setError("");
     setMessage("");
     setSavingNav(true);
-    const normalized = normalizeMobileNavRoutes(routesToSave, ALLOWED_NAV_ROUTES);
-    setMobileNavRoutes(normalized);
-    saveStoredMobileNavRoutes(normalized);
+    const normalized = normalizeMobileCustomization(
+      nextPrefs,
+      ALLOWED_NAV_ROUTES
+    );
+    setMobilePrefs(normalized);
+    saveStoredMobileCustomization(normalized);
+    saveStoredMobileNavRoutes(normalized.dockRoutes);
 
     try {
       const { user: updated } = await authApi.updateProfile({
         preferences: {
-          mobileNavRoutes: normalized,
+          mobileCustomization: normalized,
+          mobileNavRoutes: normalized.dockRoutes,
         },
       });
       setUser({
@@ -306,36 +434,97 @@ export default function SettingsPage() {
         authProvider: updated.authProvider,
         preferences: updated.preferences,
       });
-      setMessage("Bottom navigation bar saved.");
+      setMessage("Mobile navigation and animations saved.");
     } catch {
       // Local storage is already saved and live-applied even if network sync is offline
-      setMessage("Bottom navigation bar saved on this device.");
+      setMessage("Mobile navigation and animations saved on this device.");
     } finally {
       setSavingNav(false);
     }
   }
 
+  function updateMobilePref<K extends keyof MobileNavCustomization>(
+    key: K,
+    value: MobileNavCustomization[K]
+  ) {
+    setMobilePrefs((prev) => ({ ...prev, [key]: value }));
+    setMessage("");
+  }
+
   function handleSlotChange(slotIndex: number, nextHref: string) {
-    setMobileNavRoutes((prev) =>
-      swapOrSetMobileNavSlot(prev, slotIndex, nextHref)
-    );
+    setMobilePrefs((prev) => ({
+      ...prev,
+      dockRoutes: swapOrSetMobileNavSlot(prev.dockRoutes, slotIndex, nextHref),
+    }));
     setSelectedSlot(slotIndex);
     setMessage("");
   }
 
   function handleMoveSlot(fromIndex: number, delta: -1 | 1) {
     const toIndex = fromIndex + delta;
-    if (toIndex < 0 || toIndex >= mobileNavRoutes.length) return;
-    setMobileNavRoutes((prev) => moveMobileNavSlot(prev, fromIndex, toIndex));
+    if (toIndex < 0 || toIndex >= mobilePrefs.dockRoutes.length) return;
+    setMobilePrefs((prev) => ({
+      ...prev,
+      dockRoutes: moveMobileNavSlot(prev.dockRoutes, fromIndex, toIndex),
+    }));
+    setPreviewDirection(delta > 0 ? 1 : -1);
     setSelectedSlot(toIndex);
     setMessage("");
   }
 
+  function handleToggleCreateAction(actionId: FloatingCreateActionId) {
+    setMobilePrefs((prev) => {
+      const exists = prev.createActionIds.includes(actionId);
+      if (exists && prev.createActionIds.length <= 1) {
+        return prev;
+      }
+      const nextIds = exists
+        ? prev.createActionIds.filter((id) => id !== actionId)
+        : [...prev.createActionIds, actionId];
+      return {
+        ...prev,
+        createActionIds: nextIds,
+      };
+    });
+    setMessage("");
+  }
+
+  function handleMoveCreateAction(
+    actionId: FloatingCreateActionId,
+    delta: -1 | 1
+  ) {
+    setMobilePrefs((prev) => {
+      const idx = prev.createActionIds.indexOf(actionId);
+      const nextIdx = idx + delta;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= prev.createActionIds.length) {
+        return prev;
+      }
+      const next = [...prev.createActionIds];
+      const [moved] = next.splice(idx, 1);
+      next.splice(nextIdx, 0, moved);
+      return { ...prev, createActionIds: next };
+    });
+    setMessage("");
+  }
+
+  function handleSelectPreviewTab(idx: number) {
+    if (idx !== selectedSlot) {
+      setPreviewDirection(idx > selectedSlot ? 1 : -1);
+      setSelectedSlot(idx);
+    }
+    setPreviewMenuOpen(false);
+  }
+
   async function handleResetMobileNav() {
-    const defaults = [...DEFAULT_MOBILE_NAV_ROUTES];
-    setMobileNavRoutes(defaults);
+    const defaults: MobileNavCustomization = {
+      ...DEFAULT_MOBILE_CUSTOMIZATION,
+      dockRoutes: [...DEFAULT_MOBILE_CUSTOMIZATION.dockRoutes],
+      createActionIds: [...DEFAULT_MOBILE_CUSTOMIZATION.createActionIds],
+    };
+    setMobilePrefs(defaults);
     setSelectedSlot(0);
-    await saveMobileNavigation(defaults);
+    setPreviewMenuOpen(false);
+    await saveMobileCustomization(defaults);
   }
 
   async function onAvatarSelected(file: File | undefined) {
@@ -819,19 +1008,20 @@ export default function SettingsPage() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: tabDirection * -14 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-4"
           >
-          <GlassCard className="p-5 sm:p-6">
-            <div className="space-y-6">
+            {/* 1. Interactive Live Mobile Dock & Slide Animation Preview */}
+            <GlassCard className="p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
                 <div className="flex items-start gap-2.5">
                   <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]" />
                   <div>
                     <h2 className="text-base font-semibold text-foreground">
-                      Bottom Navigation Bar
+                      Mobile Dock &amp; Tab Transitions
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-muted">
-                      Choose which 5 destinations appear in your mobile bottom bar
-                      (defaults to Home, Workspace, Chat, Planner, and Profile).
+                      Customize your floating mobile navigation bar, tab sliding
+                      animations, labels, and Quick Create (+) shortcuts.
                     </p>
                   </div>
                 </div>
@@ -839,6 +1029,7 @@ export default function SettingsPage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  data-testid="reset-mobile-nav-button"
                   onClick={() => void handleResetMobileNav()}
                   disabled={savingNav}
                 >
@@ -847,157 +1038,620 @@ export default function SettingsPage() {
                 </Button>
               </div>
 
-              {/* Live Preview of the 5-Slot Bottom Bar */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-muted">
-                  Live bottom bar preview (tap a slot to highlight)
-                </p>
+              <div className="mt-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-muted">
+                    Interactive preview (tap tabs to test{" "}
+                    {mobilePrefs.tabAnimationStyle} animation)
+                  </p>
+                  <span className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-muted">
+                    {mobilePrefs.tabAnimationStyle} · {mobilePrefs.tabAnimationSpeed}
+                  </span>
+                </div>
+
                 <div
                   data-testid="bottom-nav-preview"
-                  className="mx-auto max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2 shadow-sm"
+                  className="relative mx-auto max-w-sm overflow-hidden rounded-[28px] border border-[var(--panel-border)] bg-gradient-to-b from-[var(--panel-subtle)] to-[var(--background)] p-4 pb-3 shadow-sm"
                 >
-                  <div className="grid grid-cols-5 items-center gap-1">
-                    {previewItems.map((item, idx) => {
-                      const Icon = item.href === "/settings" ? User : item.icon;
-                      const isSelected = selectedSlot === idx;
-                      const sectionTheme = getSectionTheme(item.href);
-                      return (
-                        <button
-                          key={`${item.href}-${idx}`}
-                          type="button"
-                          onClick={() => setSelectedSlot(idx)}
-                          aria-pressed={isSelected}
-                          className={cn(
-                            "flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors",
-                            isSelected
-                              ? "bg-[var(--section-tint)] text-foreground ring-1 ring-[var(--primary)]/40"
-                              : "text-muted hover:text-foreground"
-                          )}
-                        >
+                  {/* Simulated Mobile Page Viewport showing Tab Slide Animation */}
+                  <div className="mb-4 min-h-[112px] overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5 shadow-xs">
+                    <AnimatePresence mode="wait" initial={false}>
+                      {(() => {
+                        const activePreview =
+                          previewTabs[selectedSlot] ?? previewTabs[0];
+                        const PreviewIcon =
+                          DOCK_ICON_MAP.get(activePreview?.href || "") ?? House;
+                        const duration = getTabAnimationDuration(
+                          mobilePrefs.tabAnimationSpeed
+                        );
+                        const animInitial =
+                          mobilePrefs.tabAnimationStyle === "none"
+                            ? false
+                            : mobilePrefs.tabAnimationStyle === "fade"
+                              ? { opacity: 0 }
+                              : { opacity: 0.25, x: previewDirection * 40 };
+                        const animExit =
+                          mobilePrefs.tabAnimationStyle === "none"
+                            ? undefined
+                            : mobilePrefs.tabAnimationStyle === "fade"
+                              ? { opacity: 0 }
+                              : { opacity: 0.25, x: previewDirection * -36 };
+
+                        return (
+                          <motion.div
+                            key={`${activePreview?.href}-${selectedSlot}-${mobilePrefs.tabAnimationStyle}`}
+                            initial={animInitial}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={animExit}
+                            transition={{
+                              duration:
+                                mobilePrefs.tabAnimationStyle === "none"
+                                  ? 0
+                                  : duration,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            className="flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                                Tab {selectedSlot + 1} of {previewTabs.length}
+                              </p>
+                              <p className="mt-1 truncate text-base font-bold text-foreground">
+                                {activePreview?.label}
+                              </p>
+                              <p className="mt-0.5 truncate text-xs text-muted">
+                                Route: {activePreview?.href}
+                              </p>
+                            </div>
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#7c3aed]/12 text-[#7c3aed] dark:bg-[#a78bfa]/18 dark:text-[#c4b5fd]">
+                              <PreviewIcon className="h-5 w-5" />
+                            </span>
+                          </motion.div>
+                        );
+                      })()}
+                    </AnimatePresence>
+
+                    {previewMenuOpen && mobilePrefs.showCreateButton ? (
+                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--panel-divider)] pt-2.5">
+                        {previewCreateActions.map((act) => (
                           <span
+                            key={act.id}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#7c3aed]/10 px-2 py-1 text-[10px] font-semibold text-[#7c3aed] dark:bg-[#a78bfa]/15 dark:text-[#c4b5fd]"
+                          >
+                            {act.label}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Live Floating Dock Mockup */}
+                  <LayoutGroup id="settings-preview-dock">
+                    <div
+                      className={cn(
+                        "mx-auto grid w-full items-center rounded-full px-1.5",
+                        mobilePrefs.dockShowLabels ? "h-[60px]" : "h-[54px]",
+                        mobilePrefs.showCreateButton
+                          ? "grid-cols-5"
+                          : "grid-cols-4",
+                        mobilePrefs.dockSurfaceStyle === "solid"
+                          ? "border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-md"
+                          : "glass-floating-dock"
+                      )}
+                    >
+                      {(mobilePrefs.showCreateButton
+                        ? previewTabs.slice(0, 2)
+                        : previewTabs
+                      ).map((tab, idx) => {
+                        const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                        const active = selectedSlot === idx;
+                        return (
+                          <button
+                            key={`${tab.href}-${idx}`}
+                            type="button"
+                            onClick={() => handleSelectPreviewTab(idx)}
+                            aria-pressed={active}
                             className={cn(
-                              "flex h-7 w-10 items-center justify-center rounded-xl",
-                              isSelected
-                                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
-                                : sectionTheme.iconClass
+                              "relative mx-auto flex min-w-0 items-center justify-center rounded-full",
+                              mobilePrefs.dockShowLabels
+                                ? "h-[46px] w-full max-w-[64px] flex-col gap-0.5 px-1"
+                                : "h-10 w-10"
                             )}
                           >
-                            <Icon className="h-4 w-4 shrink-0" />
+                            {active ? (
+                              mobilePrefs.dockSlidingIndicator &&
+                              mobilePrefs.tabAnimationStyle !== "none" ? (
+                                <motion.span
+                                  layoutId="settings-preview-dock-indicator"
+                                  transition={{
+                                    type: "spring",
+                                    stiffness:
+                                      mobilePrefs.tabAnimationSpeed === "fast"
+                                        ? 600
+                                        : mobilePrefs.tabAnimationSpeed ===
+                                            "smooth"
+                                          ? 340
+                                          : 460,
+                                    damping: 36,
+                                  }}
+                                  className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+                                />
+                              ) : (
+                                <span className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20" />
+                              )
+                            ) : null}
+                            <Icon
+                              className={cn(
+                                "relative z-10 shrink-0",
+                                mobilePrefs.dockShowLabels
+                                  ? "h-[17px] w-[17px]"
+                                  : "h-[19px] w-[19px]",
+                                active
+                                  ? "text-[#7c3aed] dark:text-[#c4b5fd]"
+                                  : "text-slate-500 dark:text-slate-400"
+                              )}
+                            />
+                            {mobilePrefs.dockShowLabels ? (
+                              <span
+                                className={cn(
+                                  "relative z-10 max-w-full truncate text-[9px] font-semibold leading-none",
+                                  active
+                                    ? "text-[#7c3aed] dark:text-[#c4b5fd]"
+                                    : "text-slate-500 dark:text-slate-400"
+                                )}
+                              >
+                                {tab.label}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+
+                      {mobilePrefs.showCreateButton ? (
+                        <div className="flex items-center justify-center">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewMenuOpen((o) => !o)}
+                            aria-label="Preview quick create menu"
+                            className="flex h-[38px] w-[38px] -translate-y-1 items-center justify-center rounded-full bg-gradient-to-b from-[#8b5cf6] to-[#7c3aed] text-white shadow-md"
+                          >
+                            <Plus
+                              className={cn(
+                                "h-4 w-4 transition-transform duration-150",
+                                previewMenuOpen && "rotate-45"
+                              )}
+                            />
+                          </button>
+                        </div>
+                      ) : null}
+
+                      {(mobilePrefs.showCreateButton
+                        ? previewTabs.slice(2, 4)
+                        : []
+                      ).map((tab, offsetIdx) => {
+                        const idx = offsetIdx + 2;
+                        const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                        const active = selectedSlot === idx;
+                        return (
+                          <button
+                            key={`${tab.href}-${idx}`}
+                            type="button"
+                            onClick={() => handleSelectPreviewTab(idx)}
+                            aria-pressed={active}
+                            className={cn(
+                              "relative mx-auto flex min-w-0 items-center justify-center rounded-full",
+                              mobilePrefs.dockShowLabels
+                                ? "h-[46px] w-full max-w-[64px] flex-col gap-0.5 px-1"
+                                : "h-10 w-10"
+                            )}
+                          >
+                            {active ? (
+                              mobilePrefs.dockSlidingIndicator &&
+                              mobilePrefs.tabAnimationStyle !== "none" ? (
+                                <motion.span
+                                  layoutId="settings-preview-dock-indicator"
+                                  transition={{
+                                    type: "spring",
+                                    stiffness:
+                                      mobilePrefs.tabAnimationSpeed === "fast"
+                                        ? 600
+                                        : mobilePrefs.tabAnimationSpeed ===
+                                            "smooth"
+                                          ? 340
+                                          : 460,
+                                    damping: 36,
+                                  }}
+                                  className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+                                />
+                              ) : (
+                                <span className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20" />
+                              )
+                            ) : null}
+                            <Icon
+                              className={cn(
+                                "relative z-10 shrink-0",
+                                mobilePrefs.dockShowLabels
+                                  ? "h-[17px] w-[17px]"
+                                  : "h-[19px] w-[19px]",
+                                active
+                                  ? "text-[#7c3aed] dark:text-[#c4b5fd]"
+                                  : "text-slate-500 dark:text-slate-400"
+                              )}
+                            />
+                            {mobilePrefs.dockShowLabels ? (
+                              <span
+                                className={cn(
+                                  "relative z-10 max-w-full truncate text-[9px] font-semibold leading-none",
+                                  active
+                                    ? "text-[#7c3aed] dark:text-[#c4b5fd]"
+                                    : "text-slate-500 dark:text-slate-400"
+                                )}
+                              >
+                                {tab.label}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </LayoutGroup>
+                </div>
+              </div>
+            </GlassCard>
+
+            {/* 2. Animation & Visual Style Controls */}
+            <GlassCard className="p-5 sm:p-6">
+              <div className="space-y-5">
+                <div className="flex items-center gap-2 border-b border-[var(--panel-divider)] pb-3.5">
+                  <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Tab Animation &amp; Dock Appearance
+                    </h3>
+                    <p className="text-xs text-muted">
+                      Control how pages slide between mobile tabs and how the
+                      dock looks.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted">
+                      Tab transition effect
+                    </p>
+                    <SlidingTabs<MobileTabAnimationStyle>
+                      layoutId="custom-anim-style"
+                      size="sm"
+                      ariaLabel="Tab transition effect"
+                      value={mobilePrefs.tabAnimationStyle}
+                      onChange={(v) => updateMobilePref("tabAnimationStyle", v)}
+                      items={[
+                        { value: "slide", label: "Slide" },
+                        { value: "fade", label: "Fade" },
+                        { value: "none", label: "Instant" },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted">
+                      Animation speed
+                    </p>
+                    <SlidingTabs<MobileTabAnimationSpeed>
+                      layoutId="custom-anim-speed"
+                      size="sm"
+                      ariaLabel="Animation speed"
+                      value={mobilePrefs.tabAnimationSpeed}
+                      onChange={(v) => updateMobilePref("tabAnimationSpeed", v)}
+                      items={[
+                        { value: "fast", label: "Fast" },
+                        { value: "balanced", label: "Balanced" },
+                        { value: "smooth", label: "Smooth" },
+                      ]}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <p className="text-xs font-medium text-muted">
+                      Dock bar surface
+                    </p>
+                    <SlidingTabs<MobileDockSurfaceStyle>
+                      layoutId="custom-dock-surface"
+                      size="sm"
+                      ariaLabel="Dock bar surface"
+                      value={mobilePrefs.dockSurfaceStyle}
+                      onChange={(v) => updateMobilePref("dockSurfaceStyle", v)}
+                      items={[
+                        { value: "frosted", label: "Frosted Glass" },
+                        { value: "solid", label: "Solid (Fastest)" },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[var(--panel-divider)] border-t border-[var(--panel-divider)] pt-4">
+                  <CustomizationToggleRow
+                    testId="toggle-dock-sliding-indicator"
+                    title="Sliding active highlight pill"
+                    description="Glide the highlight pill smoothly from the previous tab to the next tab."
+                    checked={mobilePrefs.dockSlidingIndicator}
+                    onToggle={() =>
+                      updateMobilePref(
+                        "dockSlidingIndicator",
+                        !mobilePrefs.dockSlidingIndicator
+                      )
+                    }
+                  />
+                  <CustomizationToggleRow
+                    testId="toggle-dock-show-labels"
+                    title="Show tab labels under icons"
+                    description="Display concise text names beneath each icon in the floating dock."
+                    checked={mobilePrefs.dockShowLabels}
+                    onToggle={() =>
+                      updateMobilePref(
+                        "dockShowLabels",
+                        !mobilePrefs.dockShowLabels
+                      )
+                    }
+                  />
+                  <CustomizationToggleRow
+                    testId="toggle-dock-show-create"
+                    title="Center Quick Create (+) button"
+                    description="Keep the elevated purple + shortcut button in the middle of the dock."
+                    checked={mobilePrefs.showCreateButton}
+                    onToggle={() =>
+                      updateMobilePref(
+                        "showCreateButton",
+                        !mobilePrefs.showCreateButton
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </GlassCard>
+
+            {/* 3. Mobile Dock Tabs (Slots 1-4) */}
+            <GlassCard className="p-5 sm:p-6">
+              <div className="space-y-4">
+                <div className="border-b border-[var(--panel-divider)] pb-3.5">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Dock Tabs (4 Slots)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Choose which 4 destinations sit in your mobile dock.
+                    Selecting an already-assigned route swaps positions cleanly.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5">
+                  {previewTabs.map((tab, idx) => {
+                    const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                    const sectionTheme = getSectionTheme(tab.href);
+                    const isHighlighted = selectedSlot === idx;
+                    const slotPositionLabel = mobilePrefs.showCreateButton
+                      ? idx < 2
+                        ? `Left ${idx + 1}`
+                        : `Right ${idx - 1}`
+                      : `Tab ${idx + 1}`;
+                    return (
+                      <div
+                        key={idx}
+                        className={cn(
+                          "flex flex-col gap-2.5 rounded-2xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                          isHighlighted
+                            ? "border-[var(--primary)]/50 bg-[var(--section-tint)]/60"
+                            : "border-[var(--panel-border)] bg-[var(--background)]"
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-muted">
+                            0{idx + 1}
                           </span>
-                          <span className="max-w-full truncate text-[10px] font-semibold leading-none">
-                            {item.label}
+                          <span
+                            className={cn(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]",
+                              sectionTheme.iconClass
+                            )}
+                          >
+                            <Icon className="h-4 w-4" />
                           </span>
-                        </button>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground">
+                              {tab.label}
+                            </p>
+                            <p className="truncate text-xs text-muted">
+                              {slotPositionLabel} · {tab.href}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Bottom bar slot ${idx + 1}`}
+                            data-testid={`mobile-nav-slot-${idx + 1}`}
+                            value={mobilePrefs.dockRoutes[idx] || tab.href}
+                            onChange={(e) =>
+                              handleSlotChange(idx, e.target.value)
+                            }
+                            className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:w-52 sm:flex-none"
+                          >
+                            {mainNav.map((navOption) => {
+                              const shortLabel =
+                                MOBILE_PRIMARY_LABELS[navOption.href] ??
+                                navOption.label;
+                              const optionText =
+                                shortLabel === navOption.label
+                                  ? shortLabel
+                                  : `${shortLabel} (${navOption.label})`;
+                              return (
+                                <option
+                                  key={navOption.href}
+                                  value={navOption.href}
+                                >
+                                  {optionText}
+                                </option>
+                              );
+                            })}
+                          </select>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Move slot ${idx + 1} left`}
+                              disabled={idx === 0}
+                              onClick={() => handleMoveSlot(idx, -1)}
+                              className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move slot ${idx + 1} right`}
+                              disabled={idx === previewTabs.length - 1}
+                              onClick={() => handleMoveSlot(idx, 1)}
+                              className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </GlassCard>
+
+            {/* 4. Quick Create (+) Menu Actions */}
+            {mobilePrefs.showCreateButton ? (
+              <GlassCard className="p-5 sm:p-6">
+                <div className="space-y-4">
+                  <div className="border-b border-[var(--panel-divider)] pb-3.5">
+                    <h3 className="text-sm font-semibold text-foreground">
+                      Quick Create (+) Shortcuts
+                    </h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Toggle and reorder the shortcuts that open when you tap
+                      the center + button (at least 1 must stay enabled).
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    {[
+                      ...mobilePrefs.createActionIds,
+                      ...ALL_FLOATING_CREATE_ACTIONS.map((a) => a.id).filter(
+                        (id) => !mobilePrefs.createActionIds.includes(id)
+                      ),
+                    ].map((actionId) => {
+                      const action = ALL_FLOATING_CREATE_ACTIONS.find(
+                        (a) => a.id === actionId
+                      );
+                      if (!action) return null;
+                      const ActionIcon =
+                        CREATE_ACTION_ICONS[action.id] ?? FilePlus2;
+                      const enabledIndex =
+                        mobilePrefs.createActionIds.indexOf(action.id);
+                      const isEnabled = enabledIndex !== -1;
+                      const isOnlyEnabled =
+                        isEnabled && mobilePrefs.createActionIds.length === 1;
+
+                      return (
+                        <div
+                          key={action.id}
+                          className={cn(
+                            "flex items-center justify-between gap-3 rounded-2xl border p-3 transition-colors",
+                            isEnabled
+                              ? "border-[var(--panel-border)] bg-[var(--background)]"
+                              : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 opacity-70"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            data-testid={`create-action-toggle-${action.id}`}
+                            disabled={isOnlyEnabled}
+                            onClick={() => handleToggleCreateAction(action.id)}
+                            aria-pressed={isEnabled}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-not-allowed"
+                          >
+                            <span
+                              className={cn(
+                                "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                                isEnabled
+                                  ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                                  : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-transparent"
+                              )}
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed]/10 text-[#7c3aed] dark:bg-[#a78bfa]/15 dark:text-[#c4b5fd]">
+                              <ActionIcon className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-foreground">
+                                {action.label}
+                              </span>
+                              <span className="block truncate text-xs text-muted">
+                                {action.description}
+                              </span>
+                            </span>
+                          </button>
+
+                          {isEnabled ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label={`Move ${action.label} up`}
+                                disabled={enabledIndex === 0}
+                                onClick={() =>
+                                  handleMoveCreateAction(action.id, -1)
+                                }
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                              >
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move ${action.label} down`}
+                                disabled={
+                                  enabledIndex ===
+                                  mobilePrefs.createActionIds.length - 1
+                                }
+                                onClick={() =>
+                                  handleMoveCreateAction(action.id, 1)
+                                }
+                                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                              >
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
                       );
                     })}
                   </div>
                 </div>
-              </div>
+              </GlassCard>
+            ) : null}
 
-              {/* Editable Slots 1-5 */}
-              <div className="space-y-2.5">
-                {previewItems.map((item, idx) => {
-                  const Icon = item.href === "/settings" ? User : item.icon;
-                  const sectionTheme = getSectionTheme(item.href);
-                  const isHighlighted = selectedSlot === idx;
-                  return (
-                    <div
-                      key={idx}
-                      className={cn(
-                        "flex flex-col gap-2.5 rounded-2xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
-                        isHighlighted
-                          ? "border-[var(--primary)]/50 bg-[var(--section-tint)]/60"
-                          : "border-[var(--panel-border)] bg-[var(--background)]"
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="font-mono text-xs font-semibold tabular-nums text-muted">
-                          0{idx + 1}
-                        </span>
-                        <span
-                          className={cn(
-                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]",
-                            sectionTheme.iconClass
-                          )}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-foreground">
-                            Slot {idx + 1}
-                          </p>
-                          <p className="truncate text-xs text-muted">
-                            Currently: {item.label}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <select
-                          aria-label={`Bottom bar slot ${idx + 1}`}
-                          data-testid={`mobile-nav-slot-${idx + 1}`}
-                          value={mobileNavRoutes[idx] || item.href}
-                          onChange={(e) => handleSlotChange(idx, e.target.value)}
-                          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:w-52 sm:flex-none"
-                        >
-                          {mainNav.map((navOption) => {
-                            const shortLabel =
-                              MOBILE_PRIMARY_LABELS[navOption.href] ??
-                              navOption.label;
-                            const optionText =
-                              shortLabel === navOption.label
-                                ? shortLabel
-                                : `${shortLabel} (${navOption.label})`;
-                            return (
-                              <option key={navOption.href} value={navOption.href}>
-                                {optionText}
-                              </option>
-                            );
-                          })}
-                        </select>
-
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={`Move slot ${idx + 1} left`}
-                            disabled={idx === 0}
-                            onClick={() => handleMoveSlot(idx, -1)}
-                            className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
-                          >
-                            <ChevronLeft className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Move slot ${idx + 1} right`}
-                            disabled={idx === previewItems.length - 1}
-                            onClick={() => handleMoveSlot(idx, 1)}
-                            className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
-                          >
-                            <ChevronRight className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-col-reverse gap-2.5 border-t border-[var(--panel-divider)] pt-5 sm:flex-row sm:items-center sm:justify-between">
+            {/* Save Customization Footer */}
+            <GlassCard className="p-4 sm:p-5">
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-muted">
-                  Tip: Selecting a destination already in another slot swaps the two positions.
+                  Changes apply immediately across your mobile dock and page
+                  transitions once saved.
                 </p>
                 <Button
                   type="button"
                   data-testid="save-mobile-nav-button"
                   className="w-full sm:w-auto"
                   disabled={savingNav}
-                  onClick={() => void saveMobileNavigation()}
+                  onClick={() => void saveMobileCustomization()}
                 >
-                  {savingNav ? "Saving…" : "Save navigation"}
+                  {savingNav ? "Saving…" : "Save customization"}
                 </Button>
               </div>
-            </div>
-          </GlassCard>
+            </GlassCard>
           </motion.div>
         ) : null}
 

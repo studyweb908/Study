@@ -257,7 +257,9 @@ export type FloatingCreateActionId =
   | "quiz"
   | "flashcards"
   | "ai-tutor"
-  | "workspace";
+  | "workspace"
+  | "planner"
+  | "mind-maps";
 
 export type FloatingCreateAction = {
   id: FloatingCreateActionId;
@@ -299,6 +301,22 @@ export const FLOATING_CREATE_ACTIONS: readonly FloatingCreateAction[] = [
   },
 ] as const;
 
+export const ALL_FLOATING_CREATE_ACTIONS: readonly FloatingCreateAction[] = [
+  ...FLOATING_CREATE_ACTIONS,
+  {
+    id: "planner",
+    label: "Plan Study Session",
+    description: "Schedule tasks & reminders",
+    href: "/planner",
+  },
+  {
+    id: "mind-maps",
+    label: "Build Mind Map",
+    description: "Visualize linked concepts",
+    href: "/mind-maps",
+  },
+] as const;
+
 export function getActiveFloatingDockTab(
   pathname: string | null | undefined
 ): FloatingDockTabId | null {
@@ -311,3 +329,302 @@ export function getActiveFloatingDockTab(
   return null;
 }
 
+export const MOBILE_CUSTOMIZATION_STORAGE_KEY = "studyweb_mobile_customization";
+export const MOBILE_CUSTOMIZATION_UPDATED_EVENT =
+  "studyweb:mobile-customization-updated";
+export const MOBILE_DOCK_SLOT_COUNT = 4;
+
+export const DEFAULT_MOBILE_DOCK_ROUTES = [
+  "/dashboard",
+  "/workspace",
+  "/progress",
+  "/settings",
+] as const;
+
+export type MobileTabAnimationStyle = "slide" | "fade" | "none";
+export type MobileTabAnimationSpeed = "fast" | "balanced" | "smooth";
+export type MobileDockSurfaceStyle = "frosted" | "solid";
+
+export type MobileNavCustomization = {
+  dockRoutes: string[];
+  showCreateButton: boolean;
+  createActionIds: FloatingCreateActionId[];
+  tabAnimationStyle: MobileTabAnimationStyle;
+  tabAnimationSpeed: MobileTabAnimationSpeed;
+  dockSlidingIndicator: boolean;
+  dockShowLabels: boolean;
+  dockSurfaceStyle: MobileDockSurfaceStyle;
+};
+
+export const DEFAULT_MOBILE_CUSTOMIZATION: MobileNavCustomization = {
+  dockRoutes: [...DEFAULT_MOBILE_DOCK_ROUTES],
+  showCreateButton: true,
+  createActionIds: ["notes", "quiz", "flashcards", "ai-tutor", "workspace"],
+  tabAnimationStyle: "slide",
+  tabAnimationSpeed: "balanced",
+  dockSlidingIndicator: true,
+  dockShowLabels: false,
+  dockSurfaceStyle: "frosted",
+};
+
+const VALID_CREATE_IDS = new Set<string>(
+  ALL_FLOATING_CREATE_ACTIONS.map((action) => action.id)
+);
+
+export function normalizeMobileDockRoutes(
+  routes: unknown,
+  allowedRoutes: readonly string[]
+): string[] {
+  const allowedSet = new Set(allowedRoutes);
+  const result: string[] = [];
+
+  if (Array.isArray(routes)) {
+    for (const entry of routes) {
+      if (
+        typeof entry === "string" &&
+        allowedSet.has(entry) &&
+        !result.includes(entry)
+      ) {
+        result.push(entry);
+        if (result.length === MOBILE_DOCK_SLOT_COUNT) {
+          return result;
+        }
+      }
+    }
+  }
+
+  for (const fallback of DEFAULT_MOBILE_DOCK_ROUTES) {
+    if (allowedSet.has(fallback) && !result.includes(fallback)) {
+      result.push(fallback);
+      if (result.length === MOBILE_DOCK_SLOT_COUNT) {
+        return result;
+      }
+    }
+  }
+
+  for (const candidate of allowedRoutes) {
+    if (!result.includes(candidate)) {
+      result.push(candidate);
+      if (result.length === MOBILE_DOCK_SLOT_COUNT) {
+        return result;
+      }
+    }
+  }
+
+  return result;
+}
+
+export function normalizeMobileCustomization(
+  raw: unknown,
+  allowedRoutes: readonly string[]
+): MobileNavCustomization {
+  const obj =
+    raw && typeof raw === "object"
+      ? (raw as Partial<Record<keyof MobileNavCustomization, unknown>>)
+      : {};
+
+  const dockRoutes = normalizeMobileDockRoutes(obj.dockRoutes, allowedRoutes);
+
+  const showCreateButton =
+    typeof obj.showCreateButton === "boolean"
+      ? obj.showCreateButton
+      : DEFAULT_MOBILE_CUSTOMIZATION.showCreateButton;
+
+  const rawActions = Array.isArray(obj.createActionIds)
+    ? obj.createActionIds.filter(
+        (id): id is FloatingCreateActionId =>
+          typeof id === "string" && VALID_CREATE_IDS.has(id)
+      )
+    : [];
+  const dedupedActions = Array.from(new Set(rawActions));
+  const createActionIds =
+    dedupedActions.length > 0
+      ? dedupedActions
+      : [...DEFAULT_MOBILE_CUSTOMIZATION.createActionIds];
+
+  const tabAnimationStyle: MobileTabAnimationStyle =
+    obj.tabAnimationStyle === "slide" ||
+    obj.tabAnimationStyle === "fade" ||
+    obj.tabAnimationStyle === "none"
+      ? obj.tabAnimationStyle
+      : DEFAULT_MOBILE_CUSTOMIZATION.tabAnimationStyle;
+
+  const tabAnimationSpeed: MobileTabAnimationSpeed =
+    obj.tabAnimationSpeed === "fast" ||
+    obj.tabAnimationSpeed === "balanced" ||
+    obj.tabAnimationSpeed === "smooth"
+      ? obj.tabAnimationSpeed
+      : DEFAULT_MOBILE_CUSTOMIZATION.tabAnimationSpeed;
+
+  const dockSlidingIndicator =
+    typeof obj.dockSlidingIndicator === "boolean"
+      ? obj.dockSlidingIndicator
+      : DEFAULT_MOBILE_CUSTOMIZATION.dockSlidingIndicator;
+
+  const dockShowLabels =
+    typeof obj.dockShowLabels === "boolean"
+      ? obj.dockShowLabels
+      : DEFAULT_MOBILE_CUSTOMIZATION.dockShowLabels;
+
+  const dockSurfaceStyle: MobileDockSurfaceStyle =
+    obj.dockSurfaceStyle === "frosted" || obj.dockSurfaceStyle === "solid"
+      ? obj.dockSurfaceStyle
+      : DEFAULT_MOBILE_CUSTOMIZATION.dockSurfaceStyle;
+
+  return {
+    dockRoutes,
+    showCreateButton,
+    createActionIds,
+    tabAnimationStyle,
+    tabAnimationSpeed,
+    dockSlidingIndicator,
+    dockShowLabels,
+    dockSurfaceStyle,
+  };
+}
+
+export type ResolvedMobileDockTab = {
+  href: string;
+  label: string;
+  matchPrefixes: readonly string[];
+};
+
+const STUDY_HUB_PREFIXES = [
+  "/workspace",
+  "/summariser",
+  "/quizzes",
+  "/flashcards",
+  "/planner",
+  "/mind-maps",
+  "/assistant",
+  "/voice-tutor",
+  "/groups",
+] as const;
+
+export function resolveMobileDockTabs(
+  navItems: NavItem[],
+  dockRoutes: readonly string[]
+): ResolvedMobileDockTab[] {
+  const allowed = navItems.map((item) => item.href);
+  const normalized = normalizeMobileDockRoutes(dockRoutes, allowed);
+  const normalizedSet = new Set(normalized);
+
+  return normalized.map((href) => {
+    const found = navItems.find((item) => item.href === href);
+    const defaultLabel = MOBILE_PRIMARY_LABELS[href] ?? found?.label ?? href;
+
+    if (href === "/workspace") {
+      // Only claim other study sub-routes if they are not pinned as their own dock tab
+      const prefixes = STUDY_HUB_PREFIXES.filter(
+        (prefix) => prefix === "/workspace" || !normalizedSet.has(prefix)
+      );
+      return {
+        href,
+        label: normalized.every((r, idx) => r === DEFAULT_MOBILE_DOCK_ROUTES[idx])
+          ? "Study"
+          : defaultLabel,
+        matchPrefixes: prefixes,
+      };
+    }
+
+    if (href === "/progress") {
+      return {
+        href,
+        label: defaultLabel,
+        matchPrefixes: normalizedSet.has("/activity")
+          ? ["/progress"]
+          : ["/progress", "/activity"],
+      };
+    }
+
+    return {
+      href,
+      label: defaultLabel,
+      matchPrefixes: [href],
+    };
+  });
+}
+
+export function resolveMobileCreateActions(
+  actionIds: readonly FloatingCreateActionId[]
+): FloatingCreateAction[] {
+  const map = new Map(ALL_FLOATING_CREATE_ACTIONS.map((a) => [a.id, a]));
+  const resolved = actionIds
+    .map((id) => map.get(id))
+    .filter((a): a is FloatingCreateAction => Boolean(a));
+  return resolved.length > 0 ? resolved : [...FLOATING_CREATE_ACTIONS];
+}
+
+export function getActiveDockTabIndex(
+  pathname: string | null | undefined,
+  tabs: readonly { href: string; matchPrefixes: readonly string[] }[]
+): number {
+  if (!pathname) return -1;
+  // Exact/direct tab href match takes precedence over fallback hub prefixes
+  const directIdx = tabs.findIndex((tab) => isRouteActive(pathname, tab.href));
+  if (directIdx !== -1) return directIdx;
+  return tabs.findIndex((tab) =>
+    tab.matchPrefixes.some((prefix) => isRouteActive(pathname, prefix))
+  );
+}
+
+export function getMobileTabSlideDirection(
+  prevPath: string | null | undefined,
+  nextPath: string,
+  tabs: readonly { href: string; matchPrefixes: readonly string[] }[]
+): 1 | -1 | null {
+  if (!prevPath) return null;
+  const prevIdx = getActiveDockTabIndex(prevPath, tabs);
+  const nextIdx = getActiveDockTabIndex(nextPath, tabs);
+  if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+    return nextIdx > prevIdx ? 1 : -1;
+  }
+  return null;
+}
+
+export function getTabAnimationDuration(speed: MobileTabAnimationSpeed): number {
+  if (speed === "fast") return 0.14;
+  if (speed === "smooth") return 0.32;
+  return 0.22;
+}
+
+export function readStoredMobileCustomization(
+  allowedRoutes: readonly string[]
+): MobileNavCustomization {
+  if (typeof window === "undefined") {
+    return normalizeMobileCustomization(DEFAULT_MOBILE_CUSTOMIZATION, allowedRoutes);
+  }
+  try {
+    const raw = localStorage.getItem(MOBILE_CUSTOMIZATION_STORAGE_KEY);
+    if (raw) {
+      return normalizeMobileCustomization(JSON.parse(raw), allowedRoutes);
+    }
+    const legacy = localStorage.getItem(MOBILE_NAV_STORAGE_KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy) as unknown;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return normalizeMobileCustomization(
+          { dockRoutes: parsed.slice(0, MOBILE_DOCK_SLOT_COUNT) },
+          allowedRoutes
+        );
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return normalizeMobileCustomization(DEFAULT_MOBILE_CUSTOMIZATION, allowedRoutes);
+}
+
+export function saveStoredMobileCustomization(
+  prefs: MobileNavCustomization
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(MOBILE_CUSTOMIZATION_STORAGE_KEY, JSON.stringify(prefs));
+    window.dispatchEvent(
+      new CustomEvent(MOBILE_CUSTOMIZATION_UPDATED_EVENT, { detail: prefs })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}

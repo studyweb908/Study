@@ -12,17 +12,26 @@ import {
 } from "lucide-react";
 import type { NavItem } from "./navigation";
 import {
+  DEFAULT_MOBILE_CUSTOMIZATION,
+  DEFAULT_MOBILE_DOCK_ROUTES,
   DEFAULT_MOBILE_NAV_ROUTES,
   FLOATING_CREATE_ACTIONS,
   FLOATING_DOCK_TABS,
+  getActiveDockTabIndex,
   getActiveFloatingDockTab,
   getCustomizableMobileNavItems,
   getMobileOverflowItems,
   getMobilePrimaryItems,
+  getMobileTabSlideDirection,
+  getTabAnimationDuration,
   isMoreRouteActive,
   isRouteActive,
   moveMobileNavSlot,
+  normalizeMobileCustomization,
+  normalizeMobileDockRoutes,
   normalizeMobileNavRoutes,
+  resolveMobileCreateActions,
+  resolveMobileDockTabs,
   swapOrSetMobileNavSlot,
 } from "./mobile-nav";
 
@@ -178,4 +187,84 @@ test("getActiveFloatingDockTab maps StudyWeb routes and nested sub-routes accura
   assert.equal(getActiveFloatingDockTab("/login"), null);
   assert.equal(getActiveFloatingDockTab(null), null);
 });
+
+const fullDockNav: NavItem[] = [
+  ...sampleNav,
+  { label: "Progress", href: "/progress", icon: ClipboardList },
+];
+const fullDockAllowed = fullDockNav.map((i) => i.href);
+
+test("normalizeMobileDockRoutes enforces 4 valid unique routes", () => {
+  assert.deepEqual(
+    normalizeMobileDockRoutes(undefined, fullDockAllowed),
+    [...DEFAULT_MOBILE_DOCK_ROUTES]
+  );
+
+  assert.deepEqual(
+    normalizeMobileDockRoutes(
+      ["/quizzes", "/quizzes", "/bad-route", "/flashcards"],
+      fullDockAllowed
+    ),
+    ["/quizzes", "/flashcards", "/dashboard", "/workspace"]
+  );
+});
+
+test("normalizeMobileCustomization sanitizes invalid values and preserves valid preferences", () => {
+  const fallback = normalizeMobileCustomization(null, fullDockAllowed);
+  assert.deepEqual(fallback, DEFAULT_MOBILE_CUSTOMIZATION);
+
+  const custom = normalizeMobileCustomization(
+    {
+      dockRoutes: ["/dashboard", "/quizzes", "/progress", "/settings"],
+      showCreateButton: false,
+      createActionIds: ["planner", "unknown", "notes", "planner"],
+      tabAnimationStyle: "fade",
+      tabAnimationSpeed: "fast",
+      dockSlidingIndicator: false,
+      dockShowLabels: true,
+      dockSurfaceStyle: "solid",
+    },
+    fullDockAllowed
+  );
+
+  assert.deepEqual(custom, {
+    dockRoutes: ["/dashboard", "/quizzes", "/progress", "/settings"],
+    showCreateButton: false,
+    createActionIds: ["planner", "notes"],
+    tabAnimationStyle: "fade",
+    tabAnimationSpeed: "fast",
+    dockSlidingIndicator: false,
+    dockShowLabels: true,
+    dockSurfaceStyle: "solid",
+  });
+});
+
+test("resolveMobileDockTabs respects pinned sub-routes vs study hub fallback", () => {
+  const tabs = resolveMobileDockTabs(fullDockNav, [
+    "/dashboard",
+    "/workspace",
+    "/quizzes",
+    "/settings",
+  ]);
+  assert.equal(tabs[1]?.label, "Workspace");
+  assert.equal(getActiveDockTabIndex("/quizzes/q-1", tabs), 2);
+  assert.equal(getActiveDockTabIndex("/flashcards", tabs), 1);
+
+  assert.equal(getMobileTabSlideDirection("/dashboard", "/quizzes", tabs), 1);
+  assert.equal(getMobileTabSlideDirection("/settings", "/workspace", tabs), -1);
+  assert.equal(getMobileTabSlideDirection("/dashboard", "/dashboard", tabs), null);
+});
+
+test("resolveMobileCreateActions and getTabAnimationDuration return expected results", () => {
+  const actions = resolveMobileCreateActions(["mind-maps", "planner"]);
+  assert.deepEqual(
+    actions.map((a) => a.id),
+    ["mind-maps", "planner"]
+  );
+
+  assert.equal(getTabAnimationDuration("fast"), 0.14);
+  assert.equal(getTabAnimationDuration("balanced"), 0.22);
+  assert.equal(getTabAnimationDuration("smooth"), 0.32);
+});
+
 

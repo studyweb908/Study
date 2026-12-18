@@ -5,8 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
-import JSZip from "jszip";
-import { extractText, getDocumentProxy } from "unpdf";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
 import {
@@ -426,6 +424,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
 
   if (mediaKind === "docx") {
     try {
+      const { default: JSZip } = await import("jszip");
       const zip = await JSZip.loadAsync(buffer);
       const docXml = zip.file("word/document.xml");
       if (docXml) {
@@ -452,6 +451,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
 
   if (mediaKind === "pptx") {
     try {
+      const { default: JSZip } = await import("jszip");
       const zip = await JSZip.loadAsync(buffer);
       const slideNames = Object.keys(zip.files)
         .filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name))
@@ -490,6 +490,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
     let totalPages = estimatedPages;
     let unpdfText = "";
     try {
+      const { extractText, getDocumentProxy } = await import("unpdf");
       const pdfProxy = await getDocumentProxy(new Uint8Array(buffer));
       try {
         const extracted = await extractText(pdfProxy, { mergePages: true });
@@ -1449,6 +1450,7 @@ export async function handleWorkspaceRequest(
       }
       try {
         const buf = Buffer.from(await file.arrayBuffer());
+        const { default: JSZip } = await import("jszip");
         const zip = await JSZip.loadAsync(buf);
 
         const wsFile = zip.file("workspace.json");
@@ -1977,6 +1979,7 @@ export async function handleWorkspaceRequest(
     // GET /api/workspaces/:id/export — Export complete study pack ZIP archive
     if (section === "export" && method === "GET") {
       const detail = hydrateWorkspaceData(workspace, loaded);
+      const { default: JSZip } = await import("jszip");
       const zip = new JSZip();
       zip.file("README.md", buildWorkspaceReadmeMarkdown(detail));
       zip.file("STUDY_GUIDE.md", buildWorkspaceStudyGuideMarkdown(detail));
