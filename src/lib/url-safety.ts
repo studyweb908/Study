@@ -2,7 +2,7 @@ export type UrlValidationResult =
   | { ok: true; url: URL }
   | { ok: false; reason: string };
 
-export type RemoteMediaKind = "image" | "pdf" | "html" | "text" | "binary";
+export type RemoteMediaKind = "image" | "video" | "pdf" | "html" | "text" | "binary";
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -126,7 +126,7 @@ export function inferImageMimeType(contentType?: string, fileNameOrUrl?: string)
 }
 
 /**
- * Classifies a remote HTTP response into image, pdf, html, text, or binary
+ * Classifies a remote HTTP response into image, video, pdf, html, text, or binary
  * using Content-Type first and falling back to URL path extensions.
  */
 export function classifyRemoteMedia(contentType: string, urlPath: string): RemoteMediaKind {
@@ -134,6 +134,7 @@ export function classifyRemoteMedia(contentType: string, urlPath: string): Remot
   const cleanPath = (urlPath || "").split("?")[0].split("#")[0].toLowerCase();
 
   if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
   if (mime === "application/pdf") return "pdf";
   if (mime === "text/html" || mime === "application/xhtml+xml") return "html";
   if (
@@ -145,6 +146,7 @@ export function classifyRemoteMedia(contentType: string, urlPath: string): Remot
   }
 
   if (/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(cleanPath)) return "image";
+  if (/\.(mp4|webm|mov|m4v|avi|mkv|ogv)$/i.test(cleanPath)) return "video";
   if (/\.pdf$/i.test(cleanPath)) return "pdf";
   if (/\.(txt|md|csv|json)$/i.test(cleanPath)) return "text";
   if (/\.(html?|php|asp|aspx)$/i.test(cleanPath)) return "html";

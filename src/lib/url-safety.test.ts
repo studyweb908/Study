@@ -45,9 +45,11 @@ test("inferImageMimeType normalizes headers and falls back to filename extension
   assert.equal(inferImageMimeType("", "diagram.png"), "image/png");
 });
 
-test("classifyRemoteMedia distinguishes images, PDFs, HTML pages, and plain text", () => {
+test("classifyRemoteMedia distinguishes images, videos, PDFs, HTML pages, and plain text", () => {
   assert.equal(classifyRemoteMedia("image/png", "/media/12345"), "image");
   assert.equal(classifyRemoteMedia("application/octet-stream", "https://cdn.ex/pic.jpg?w=800"), "image");
+  assert.equal(classifyRemoteMedia("video/mp4", "/lesson.mp4"), "video");
+  assert.equal(classifyRemoteMedia("application/octet-stream", "https://cdn.ex/lecture.webm?t=1"), "video");
   assert.equal(classifyRemoteMedia("application/pdf; charset=binary", "/download"), "pdf");
   assert.equal(classifyRemoteMedia("text/html; charset=utf-8", "/article"), "html");
   assert.equal(classifyRemoteMedia("text/plain", "/notes"), "text");

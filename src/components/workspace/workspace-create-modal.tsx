@@ -293,7 +293,7 @@ function WorkspaceModalContent({
                         ref={fileInputRef}
                         type="file"
                         className="hidden"
-                        accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
+                        accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*,video/*,.mp4,.webm,.mov,.m4v,.mkv,.avi"
                         onChange={(e) => {
                           const chosen = e.target.files?.[0] ?? null;
                           setFile(chosen);
@@ -310,14 +310,14 @@ function WorkspaceModalContent({
                           onClick={() => fileInputRef.current?.click()}
                         >
                           <FileUp className="h-4 w-4" />
-                          {file ? "Change file" : "Upload PDF / Doc"}
+                          {file ? "Change file" : "Upload PDF / Media"}
                         </Button>
                         {file ? (
                           <span className="truncate text-xs text-foreground">
                             {file.name}
                           </span>
                         ) : (
-                          <span className="text-xs text-muted">PDF, DOCX, TXT, or image</span>
+                          <span className="text-xs text-muted">PDF, DOCX, TXT, image, or video</span>
                         )}
                       </div>
                     </div>

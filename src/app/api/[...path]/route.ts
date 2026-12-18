@@ -29,7 +29,7 @@ import {
   attachGeneratedDeckToWorkspace,
   attachGeneratedMindMapToWorkspace,
   attachGeneratedQuizToWorkspace,
-  extractUploadedText,
+  extractAndAnalyzeUpload,
   findWorkspaceIdForQuiz,
   handleWorkspaceRequest,
   mapFileType,
@@ -49,14 +49,10 @@ import { gradeQuizAnswer } from "@/lib/study-validation";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
-  OPENROUTER_CHAT_COMPLETIONS_URL,
   buildTutorSystemInstruction,
   buildWorkspaceTutorSystemInstruction,
-  extractOpenRouterReplyText,
   extractRelevantNoteSources,
   extractRelevantWorkspaceSources,
-  resolveOpenRouterMaxTokens,
-  resolveOpenRouterModel,
   sanitizeChatHistory,
 } from "@/lib/ai-tutor";
 import type {
@@ -512,46 +508,7 @@ function checkIpRateLimit(
   return result;
 }
 
-function getOpenRouterReferer(): string {
-  return (
-    process.env.CLIENT_URL?.trim() ||
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "https://studyweb.app"
-  );
-}
 
-async function callOpenRouterText(prompt: string): Promise<string | null> {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) return null;
-  try {
-    const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": getOpenRouterReferer(),
-        "X-Title": "StudyWeb Preview Tools",
-      },
-      body: JSON.stringify({
-        model: resolveOpenRouterModel(process.env.OPENROUTER_MODEL),
-        max_tokens: resolveOpenRouterMaxTokens(process.env.OPENROUTER_MAX_TOKENS, 1200),
-        messages: [{ role: "user", content: prompt }],
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      console.error("[OpenRouter text error]", res.status, errText.slice(0, 240));
-      return null;
-    }
-    const payload = await res.json().catch(() => null);
-    const { text } = extractOpenRouterReplyText(payload);
-    return text || null;
-  } catch (err) {
-    console.error("[OpenRouter text error]", err instanceof Error ? err.message : String(err));
-    return null;
-  }
-}
 
 function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): GroupDetail {
   const members = group.memberRoles.map((m) => {
@@ -995,118 +952,116 @@ async function handleRequest(
         );
       }
 
-      const sentences = text
-        .split(/(?<=[.!?])\s+/)
-        .map((s) => s.trim())
-        .filter((s) => s.length > 18);
-      const fallbackSentences = sentences.length ? sentences : [text];
+      if (!isStudyAiConfigured()) {
+        return NextResponse.json(
+          {
+            message:
+              "AI preview tools require GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+          },
+          { status: 503 }
+        );
+      }
 
       if (mode === "summarise") {
-        const aiText = await callOpenRouterText(
-          `Return ONLY valid JSON with keys "title" (string), "overview" (1-2 sentences), "keyPoints" (array of 3-4 short strings), and "examTip" (1 sentence) summarizing this student note:\n\n${text}`
+        const parsed = await callStudyAiJson<{
+          title?: string;
+          overview?: string;
+          keyPoints?: string[];
+          examTip?: string;
+        }>(
+          `Return ONLY valid JSON with keys "title" (string), "overview" (1-2 sentences), "keyPoints" (array of 3-4 short strings), and "examTip" (1 sentence) summarizing this student note strictly without fabricating unrelated details.`,
+          text,
+          1200,
+          { thinkingLevel: "low" }
         );
-        if (aiText) {
-          try {
-            const match = aiText.match(/\{[\s\S]*\}/);
-            const parsed = JSON.parse(match ? match[0] : aiText) as {
-              title?: string;
-              overview?: string;
-              keyPoints?: string[];
-              examTip?: string;
-            };
-            if (parsed.overview && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length) {
-              return NextResponse.json({
-                result: {
-                  mode: "summarise",
-                  title: parsed.title || "Study Summary",
-                  overview: parsed.overview,
-                  keyPoints: parsed.keyPoints.slice(0, 4),
-                  examTip:
-                    parsed.examTip ||
-                    "Focus on key cause-and-effect steps when reviewing this topic.",
-                },
-              });
-            }
-          } catch {
-            // Fall through to deterministic extraction
-          }
+
+        if (parsed?.overview && Array.isArray(parsed.keyPoints) && parsed.keyPoints.length > 0) {
+          return NextResponse.json({
+            result: {
+              mode: "summarise",
+              title: parsed.title?.trim() || "Study Summary",
+              overview: parsed.overview.trim(),
+              keyPoints: parsed.keyPoints.map((k) => String(k).trim()).filter(Boolean).slice(0, 4),
+              examTip:
+                parsed.examTip?.trim() ||
+                "Connect each key mechanism or definition to concrete examples from your notes.",
+            },
+          });
         }
-        return NextResponse.json({
-          result: {
-            mode: "summarise",
-            title: "Structured Study Summary",
-            overview:
-              fallbackSentences.slice(0, 2).join(" ") || text.slice(0, 220),
-            keyPoints: fallbackSentences.slice(0, 4),
-            examTip:
-              "Connect each definition to where and why the process happens in your course notes.",
+
+        return NextResponse.json(
+          {
+            message:
+              getLastStudyAiError() ||
+              "AI Summariser could not process that excerpt right now. Please retry.",
           },
-        });
+          { status: 502 }
+        );
       }
 
       if (mode === "quiz") {
-        const aiText = await callOpenRouterText(
-          `Return ONLY valid JSON with key "questions" containing an array of 3 objects with "prompt" and "answer" testing a student on these notes:\n\n${text}`
+        const parsed = await callStudyAiJson<{
+          questions?: { prompt?: string; answer?: string }[];
+        }>(
+          `Return ONLY valid JSON with key "questions" containing an array of 3 objects with "prompt" and "answer" testing comprehension of these notes. Never write generic filler prompts.`,
+          text,
+          1200,
+          { thinkingLevel: "low" }
         );
-        if (aiText) {
-          try {
-            const match = aiText.match(/\{[\s\S]*\}/);
-            const parsed = JSON.parse(match ? match[0] : aiText) as {
-              questions?: { prompt: string; answer: string }[];
-            };
-            if (Array.isArray(parsed.questions) && parsed.questions.length) {
-              return NextResponse.json({
-                result: {
-                  mode: "quiz",
-                  questions: parsed.questions.slice(0, 3),
-                },
-              });
-            }
-          } catch {
-            // Fall through to deterministic extraction
-          }
+        const questions = (Array.isArray(parsed?.questions) ? parsed.questions : [])
+          .filter((q) => q && typeof q.prompt === "string" && q.prompt.trim() && typeof q.answer === "string" && q.answer.trim())
+          .slice(0, 3)
+          .map((q) => ({ prompt: q.prompt!.trim(), answer: q.answer!.trim() }));
+
+        if (questions.length > 0) {
+          return NextResponse.json({
+            result: {
+              mode: "quiz",
+              questions,
+            },
+          });
         }
+
+        return NextResponse.json(
+          {
+            message:
+              getLastStudyAiError() ||
+              "AI Quiz preview could not generate questions right now. Please retry.",
+          },
+          { status: 502 }
+        );
+      }
+
+      const parsed = await callStudyAiJson<{
+        cards?: { question?: string; answer?: string }[];
+      }>(
+        `Return ONLY valid JSON with key "cards" containing an array of 4 active-recall flashcards with "question" and "answer" grounded strictly in these student notes. Never use generic numbered placeholder prompts.`,
+        text,
+        1200,
+        { thinkingLevel: "low" }
+      );
+      const cards = (Array.isArray(parsed?.cards) ? parsed.cards : [])
+        .filter((c) => c && typeof c.question === "string" && c.question.trim() && typeof c.answer === "string" && c.answer.trim())
+        .slice(0, 4)
+        .map((c) => ({ question: c.question!.trim(), answer: c.answer!.trim() }));
+
+      if (cards.length > 0) {
         return NextResponse.json({
           result: {
-            mode: "quiz",
-            questions: fallbackSentences.slice(0, 3).map((s, idx) => ({
-              prompt: `Explain the core concept behind point ${idx + 1}: "${s.slice(0, 96)}${s.length > 96 ? "..." : ""}"`,
-              answer: s,
-            })),
+            mode: "flashcards",
+            cards,
           },
         });
       }
 
-      const aiText = await callOpenRouterText(
-        `Return ONLY valid JSON with key "cards" containing an array of 4 flashcards with "question" and "answer" created from these student notes:\n\n${text}`
-      );
-      if (aiText) {
-        try {
-          const match = aiText.match(/\{[\s\S]*\}/);
-          const parsed = JSON.parse(match ? match[0] : aiText) as {
-            cards?: { question: string; answer: string }[];
-          };
-          if (Array.isArray(parsed.cards) && parsed.cards.length) {
-            return NextResponse.json({
-              result: {
-                mode: "flashcards",
-                cards: parsed.cards.slice(0, 4),
-              },
-            });
-          }
-        } catch {
-          // Fall through to deterministic extraction
-        }
-      }
-      return NextResponse.json({
-        result: {
-          mode: "flashcards",
-          cards: fallbackSentences.slice(0, 4).map((s, idx) => ({
-            question: `Recall concept #${idx + 1} from your excerpt`,
-            answer: s,
-          })),
+      return NextResponse.json(
+        {
+          message:
+            getLastStudyAiError() ||
+            "AI Flashcards preview could not generate cards right now. Please retry.",
         },
-      });
+        { status: 502 }
+      );
     }
 
     // All remaining routes require a resolved user
@@ -1140,14 +1095,14 @@ async function handleRequest(
         if (file.size > 15 * 1024 * 1024) {
           return NextResponse.json({ message: "File exceeds 15 MB limit." }, { status: 400 });
         }
-        const { text: extractedText, pageCount } = await extractUploadedText(file);
+        const parsed = await extractAndAnalyzeUpload(file);
         const note = await db.createNote({
           userId: user.id,
-          title: titleInput || file.name.replace(/\.[^.]+$/, ""),
+          title: titleInput || parsed.suggestedTitle,
           fileType: mapFileType(file.type, file.name),
           fileUrl: "",
-          pageCount,
-          extractedText,
+          pageCount: parsed.pageCount,
+          extractedText: parsed.text,
         });
         await safeAddActivity(db, user.id, "Uploaded note", note.title);
         return NextResponse.json({ note }, { status: 201 });

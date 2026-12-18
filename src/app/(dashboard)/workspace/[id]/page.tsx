@@ -21,6 +21,7 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
@@ -290,91 +291,97 @@ export default function WorkspaceDetailPage({
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className="min-w-0"
           >
-            {activeTab === "overview" ? (
-              <WorkspaceOverviewSection
-                data={data}
-                onNavigate={switchTab}
-                onWorkspaceMutated={loadWorkspace}
-              />
-            ) : null}
+            <FeatureErrorBoundary
+              key={`boundary-${activeTab}`}
+              title="This workspace section encountered an error"
+              description="Other workspace tabs and tools remain fully available. Try reloading this section or switching tabs."
+            >
+              {activeTab === "overview" ? (
+                <WorkspaceOverviewSection
+                  data={data}
+                  onNavigate={switchTab}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
 
-            {activeTab === "summaries" ? (
-              <WorkspaceSummariesSection
-                workspaceId={data.workspace.id}
-                notes={data.notes}
-                summaries={data.summaries}
-                initialSelectedSummaryId={selectedResourceId}
-                prefillNoteId={prefillSource?.noteId}
-                onClearPrefill={() => setPrefillSource(null)}
-                onWorkspaceMutated={loadWorkspace}
-                onOpenNote={() => switchTab("overview")}
-                onGenerateFromSummary={(target, summaryId) => {
-                  setPrefillSource({ summaryId });
-                  switchTab(target);
-                }}
-              />
-            ) : null}
+              {activeTab === "summaries" ? (
+                <WorkspaceSummariesSection
+                  workspaceId={data.workspace.id}
+                  notes={data.notes}
+                  summaries={data.summaries}
+                  initialSelectedSummaryId={selectedResourceId}
+                  prefillNoteId={prefillSource?.noteId}
+                  onClearPrefill={() => setPrefillSource(null)}
+                  onWorkspaceMutated={loadWorkspace}
+                  onOpenNote={() => switchTab("overview")}
+                  onGenerateFromSummary={(target, summaryId) => {
+                    setPrefillSource({ summaryId });
+                    switchTab(target);
+                  }}
+                />
+              ) : null}
 
-            {activeTab === "quizzes" ? (
-              <WorkspaceQuizzesSection
-                workspaceId={data.workspace.id}
-                notes={data.notes}
-                summaries={data.summaries}
-                quizzes={data.quizzes}
-                initialSelectedQuizId={selectedResourceId}
-                prefillSource={prefillSource}
-                onClearPrefill={() => setPrefillSource(null)}
-                onWorkspaceMutated={loadWorkspace}
-              />
-            ) : null}
+              {activeTab === "quizzes" ? (
+                <WorkspaceQuizzesSection
+                  workspaceId={data.workspace.id}
+                  notes={data.notes}
+                  summaries={data.summaries}
+                  quizzes={data.quizzes}
+                  initialSelectedQuizId={selectedResourceId}
+                  prefillSource={prefillSource}
+                  onClearPrefill={() => setPrefillSource(null)}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
 
-            {activeTab === "flashcards" ? (
-              <WorkspaceFlashcardsSection
-                workspaceId={data.workspace.id}
-                notes={data.notes}
-                summaries={data.summaries}
-                decks={data.flashcardDecks}
-                initialSelectedDeckId={selectedResourceId}
-                prefillSource={prefillSource}
-                onClearPrefill={() => setPrefillSource(null)}
-                onWorkspaceMutated={loadWorkspace}
-              />
-            ) : null}
+              {activeTab === "flashcards" ? (
+                <WorkspaceFlashcardsSection
+                  workspaceId={data.workspace.id}
+                  notes={data.notes}
+                  summaries={data.summaries}
+                  decks={data.flashcardDecks}
+                  initialSelectedDeckId={selectedResourceId}
+                  prefillSource={prefillSource}
+                  onClearPrefill={() => setPrefillSource(null)}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
 
-            {activeTab === "mind-maps" ? (
-              <WorkspaceMindMapsSection
-                workspaceId={data.workspace.id}
-                notes={data.notes}
-                summaries={data.summaries}
-                mindMaps={data.mindMaps}
-                initialSelectedMapId={selectedResourceId}
-                prefillSource={prefillSource}
-                onClearPrefill={() => setPrefillSource(null)}
-                onWorkspaceMutated={loadWorkspace}
-              />
-            ) : null}
+              {activeTab === "mind-maps" ? (
+                <WorkspaceMindMapsSection
+                  workspaceId={data.workspace.id}
+                  notes={data.notes}
+                  summaries={data.summaries}
+                  mindMaps={data.mindMaps}
+                  initialSelectedMapId={selectedResourceId}
+                  prefillSource={prefillSource}
+                  onClearPrefill={() => setPrefillSource(null)}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
 
-            {activeTab === "planner" ? (
-              <WorkspacePlannerSection
-                workspaceId={data.workspace.id}
-                tasks={data.plannerTasks}
-                onWorkspaceMutated={loadWorkspace}
-              />
-            ) : null}
+              {activeTab === "planner" ? (
+                <WorkspacePlannerSection
+                  workspaceId={data.workspace.id}
+                  tasks={data.plannerTasks}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
 
-            {activeTab === "progress" ? (
-              <WorkspaceProgressSection
-                workspaceName={data.workspace.name}
-                progress={data.progress}
-              />
-            ) : null}
+              {activeTab === "progress" ? (
+                <WorkspaceProgressSection
+                  workspaceName={data.workspace.name}
+                  progress={data.progress}
+                />
+              ) : null}
 
-            {activeTab === "history" ? (
-              <WorkspaceHistorySection
-                history={data.history}
-                onOpenResource={switchTab}
-              />
-            ) : null}
+              {activeTab === "history" ? (
+                <WorkspaceHistorySection
+                  history={data.history}
+                  onOpenResource={switchTab}
+                />
+              ) : null}
+            </FeatureErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </div>

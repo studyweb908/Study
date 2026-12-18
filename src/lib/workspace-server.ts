@@ -1,16 +1,36 @@
 import crypto from "crypto";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
+import { extractText, getDocumentProxy } from "unpdf";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
 import {
+  analyzeMediaMaterialWithAi,
+  analyzeYouTubeVideoWithAi,
   callStudyAiJson,
-  extractDocumentTextWithGemini,
+  generateMaterialTitleFromText,
   getLastStudyAiError,
   isStudyAiConfigured,
   normalizeAiQuizQuestions,
   type StudyAiJsonOptions,
 } from "@/lib/server-ai";
+import {
+  buildVideoKeyframeTimestamps,
+  detectUploadedMediaKind,
+  inferVideoMimeType,
+  isPdfTextReadable,
+  looksLikeAiRefusal,
+  parseYouTubePlayerPayload,
+  parseYouTubeTranscriptPayload,
+  parseYouTubeUrl,
+  sanitizeGeneratedMaterialTitle,
+  type UploadedMediaKind,
+} from "@/lib/material-analysis";
 import {
   classifyRemoteMedia,
   inferImageMimeType,
@@ -202,6 +222,8 @@ export function mapFileType(mimetype: string, filename: string): string {
   return "Document";
 }
 
+const execFileAsync = promisify(execFile);
+
 function stripXmlTags(xml: string): string {
   return xml
     .replace(/<w:p[^>]*>/gi, "\n")
@@ -217,43 +239,218 @@ function stripXmlTags(xml: string): string {
     .trim();
 }
 
+function extractEmbeddedPdfJpegs(buffer: Buffer, maxImages = 4): Buffer[] {
+  const images: Buffer[] = [];
+  let offset = 0;
+  while (offset < buffer.length - 4 && images.length < maxImages) {
+    const start = buffer.indexOf(Buffer.from([0xff, 0xd8, 0xff]), offset);
+    if (start < 0) break;
+    const end = buffer.indexOf(Buffer.from([0xff, 0xd9]), start + 3);
+    if (end < 0) {
+      offset = start + 3;
+      continue;
+    }
+    const slice = buffer.subarray(start, end + 2);
+    if (slice.length >= 2500 && slice.length <= 6 * 1024 * 1024) {
+      images.push(Buffer.from(slice));
+    }
+    offset = end + 2;
+  }
+  return images;
+}
+
+function formatSecondsLabel(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+async function extractVideoKeyframes(
+  buffer: Buffer,
+  fileName: string
+): Promise<{
+  frames: { buffer: Buffer; mimeType: string; timestampLabel: string }[];
+  durationSeconds: number;
+}> {
+  const safeExt =
+    path.extname(fileName || "").replace(/[^.a-z0-9]/gi, "").slice(0, 8) || ".mp4";
+  const workDir = await mkdtemp(path.join(os.tmpdir(), "studyweb-vid-"));
+  const inputPath = path.join(workDir, `input${safeExt}`);
+
+  try {
+    await writeFile(inputPath, buffer);
+
+    let durationSeconds = 10;
+    try {
+      const { stdout } = await execFileAsync(
+        "ffprobe",
+        [
+          "-v",
+          "error",
+          "-show_entries",
+          "format=duration",
+          "-of",
+          "default=noprint_wrappers=1:nokey=1",
+          inputPath,
+        ],
+        { timeout: 10_000 }
+      );
+      const parsedDuration = Number.parseFloat((stdout || "").trim());
+      if (Number.isFinite(parsedDuration) && parsedDuration > 0) {
+        durationSeconds = parsedDuration;
+      }
+    } catch {
+      // Proceed with default duration timestamps if ffprobe metadata is missing
+    }
+
+    const timestamps = buildVideoKeyframeTimestamps(durationSeconds, 6);
+    const frames: { buffer: Buffer; mimeType: string; timestampLabel: string }[] = [];
+
+    for (let i = 0; i < timestamps.length; i += 1) {
+      const ts = timestamps[i];
+      const outPath = path.join(workDir, `frame_${i}.jpg`);
+      try {
+        await execFileAsync(
+          "ffmpeg",
+          [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            String(ts),
+            "-i",
+            inputPath,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale='min(960,iw)':-2",
+            "-q:v",
+            "4",
+            "-y",
+            outPath,
+          ],
+          { timeout: 12_000 }
+        );
+        const frameBuf = await readFile(outPath);
+        if (frameBuf.length > 0) {
+          frames.push({
+            buffer: frameBuf,
+            mimeType: "image/jpeg",
+            timestampLabel: formatSecondsLabel(ts),
+          });
+        }
+      } catch {
+        // Ignore single-frame seek misses and continue remaining keyframes
+      }
+    }
+
+    if (frames.length === 0) {
+      const fallbackPath = path.join(workDir, "frame_fallback.jpg");
+      try {
+        await execFileAsync(
+          "ffmpeg",
+          [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            inputPath,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale='min(960,iw)':-2",
+            "-q:v",
+            "4",
+            "-y",
+            fallbackPath,
+          ],
+          { timeout: 12_000 }
+        );
+        const frameBuf = await readFile(fallbackPath);
+        if (frameBuf.length > 0) {
+          frames.push({
+            buffer: frameBuf,
+            mimeType: "image/jpeg",
+            timestampLabel: "0:00",
+          });
+        }
+      } catch {
+        // Fall through cleanly
+      }
+    }
+
+    return { frames, durationSeconds };
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export type ExtractedUploadAnalysis = {
+  text: string;
+  pageCount: number;
+  suggestedTitle: string;
+  mediaKind: UploadedMediaKind;
+  mediaTags: string[];
+};
+
 /**
- * Extracts readable study text from text/markdown, DOCX, PPTX, PDF, and image files.
+ * Extracts and analyzes uploaded text/markdown, DOCX, PPTX, PDF (text + scanned),
+ * image, and video study materials with genuine AI visual analysis & auto-naming.
  */
-export async function extractUploadedText(file: File): Promise<{ text: string; pageCount: number }> {
-  const lower = file.name.toLowerCase();
-  if (file.type.startsWith("text/") || /\.(txt|md|csv|json)$/i.test(lower)) {
+export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUploadAnalysis> {
+  const mediaKind = detectUploadedMediaKind(file.type, file.name);
+  const fallbackBaseTitle = sanitizeGeneratedMaterialTitle(undefined, file.name);
+
+  if (mediaKind === "text") {
     const raw = (await file.text()).trim();
+    if (!raw) {
+      throw new WorkspaceAiError(
+        400,
+        `Uploaded text file "${file.name}" is empty. Please upload a file with readable study notes.`
+      );
+    }
+    const text = raw.slice(0, 60_000);
+    const suggestedTitle = await generateMaterialTitleFromText(text, fallbackBaseTitle);
     return {
-      text: raw.slice(0, 60_000),
+      text,
       pageCount: Math.max(1, Math.ceil(raw.length / 2200)),
+      suggestedTitle,
+      mediaKind,
+      mediaTags: ["Document"],
     };
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const estimatedPages = Math.max(1, Math.ceil(buffer.length / 4500));
 
-  // Extract real XML text from DOCX archives
-  if (file.type.includes("wordprocessing") || lower.endsWith(".docx")) {
+  if (mediaKind === "docx") {
     try {
       const zip = await JSZip.loadAsync(buffer);
       const docXml = zip.file("word/document.xml");
       if (docXml) {
         const cleaned = stripXmlTags(await docXml.async("text")).slice(0, 50_000);
         if (cleaned.length >= 20) {
+          const suggestedTitle = await generateMaterialTitleFromText(cleaned, fallbackBaseTitle);
           return {
             text: cleaned,
             pageCount: Math.max(1, Math.ceil(cleaned.length / 2200)),
+            suggestedTitle,
+            mediaKind,
+            mediaTags: ["Document"],
           };
         }
       }
     } catch {
-      // Fall through to generic/AI extraction
+      // Fall through to readable-content error if malformed DOCX
     }
+    throw new WorkspaceAiError(
+      422,
+      `Could not extract readable text from Word document "${file.name}". Please ensure it is a valid .docx file containing text.`
+    );
   }
 
-  // Extract real slide text from PPTX archives
-  if (file.type.includes("presentation") || lower.endsWith(".pptx")) {
+  if (mediaKind === "pptx") {
     try {
       const zip = await JSZip.loadAsync(buffer);
       const slideNames = Object.keys(zip.files)
@@ -271,49 +468,94 @@ export async function extractUploadedText(file: File): Promise<{ text: string; p
       }
       const joined = slides.join("\n\n---\n\n").slice(0, 50_000);
       if (joined.length >= 20) {
-        return { text: joined, pageCount: Math.max(1, slideNames.length) };
+        const suggestedTitle = await generateMaterialTitleFromText(joined, fallbackBaseTitle);
+        return {
+          text: joined,
+          pageCount: Math.max(1, slideNames.length),
+          suggestedTitle,
+          mediaKind,
+          mediaTags: ["Presentation"],
+        };
       }
     } catch {
       // Fall through
     }
+    throw new WorkspaceAiError(
+      422,
+      `Could not extract readable slide text from "${file.name}". Please ensure it is a valid .pptx file.`
+    );
   }
 
-  // Extract text from PDFs (literal strings first, then Gemini multimodal OCR fallback)
-  if (file.type === "application/pdf" || lower.endsWith(".pdf")) {
-    const latin = buffer.toString("latin1");
-    const pageMatches = latin.match(/\/Type\s*\/Page\b/g);
-    const pdfPages = pageMatches ? Math.max(1, pageMatches.length) : estimatedPages;
-
-    const chunks: string[] = [];
-    const literalRegex = /\(([^()\\]{3,300}|(?:\\.|[^()\\]){3,300})\)/g;
-    let match: RegExpExecArray | null;
-    while ((match = literalRegex.exec(latin)) !== null && chunks.length < 400) {
-      const cleaned = match[1]
-        .replace(/\\n/g, " ")
-        .replace(/\\r/g, " ")
-        .replace(/\\t/g, " ")
-        .replace(/\\\(/g, "(")
-        .replace(/\\\)/g, ")")
-        .replace(/\\\\/g, "\\")
-        .replace(/[^\x20-\x7E]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (cleaned.length >= 4 && /[A-Za-z]{2,}/.test(cleaned)) {
-        chunks.push(cleaned);
+  if (mediaKind === "pdf") {
+    let totalPages = estimatedPages;
+    let unpdfText = "";
+    try {
+      const pdfProxy = await getDocumentProxy(new Uint8Array(buffer));
+      try {
+        const extracted = await extractText(pdfProxy, { mergePages: true });
+        if (typeof extracted.totalPages === "number" && extracted.totalPages > 0) {
+          totalPages = extracted.totalPages;
+        }
+        if (typeof extracted.text === "string") {
+          unpdfText = extracted.text.replace(/\s+\n/g, "\n").trim();
+        }
+      } finally {
+        await pdfProxy.destroy?.().catch(() => {});
       }
-    }
-    const extracted = chunks.join(" ").slice(0, 40_000).trim();
-    if (extracted.length >= 60) {
-      return { text: extracted, pageCount: pdfPages };
+    } catch {
+      // Fall back to multimodal PDF/image extraction below
     }
 
-    const aiPdfText = await extractDocumentTextWithGemini(buffer, "application/pdf", file.name);
-    if (aiPdfText) {
-      return { text: aiPdfText, pageCount: pdfPages };
+    if (isPdfTextReadable(unpdfText)) {
+      const text = unpdfText.slice(0, 50_000);
+      const suggestedTitle = await generateMaterialTitleFromText(text, fallbackBaseTitle);
+      return {
+        text,
+        pageCount: totalPages,
+        suggestedTitle,
+        mediaKind,
+        mediaTags: ["PDF"],
+      };
     }
 
-    if (extracted.length >= 25) {
-      return { text: extracted, pageCount: pdfPages };
+    const aiPdf = await analyzeMediaMaterialWithAi({
+      buffer,
+      mimeType: "application/pdf",
+      fileName: file.name,
+      mediaKind: "pdf",
+    });
+    if (aiPdf) {
+      return {
+        text: aiPdf.content,
+        pageCount: totalPages,
+        suggestedTitle: aiPdf.suggestedTitle,
+        mediaKind,
+        mediaTags: ["PDF"],
+      };
+    }
+
+    // Fallback for scanned PDFs containing embedded JPEG page scans when direct PDF MIME is unavailable
+    const embeddedJpegs = extractEmbeddedPdfJpegs(buffer, 3);
+    if (embeddedJpegs.length > 0) {
+      const scanResult = await analyzeMediaMaterialWithAi({
+        mimeType: "video/mp4",
+        fileName: file.name,
+        mediaKind: "video",
+        frameImages: embeddedJpegs.map((buf, idx) => ({
+          buffer: buf,
+          mimeType: "image/jpeg",
+          timestampLabel: `Page scan ${idx + 1}`,
+        })),
+      });
+      if (scanResult) {
+        return {
+          text: scanResult.content,
+          pageCount: Math.max(totalPages, embeddedJpegs.length),
+          suggestedTitle: scanResult.suggestedTitle,
+          mediaKind,
+          mediaTags: ["PDF"],
+        };
+      }
     }
 
     const detail = getLastStudyAiError();
@@ -321,16 +563,26 @@ export async function extractUploadedText(file: File): Promise<{ text: string; p
       502,
       detail
         ? `Could not extract readable content from PDF "${file.name}" (${detail}). Please retry.`
-        : `Could not extract readable content from PDF "${file.name}". Please ensure it contains selectable text or retry.`
+        : `Could not extract readable content from PDF "${file.name}". Please upload a text-selectable PDF or clear page images.`
     );
   }
 
-  // Extract readable study notes from uploaded images strictly via AI vision (never stub with filename)
-  if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(lower)) {
+  if (mediaKind === "image") {
     const mime = inferImageMimeType(file.type, file.name);
-    const aiImageText = await extractDocumentTextWithGemini(buffer, mime, file.name);
-    if (aiImageText) {
-      return { text: aiImageText, pageCount: 1 };
+    const analyzed = await analyzeMediaMaterialWithAi({
+      buffer,
+      mimeType: mime,
+      fileName: file.name,
+      mediaKind: "image",
+    });
+    if (analyzed) {
+      return {
+        text: analyzed.content,
+        pageCount: 1,
+        suggestedTitle: analyzed.suggestedTitle,
+        mediaKind,
+        mediaTags: ["Image"],
+      };
     }
     const detail = getLastStudyAiError();
     throw new WorkspaceAiError(
@@ -341,10 +593,45 @@ export async function extractUploadedText(file: File): Promise<{ text: string; p
     );
   }
 
+  if (mediaKind === "video") {
+    const mime = inferVideoMimeType(file.type, file.name);
+    const { frames } = await extractVideoKeyframes(buffer, file.name);
+    const analyzed = await analyzeMediaMaterialWithAi({
+      buffer,
+      mimeType: mime,
+      fileName: file.name,
+      mediaKind: "video",
+      frameImages: frames.length > 0 ? frames : undefined,
+    });
+    if (analyzed) {
+      return {
+        text: analyzed.content,
+        pageCount: Math.max(1, frames.length),
+        suggestedTitle: analyzed.suggestedTitle,
+        mediaKind,
+        mediaTags: ["Video"],
+      };
+    }
+    const detail = getLastStudyAiError();
+    throw new WorkspaceAiError(
+      502,
+      detail
+        ? `Could not analyze video "${file.name}" (${detail}). Please retry.`
+        : `Could not analyze video "${file.name}". Please upload a short MP4/WebM/MOV clip or paste its YouTube link.`
+    );
+  }
+
   throw new WorkspaceAiError(
     400,
-    `Unsupported file format for "${file.name}". Upload an image (PNG/JPG/WEBP), PDF, DOCX, PPTX, TXT, or Markdown file.`
+    `Unsupported file format for "${file.name}". Upload an image (PNG/JPG/WEBP), video (MP4/WEBM/MOV), PDF, DOCX, PPTX, TXT, or Markdown file.`
   );
+}
+
+export async function extractUploadedText(
+  file: File
+): Promise<{ text: string; pageCount: number; suggestedTitle: string }> {
+  const { text, pageCount, suggestedTitle } = await extractAndAnalyzeUpload(file);
+  return { text, pageCount, suggestedTitle };
 }
 
 function emptyEnvelope(): UserWorkspaceEnvelope {
@@ -974,7 +1261,9 @@ function resolveWorkspaceSourceContext(
   }
 
   if (Array.isArray(input.noteIds) && input.noteIds.length > 0) {
-    const selected = detail.notes.filter((n) => input.noteIds!.includes(n.id));
+    const selected = detail.notes.filter(
+      (n) => input.noteIds!.includes(n.id) && !looksLikeAiRefusal(n.content)
+    );
     if (selected.length > 0) {
       sourceNoteId = selected[0].id;
       sourceTitle = selected.length === 1 ? selected[0].title : `${detail.workspace.name} Materials`;
@@ -1000,13 +1289,13 @@ function resolveWorkspaceSourceContext(
     Boolean(input.customText?.trim());
   if (!hasDirectContent) {
     for (const n of detail.notes.slice(0, 6)) {
-      if (n.content.trim()) {
-        parts.push(`Note "${n.title}":\n${n.content.slice(0, 3000)}`);
+      if (n.content.trim() && !looksLikeAiRefusal(n.content)) {
+        parts.push(`Note "${n.title}":\n${n.content.slice(0, 4000)}`);
       }
     }
     for (const s of detail.summaries.slice(0, 3)) {
       if (s.content.trim()) {
-        parts.push(`Summary "${s.title}":\n${s.content.slice(0, 2000)}`);
+        parts.push(`Summary "${s.title}":\n${s.content.slice(0, 2200)}`);
       }
     }
   }
@@ -1438,52 +1727,79 @@ export async function handleWorkspaceRequest(
 
       envelope.workspaces.unshift(workspace);
 
+      const createdWorkspaceNotes: WorkspaceNoteRecord[] = [];
+
       // Option B: Attach uploaded learning material
       if (materialFile) {
-        const { text, pageCount } = await extractUploadedText(materialFile);
-        const noteTitle = materialFile.name.replace(/\.[^.]+$/, "") || `${name} Material`;
+        const parsed = await extractAndAnalyzeUpload(materialFile);
+        const noteTitle = parsed.suggestedTitle || materialFile.name.replace(/\.[^.]+$/, "") || `${name} Material`;
         const created = await db.createNote({
           userId: user.id,
           title: noteTitle,
           fileType: mapFileType(materialFile.type, materialFile.name),
           fileUrl: "#",
-          pageCount,
-          extractedText: text,
+          pageCount: parsed.pageCount,
+          extractedText: parsed.text,
         });
         envelope.noteMeta[created._id] = {
           workspaceId: workspace.id,
           isRichNote: false,
           pinned: false,
           favorite: false,
-          tags: [created.fileType],
+          tags: parsed.mediaTags,
           updatedAt: now,
         };
         pushHistory(envelope, {
           workspaceId: workspace.id,
           activityType: "material_uploaded",
           title: created.title,
-          action: "Material uploaded",
+          action:
+            parsed.mediaKind === "video"
+              ? "Video analyzed & uploaded"
+              : parsed.mediaKind === "image"
+                ? "Image analyzed & uploaded"
+                : "Material uploaded",
           resourceType: "notes",
           resourceId: created._id,
+        });
+        createdWorkspaceNotes.push({
+          id: created._id,
+          workspaceId: workspace.id,
+          title: created.title,
+          content: created.extractedText || "",
+          fileType: created.fileType,
+          fileUrl: created.fileUrl,
+          pageCount: created.pageCount,
+          isRichNote: false,
+          pinned: false,
+          favorite: false,
+          tags: parsed.mediaTags,
+          createdAt: created.createdAt,
+          updatedAt: now,
         });
       }
 
       // Option B: Create initial note from pasted study text
       if (materialText) {
+        const generatedTitle =
+          topic
+            ? `${topic} — Study Notes`
+            : await generateMaterialTitleFromText(materialText, `${name} — Study Notes`);
         const created = await db.createNote({
           userId: user.id,
-          title: topic ? `${topic} — Study Notes` : `${name} — Study Notes`,
+          title: generatedTitle,
           fileType: "Document",
           fileUrl: "#",
           pageCount: Math.max(1, Math.ceil(materialText.length / 2000)),
           extractedText: materialText.slice(0, 60_000),
         });
+        const pasteTags = subject ? [subject] : [];
         envelope.noteMeta[created._id] = {
           workspaceId: workspace.id,
           isRichNote: true,
           pinned: true,
           favorite: false,
-          tags: subject ? [subject] : [],
+          tags: pasteTags,
           updatedAt: now,
         };
         pushHistory(envelope, {
@@ -1493,6 +1809,21 @@ export async function handleWorkspaceRequest(
           action: "Note created",
           resourceType: "notes",
           resourceId: created._id,
+        });
+        createdWorkspaceNotes.push({
+          id: created._id,
+          workspaceId: workspace.id,
+          title: created.title,
+          content: created.extractedText || "",
+          fileType: created.fileType,
+          fileUrl: created.fileUrl,
+          pageCount: created.pageCount,
+          isRichNote: true,
+          pinned: true,
+          favorite: false,
+          tags: pasteTags,
+          createdAt: created.createdAt,
+          updatedAt: now,
         });
       }
 
@@ -1531,6 +1862,16 @@ export async function handleWorkspaceRequest(
 
       await saveEnvelope(db, user, envelope);
       await safeAddActivity(db, user.id, "Created workspace", workspace.name);
+
+      if (createdWorkspaceNotes.length > 0) {
+        await autoSummarizeAndAnalyzeMaterial(
+          workspace,
+          createdWorkspaceNotes[0],
+          envelope,
+          db,
+          user
+        );
+      }
 
       return NextResponse.json({ success: true, workspace }, { status: 201 });
     }
@@ -1803,7 +2144,7 @@ export async function handleWorkspaceRequest(
     // SECTION: NOTES & UPLOADED MATERIALS (/api/workspaces/:id/notes)
     // ------------------------------------------------------------------
     if (section === "notes") {
-      // POST /api/workspaces/:id/notes/url — Fetch, safely validate, visually/textually analyze URL link & auto-summarize
+      // POST /api/workspaces/:id/notes/url — Fetch, safely validate, analyze YouTube/video/image/PDF/article URL & auto-summarize
       if (itemId === "url" && method === "POST") {
         const body = await readJsonBody<{ url?: string; title?: string }>(req);
         const urlStr = (body.url || "").trim();
@@ -1815,12 +2156,191 @@ export async function handleWorkspaceRequest(
           );
         }
 
+        // Dedicated YouTube pipeline (supports watch, youtu.be, shorts, live, embed links)
+        const yt = parseYouTubeUrl(urlCheck.url.toString());
+        if (yt) {
+          let oembedTitle = "";
+          let author = "";
+          let shortDescription = "";
+          let transcript = "";
+          let thumbnailBuffer: Buffer | null = null;
+          let thumbnailMime = "image/jpeg";
+
+          try {
+            const oembedRes = await fetch(yt.oembedUrl, {
+              headers: { "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0)" },
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (oembedRes.ok) {
+              const oj = (await oembedRes.json().catch(() => null)) as {
+                title?: unknown;
+                author_name?: unknown;
+              } | null;
+              if (typeof oj?.title === "string") oembedTitle = oj.title.trim();
+              if (typeof oj?.author_name === "string") author = oj.author_name.trim();
+            }
+          } catch {
+            // Continue with watch page / online analysis
+          }
+
+          try {
+            const watchRes = await fetch(yt.canonicalUrl, {
+              headers: {
+                "User-Agent":
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-US,en;q=0.9",
+              },
+              signal: AbortSignal.timeout(12_000),
+            });
+            if (watchRes.ok) {
+              const watchHtml = await watchRes.text();
+              const player = parseYouTubePlayerPayload(watchHtml);
+              if (player) {
+                if (!oembedTitle && player.title) oembedTitle = player.title;
+                if (!author && player.author) author = player.author;
+                if (player.shortDescription) shortDescription = player.shortDescription;
+                const track =
+                  player.captionTracks.find((t) => t.languageCode.startsWith("en")) ||
+                  player.captionTracks[0];
+                if (track && validateSafePublicUrl(track.baseUrl).ok) {
+                  try {
+                    const capRes = await fetch(track.baseUrl, {
+                      signal: AbortSignal.timeout(10_000),
+                    });
+                    if (capRes.ok) {
+                      transcript = parseYouTubeTranscriptPayload(await capRes.text());
+                    }
+                  } catch {
+                    // Continue without timedtext captions
+                  }
+                }
+              }
+            }
+          } catch {
+            // Ignore blocked watch pages
+          }
+
+          for (const thumbUrl of yt.thumbnailUrls) {
+            if (!validateSafePublicUrl(thumbUrl).ok) continue;
+            try {
+              const thumbRes = await fetch(thumbUrl, {
+                signal: AbortSignal.timeout(10_000),
+              });
+              if (thumbRes.ok) {
+                const buf = Buffer.from(await thumbRes.arrayBuffer());
+                if (buf.length > 500 && buf.length <= MAX_UPLOAD_BYTES) {
+                  thumbnailBuffer = buf;
+                  thumbnailMime = inferImageMimeType(
+                    thumbRes.headers.get("content-type") || "",
+                    thumbUrl
+                  );
+                  break;
+                }
+              }
+            } catch {
+              // Try next thumbnail resolution
+            }
+          }
+
+          const ytAnalysis = await analyzeYouTubeVideoWithAi({
+            videoUrl: yt.canonicalUrl,
+            videoId: yt.videoId,
+            oembedTitle: oembedTitle || undefined,
+            author: author || undefined,
+            shortDescription: shortDescription || undefined,
+            transcript: transcript || undefined,
+            thumbnailBuffer,
+            thumbnailMime,
+          });
+
+          if (!ytAnalysis) {
+            const detail = getLastStudyAiError();
+            throw new WorkspaceAiError(
+              502,
+              detail
+                ? `Could not analyze YouTube video (${detail}). Please retry.`
+                : "Could not analyze that YouTube link right now. Please retry."
+            );
+          }
+
+          const noteTitle = body.title?.trim() || ytAnalysis.suggestedTitle;
+          const headerLines = [
+            `Source YouTube URL: ${yt.canonicalUrl}`,
+            oembedTitle ? `Original Video Title: ${oembedTitle}` : "",
+            author ? `Channel: ${author}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
+          const extractedText = `${headerLines}\n\n${ytAnalysis.content}`;
+          const tags = ["YouTube", "Video", "Web Link"];
+
+          const created = await db.createNote({
+            userId: user.id,
+            title: noteTitle,
+            fileType: "Document",
+            fileUrl: yt.canonicalUrl,
+            pageCount: Math.max(1, Math.ceil(extractedText.length / 2200)),
+            extractedText,
+          });
+
+          const now = new Date().toISOString();
+          envelope.noteMeta[created._id] = {
+            workspaceId: workspace.id,
+            isRichNote: false,
+            pinned: false,
+            favorite: false,
+            tags,
+            updatedAt: now,
+          };
+          pushHistory(envelope, {
+            workspaceId: workspace.id,
+            activityType: "material_uploaded",
+            title: created.title,
+            action: "YouTube video analyzed & saved",
+            resourceType: "overview",
+            resourceId: created._id,
+          });
+          await saveEnvelope(db, user, envelope);
+          await safeAddActivity(
+            db,
+            user.id,
+            "Analyzed YouTube video",
+            `${workspace.name}: ${created.title}`
+          );
+
+          const note: WorkspaceNoteRecord = {
+            id: created._id,
+            workspaceId: workspace.id,
+            title: created.title,
+            content: created.extractedText || "",
+            fileType: created.fileType,
+            fileUrl: created.fileUrl,
+            pageCount: created.pageCount,
+            isRichNote: false,
+            pinned: false,
+            favorite: false,
+            tags,
+            createdAt: created.createdAt,
+            updatedAt: now,
+          };
+
+          const { analysis, summary } = await autoSummarizeAndAnalyzeMaterial(
+            workspace,
+            note,
+            envelope,
+            db,
+            user
+          );
+
+          return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
+        }
+
         let resp: Response;
         try {
           resp = await fetch(urlCheck.url.toString(), {
             headers: {
               "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0; +https://studyweb.app)",
-              Accept: "image/*,application/pdf,text/html,text/plain,*/*;q=0.8",
+              Accept: "image/*,video/*,application/pdf,text/html,text/plain,*/*;q=0.8",
             },
             redirect: "follow",
             signal: AbortSignal.timeout(25_000),
@@ -1880,8 +2400,13 @@ export async function handleWorkspaceRequest(
           }
           const mime = inferImageMimeType(contentType, finalUrlStr);
           const fileName = finalCheck.url.pathname.split("/").pop() || "linked-image.png";
-          const aiImageText = await extractDocumentTextWithGemini(buf, mime, fileName);
-          if (!aiImageText) {
+          const analyzed = await analyzeMediaMaterialWithAi({
+            buffer: buf,
+            mimeType: mime,
+            fileName,
+            mediaKind: "image",
+          });
+          if (!analyzed) {
             const detail = getLastStudyAiError();
             throw new WorkspaceAiError(
               502,
@@ -1890,9 +2415,31 @@ export async function handleWorkspaceRequest(
                 : "Could not visually analyze the linked image. Please ensure the URL points directly to a clear image."
             );
           }
-          extractedText = `Source Image URL: ${finalUrlStr}\n\n${aiImageText}`;
+          if (!body.title?.trim()) {
+            siteTitle = analyzed.suggestedTitle;
+          }
+          extractedText = `Source Image URL: ${finalUrlStr}\n\n${analyzed.content}`;
           fileType = "Image";
-          tags = ["Image Link", "Web Link"];
+          tags = ["Image", "Image Link", "Web Link"];
+        } else if (mediaKind === "video") {
+          const buf = Buffer.from(await resp.arrayBuffer());
+          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+            return NextResponse.json(
+              { success: false, message: "Linked video is empty or exceeds the 15 MB limit." },
+              { status: 400 }
+            );
+          }
+          const mime = inferVideoMimeType(contentType, finalUrlStr);
+          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-video.mp4";
+          const videoFile = new File([buf], fileName, { type: mime });
+          const parsed = await extractAndAnalyzeUpload(videoFile);
+          if (!body.title?.trim()) {
+            siteTitle = parsed.suggestedTitle;
+          }
+          extractedText = `Source Video URL: ${finalUrlStr}\n\n${parsed.text}`;
+          pageCount = parsed.pageCount;
+          fileType = "Document";
+          tags = ["Video", "Web Link"];
         } else if (mediaKind === "pdf") {
           const buf = Buffer.from(await resp.arrayBuffer());
           if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
@@ -1903,11 +2450,14 @@ export async function handleWorkspaceRequest(
           }
           const fileName = finalCheck.url.pathname.split("/").pop() || "linked-document.pdf";
           const pdfFile = new File([buf], fileName, { type: "application/pdf" });
-          const parsed = await extractUploadedText(pdfFile);
+          const parsed = await extractAndAnalyzeUpload(pdfFile);
+          if (!body.title?.trim()) {
+            siteTitle = parsed.suggestedTitle;
+          }
           extractedText = `Source PDF URL: ${finalUrlStr}\n\n${parsed.text}`;
           pageCount = parsed.pageCount;
           fileType = "PDF";
-          tags = ["PDF Link", "Web Link"];
+          tags = ["PDF", "PDF Link", "Web Link"];
         } else if (mediaKind === "text") {
           const rawText = (await resp.text()).trim();
           if (rawText.length < 20) {
@@ -1918,6 +2468,9 @@ export async function handleWorkspaceRequest(
           }
           extractedText = rawText.slice(0, 40_000);
           pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+          if (!body.title?.trim()) {
+            siteTitle = await generateMaterialTitleFromText(extractedText, siteTitle);
+          }
         } else if (mediaKind === "html") {
           const html = await resp.text();
           const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -1953,15 +2506,19 @@ export async function handleWorkspaceRequest(
                 const imgMime = inferImageMimeType(imgResp.headers.get("content-type") || "", ogImage);
                 const imgBuf = Buffer.from(await imgResp.arrayBuffer());
                 if (imgBuf.length > 0 && imgBuf.length <= MAX_UPLOAD_BYTES) {
-                  const analyzed = await extractDocumentTextWithGemini(
-                    imgBuf,
-                    imgMime,
-                    `${siteTitle}.png`
-                  );
+                  const analyzed = await analyzeMediaMaterialWithAi({
+                    buffer: imgBuf,
+                    mimeType: imgMime,
+                    fileName: `${siteTitle}.png`,
+                    mediaKind: "image",
+                  });
                   if (analyzed) {
-                    ogImageAnalysis = analyzed;
+                    ogImageAnalysis = analyzed.content;
+                    if (!body.title?.trim() && (!titleMatch?.[1] || siteTitle === finalCheck.url.hostname)) {
+                      siteTitle = analyzed.suggestedTitle;
+                    }
                     fileType = "Image";
-                    tags = ["Image Link", "Web Link"];
+                    tags = ["Image", "Image Link", "Web Link"];
                   }
                 }
               }
@@ -1977,6 +2534,9 @@ export async function handleWorkspaceRequest(
           } else if (bodyText.length >= 50) {
             extractedText = `Source URL: ${finalUrlStr}\n\n${bodyText.slice(0, 40_000)}`;
             pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+            if (!body.title?.trim() && (!titleMatch?.[1] || siteTitle.length < 4)) {
+              siteTitle = await generateMaterialTitleFromText(extractedText, siteTitle);
+            }
           } else {
             return NextResponse.json(
               {
@@ -1992,7 +2552,7 @@ export async function handleWorkspaceRequest(
             {
               success: false,
               message:
-                "Unsupported link content type. Paste a direct image link, PDF link, or public article URL.",
+                "Unsupported link content type. Paste a YouTube link, direct image/video link, PDF link, or public article URL.",
             },
             { status: 400 }
           );
@@ -2020,7 +2580,11 @@ export async function handleWorkspaceRequest(
           workspaceId: workspace.id,
           activityType: "material_uploaded",
           title: created.title,
-          action: fileType === "Image" ? "Linked image analyzed & saved" : "URL link analyzed & saved",
+          action: tags.includes("Video")
+            ? "Linked video analyzed & saved"
+            : fileType === "Image"
+              ? "Linked image analyzed & saved"
+              : "URL link analyzed & saved",
           resourceType: "overview",
           resourceId: created._id,
         });
@@ -2054,7 +2618,7 @@ export async function handleWorkspaceRequest(
         return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
       }
 
-      // POST /api/workspaces/:id/notes/upload — Upload learning material to workspace, analyze & auto-summarize
+      // POST /api/workspaces/:id/notes/upload — Upload learning material to workspace, analyze, auto-name & auto-summarize
       if (itemId === "upload" && method === "POST") {
         const form = await req.formData();
         const file = form.get("file");
@@ -2071,18 +2635,18 @@ export async function handleWorkspaceRequest(
             { status: 400 }
           );
         }
-        const { text, pageCount } = await extractUploadedText(file);
+        const parsed = await extractAndAnalyzeUpload(file);
         const title =
           typeof customTitle === "string" && customTitle.trim()
             ? customTitle.trim()
-            : file.name.replace(/\.[^.]+$/, "");
+            : parsed.suggestedTitle;
         const created = await db.createNote({
           userId: user.id,
           title,
           fileType: mapFileType(file.type, file.name),
           fileUrl: "#",
-          pageCount,
-          extractedText: text,
+          pageCount: parsed.pageCount,
+          extractedText: parsed.text,
         });
         const now = new Date().toISOString();
         envelope.noteMeta[created._id] = {
@@ -2090,14 +2654,19 @@ export async function handleWorkspaceRequest(
           isRichNote: false,
           pinned: false,
           favorite: false,
-          tags: [created.fileType],
+          tags: parsed.mediaTags,
           updatedAt: now,
         };
         pushHistory(envelope, {
           workspaceId: workspace.id,
           activityType: "material_uploaded",
           title: created.title,
-          action: created.fileType === "Image" ? "Image analyzed & uploaded" : "Material uploaded",
+          action:
+            parsed.mediaKind === "video"
+              ? "Video analyzed & uploaded"
+              : parsed.mediaKind === "image"
+                ? "Image analyzed & uploaded"
+                : "Material analyzed & uploaded",
           resourceType: "overview",
           resourceId: created._id,
         });
@@ -2115,7 +2684,7 @@ export async function handleWorkspaceRequest(
           isRichNote: false,
           pinned: false,
           favorite: false,
-          tags: [created.fileType],
+          tags: parsed.mediaTags,
           createdAt: created.createdAt,
           updatedAt: now,
         };
@@ -2131,7 +2700,7 @@ export async function handleWorkspaceRequest(
         return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
       }
 
-      // POST /api/workspaces/:id/notes — Create rich study note
+      // POST /api/workspaces/:id/notes — Create rich study note (and analyze pasted study notes)
       if (!itemId && method === "POST") {
         const body = await readJsonBody<{
           title?: string;
@@ -2140,8 +2709,15 @@ export async function handleWorkspaceRequest(
           pinned?: boolean;
           favorite?: boolean;
         }>(req);
-        const title = (body.title || "Untitled Note").trim().slice(0, 160);
         const content = (body.content || "").slice(0, 120_000);
+        const isStarterTemplate = content.startsWith("# Key Takeaways\n\n- Start capturing");
+        let title = (body.title || "").trim().slice(0, 160);
+        if (!title) {
+          title =
+            !isStarterTemplate && content.trim().length >= 30
+              ? await generateMaterialTitleFromText(content, `${workspace.name} Study Notes`)
+              : "Untitled Note";
+        }
         const tags = Array.isArray(body.tags)
           ? [...new Set(body.tags.map((t) => String(t).trim()).filter(Boolean))].slice(0, 12)
           : [];
@@ -2172,7 +2748,7 @@ export async function handleWorkspaceRequest(
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Created note", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Created note", `${workspace.name}: ${created.title}`);
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -2189,6 +2765,18 @@ export async function handleWorkspaceRequest(
           createdAt: created.createdAt,
           updatedAt: now,
         };
+
+        if (!isStarterTemplate && content.trim().length >= 30) {
+          const { analysis, summary } = await autoSummarizeAndAnalyzeMaterial(
+            workspace,
+            note,
+            envelope,
+            db,
+            user
+          );
+          return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
+        }
+
         return NextResponse.json({ success: true, note }, { status: 201 });
       }
 
@@ -3459,10 +4047,14 @@ export async function prepareWorkspaceStudyContext(
     sourceNoteId: ctx.sourceNoteId || detail.notes[0]?.id,
     materialCount: detail.notes.length + detail.summaries.length,
     materials: detail.notes
-      .filter((n) => n.content.trim().length > 0)
+      .filter((n) => n.content.trim().length > 0 && !looksLikeAiRefusal(n.content))
       .map((n) => ({
         title: n.title,
-        fileType: n.fileType,
+        fileType: n.tags.includes("YouTube")
+          ? "YouTube Video"
+          : n.tags.includes("Video")
+            ? "Video"
+            : n.fileType,
         content: n.content,
       })),
     summaries: detail.summaries

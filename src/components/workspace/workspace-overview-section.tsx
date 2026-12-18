@@ -91,8 +91,8 @@ export function WorkspaceOverviewSection({
       const res = await workspacesApi.uploadMaterial(workspace.id, file);
       setNotice(
         res.summary
-          ? `Analyzed "${file.name}" and generated an AI summary in this workspace. AI Tutor, Flashcards, Quizzes, and Mind Maps are ready.`
-          : `Analyzed and saved "${file.name}". Ready for AI Tutor, summaries, quizzes, flashcards, and mind maps.`
+          ? `Analyzed "${res.note.title}" and generated an AI summary in this workspace. AI Tutor, Flashcards, Quizzes, and Mind Maps are ready.`
+          : `Analyzed and saved as "${res.note.title}". Ready for AI Tutor, summaries, quizzes, flashcards, and mind maps.`
       );
       await onWorkspaceMutated();
     } catch (err) {
@@ -354,6 +354,178 @@ export function WorkspaceOverviewSection({
         </div>
       ) : null}
 
+      {/* Add Study Materials — Positioned at top of workspace for immediate upload/link/notes */}
+      <section
+        data-testid="workspace-add-materials-section"
+        className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted">
+              Upload an image, video, PDF, or document, paste any YouTube, image, PDF, or webpage link, or paste study text directly. StudyWeb analyzes the content, assigns a descriptive title, and builds your summary.
+            </p>
+          </div>
+
+          <SlidingTabs<MaterialInputTab>
+            layoutId="workspace-material-input-tab"
+            value={inputTab}
+            onChange={setInputTab}
+            size="sm"
+            ariaLabel="Material input mode"
+            items={[
+              { value: "file", label: "Upload File" },
+              { value: "url", label: "Paste URL" },
+              { value: "paste", label: "Paste Notes" },
+            ]}
+          />
+        </div>
+
+        <AnimatePresence mode="wait" initial={false}>
+          {inputTab === "file" ? (
+            <motion.div
+              key="file"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-col items-center justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-5 text-center sm:flex-row sm:text-left"
+            >
+              <div className="flex flex-col items-center gap-3 sm:flex-row">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
+                  <FileUp className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Upload study file</h3>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Images (PNG/JPG/WEBP), Videos (MP4/WebM/MOV), PDF, DOCX, PPTX, TXT, or MD (max 15 MB)
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 w-full sm:mt-0 sm:w-auto">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*,video/*,.mp4,.webm,.mov,.m4v,.mkv,.avi"
+                  onChange={handleFileSelected}
+                />
+                <Button
+                  type="button"
+                  className="min-h-11 w-full sm:w-auto"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Analyzing…
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="h-4 w-4" />
+                      Select &amp; Upload File
+                    </>
+                  )}
+                </Button>
+              </div>
+            </motion.div>
+          ) : inputTab === "url" ? (
+            <motion.form
+              key="url"
+              onSubmit={handleUrlSubmit}
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <LinkIcon className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-sm font-semibold text-foreground">Import &amp; Analyze Any Link</h3>
+              </div>
+              <p className="text-xs text-muted">
+                Paste a YouTube video link, direct image/video link, PDF link, or article URL — StudyWeb inspects the content, names it automatically, and generates a grounded workspace summary.
+              </p>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <Input
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=... or diagram/PDF/article URL"
+                  disabled={urlLoading}
+                  className="min-h-11 flex-1"
+                />
+                <Button
+                  type="submit"
+                  className="min-h-11 shrink-0"
+                  disabled={urlLoading || !urlInput.trim()}
+                >
+                  {urlLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Analyzing…
+                    </>
+                  ) : (
+                    <>
+                      <LinkIcon className="h-4 w-4" />
+                      Analyze &amp; Save Link
+                    </>
+                  )}
+                </Button>
+              </div>
+            </motion.form>
+          ) : (
+            <motion.form
+              key="paste"
+              onSubmit={handlePasteSubmit}
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
+            >
+              <div className="flex items-center gap-2.5">
+                <NotebookPen className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-sm font-semibold text-foreground">Paste Study Notes</h3>
+              </div>
+              <Input
+                value={pasteTitle}
+                onChange={(e) => setPasteTitle(e.target.value)}
+                placeholder="Note title (optional — AI names it if blank)"
+                disabled={savingPaste}
+                className="min-h-10"
+              />
+              <Textarea
+                rows={4}
+                value={pasteContent}
+                onChange={(e) => setPasteContent(e.target.value)}
+                placeholder="Paste lecture notes, textbook excerpts, or key definitions here..."
+                disabled={savingPaste}
+              />
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  className="min-h-10"
+                  disabled={savingPaste || pasteContent.trim().length < 20}
+                >
+                  {savingPaste ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Analyzing…
+                    </>
+                  ) : (
+                    <>
+                      <NotebookPen className="h-4 w-4" />
+                      Save Study Notes
+                    </>
+                  )}
+                </Button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </section>
+
       {/* Quick Access Module Cards — 2x2 Grid on Mobile, 4 Columns on Desktop */}
       <section aria-label="Workspace quick tools" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {quickTools.map((tool) => {
@@ -414,7 +586,7 @@ export function WorkspaceOverviewSection({
                 ) : null}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                Analyze your uploaded notes, PDFs, slides, and links first so summaries, quizzes, flashcards, and mind maps stay tightly aligned.
+                Analyze your uploaded notes, images, videos, PDFs, slides, and YouTube links so summaries, quizzes, flashcards, and mind maps stay tightly aligned.
               </p>
             </div>
           </div>
@@ -483,7 +655,7 @@ export function WorkspaceOverviewSection({
         ) : (
           <div className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/60 px-4 py-4 text-xs text-muted">
             {notes.length === 0
-              ? "Add at least one file, image, web link, or pasted study material below to unlock Material Analysis and automatic summaries."
+              ? "Add at least one file, image, video, YouTube link, or pasted study material above to unlock Material Analysis and automatic summaries."
               : `You have ${notes.length} study material${notes.length === 1 ? "" : "s"} ready. Click "Analyze Materials" to map key concepts before generating quizzes, flashcards, or mind maps.`}
           </div>
         )}
@@ -529,175 +701,6 @@ export function WorkspaceOverviewSection({
             ) : null}
           </div>
         ) : null}
-      </section>
-
-      {/* Add Study Materials — 3-mode sliding switcher */}
-      <section className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted">
-              Upload an image, PDF, or document, paste any image/PDF/webpage link, or paste study text directly. StudyWeb analyzes the real content and auto-creates a workspace summary.
-            </p>
-          </div>
-
-          <SlidingTabs<MaterialInputTab>
-            layoutId="workspace-material-input-tab"
-            value={inputTab}
-            onChange={setInputTab}
-            size="sm"
-            ariaLabel="Material input mode"
-            items={[
-              { value: "file", label: "Upload File" },
-              { value: "url", label: "Paste URL" },
-              { value: "paste", label: "Paste Notes" },
-            ]}
-          />
-        </div>
-
-        <AnimatePresence mode="wait" initial={false}>
-          {inputTab === "file" ? (
-            <motion.div
-              key="file"
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col items-center justify-between rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-5 text-center sm:flex-row sm:text-left"
-            >
-              <div className="flex flex-col items-center gap-3 sm:flex-row">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-[var(--primary)] shadow-xs">
-                  <FileUp className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">Upload study file</h3>
-                  <p className="mt-0.5 text-xs text-muted">
-                    PDF, DOCX, PPTX, TXT, MD, or study photos (max 15 MB)
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 w-full sm:mt-0 sm:w-auto">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
-                  onChange={handleFileSelected}
-                />
-                <Button
-                  type="button"
-                  className="min-h-11 w-full sm:w-auto"
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {uploading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Extracting…
-                    </>
-                  ) : (
-                    <>
-                      <FileUp className="h-4 w-4" />
-                      Select &amp; Upload File
-                    </>
-                  )}
-                </Button>
-              </div>
-            </motion.div>
-          ) : inputTab === "url" ? (
-            <motion.form
-              key="url"
-              onSubmit={handleUrlSubmit}
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
-            >
-              <div className="flex items-center gap-2.5">
-                <LinkIcon className="h-4 w-4 text-[var(--primary)]" />
-                <h3 className="text-sm font-semibold text-foreground">Import &amp; Analyze Any Link</h3>
-              </div>
-              <p className="text-xs text-muted">
-                Paste a direct image link, PDF link, or webpage URL — StudyWeb inspects the image or page content and generates a grounded workspace summary.
-              </p>
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <Input
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="https://example.com/diagram.png or article URL"
-                  disabled={urlLoading}
-                  className="min-h-11 flex-1"
-                />
-                <Button
-                  type="submit"
-                  className="min-h-11 shrink-0"
-                  disabled={urlLoading || !urlInput.trim()}
-                >
-                  {urlLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Analyzing…
-                    </>
-                  ) : (
-                    <>
-                      <LinkIcon className="h-4 w-4" />
-                      Analyze &amp; Save Link
-                    </>
-                  )}
-                </Button>
-              </div>
-            </motion.form>
-          ) : (
-            <motion.form
-              key="paste"
-              onSubmit={handlePasteSubmit}
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-3 rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--rail-bg)]/45 p-4 sm:p-5"
-            >
-              <div className="flex items-center gap-2.5">
-                <NotebookPen className="h-4 w-4 text-[var(--primary)]" />
-                <h3 className="text-sm font-semibold text-foreground">Paste Study Notes</h3>
-              </div>
-              <Input
-                value={pasteTitle}
-                onChange={(e) => setPasteTitle(e.target.value)}
-                placeholder="Note title (e.g. Reaction Mechanisms Chapter 3)"
-                disabled={savingPaste}
-                className="min-h-10"
-              />
-              <Textarea
-                rows={4}
-                value={pasteContent}
-                onChange={(e) => setPasteContent(e.target.value)}
-                placeholder="Paste lecture notes, textbook excerpts, or key definitions here..."
-                disabled={savingPaste}
-              />
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  className="min-h-10"
-                  disabled={savingPaste || pasteContent.trim().length < 20}
-                >
-                  {savingPaste ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Saving…
-                    </>
-                  ) : (
-                    <>
-                      <NotebookPen className="h-4 w-4" />
-                      Save Study Notes
-                    </>
-                  )}
-                </Button>
-              </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
       </section>
 
       {/* Uploaded Materials & Instant AI Creation */}
@@ -804,7 +807,13 @@ export function WorkspaceOverviewSection({
 
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
                   <span className="truncate">
-                    {note.fileType} &middot; {note.pageCount} page{note.pageCount === 1 ? "" : "s"}
+                    {note.tags.includes("YouTube")
+                      ? "YouTube Video"
+                      : note.tags.includes("Video")
+                        ? "Video"
+                        : note.fileType}{" "}
+                    &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
+                    {note.pageCount === 1 ? "" : "s"}
                   </span>
                   <span className="shrink-0 tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
                 </div>

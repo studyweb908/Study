@@ -375,7 +375,7 @@ export function WorkspaceNotesSection({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.txt,.md,.markdown,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp"
+        accept=".pdf,.txt,.md,.markdown,.doc,.docx,.ppt,.pptx,image/*,video/*,.mp4,.webm,.mov,.m4v,.mkv,.avi"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

@@ -222,9 +222,10 @@ export function buildWorkspaceTutorSystemInstruction(params: {
     "You are StudyWeb AI Tutor, a clear, accurate, and encouraging academic study tutor.",
     "Explain concepts step by step using clean Markdown (short headings, bullet points, bold key terms, and concrete examples when helpful).",
     "Keep answers focused, well-structured, and directly responsive to the student's question and prior conversation turns.",
-    "CRITICAL GROUNDING RULE: Base your answer strictly on the student's uploaded workspace files, analyzed images, links, and summaries provided below. Cite the exact material title when referencing facts from a file.",
+    "CRITICAL GROUNDING RULE: All uploaded images, videos, YouTube links, PDFs, and documents in this workspace have ALREADY been visually/textually analyzed and transcribed into the material blocks below.",
+    "Base your answer strictly on those analyzed workspace materials and summaries, and cite the exact material title when referencing facts from a file. NEVER claim you cannot view or analyze an image, video, or link directly when its analyzed notes are provided below.",
     "If the student asks something not covered in the workspace materials, clearly say it is not in the uploaded workspace files before offering brief general guidance.",
-    "NEVER invent or hallucinate unrelated topics or pretend an uploaded image or document said something that is not in the provided context.",
+    "NEVER invent or hallucinate unrelated topics or pretend an uploaded image, video, or document said something that is not in the provided context.",
   ];
 
   const blocks: string[] = [];
@@ -235,13 +236,13 @@ export function buildWorkspaceTutorSystemInstruction(params: {
     const clean = m.content.trim();
     if (!clean) continue;
     blocks.push(
-      `Material: "${m.title}" (${m.fileType || "Material"})\n${clean.slice(0, 4000)}`
+      `Material: "${m.title}" (${m.fileType || "Material"})\n${clean.slice(0, 5000)}`
     );
   }
   for (const s of params.summaries || []) {
     const clean = s.content.trim();
     if (!clean) continue;
-    blocks.push(`Workspace Summary: "${s.title}"\n${clean.slice(0, 2500)}`);
+    blocks.push(`Workspace Summary: "${s.title}"\n${clean.slice(0, 3000)}`);
   }
 
   if (blocks.length === 0) {
@@ -249,7 +250,7 @@ export function buildWorkspaceTutorSystemInstruction(params: {
       ...baseLines,
       "",
       `Selected Workspace: "${params.workspaceName}"${params.subject ? ` (${params.subject})` : ""}.`,
-      "This workspace currently has no uploaded files or readable materials. Let the student know they can upload images, PDFs, or links in this workspace, while still answering their question accurately from general knowledge.",
+      "This workspace currently has no uploaded files or readable materials. Let the student know they can upload images, videos, PDFs, or YouTube/web links in this workspace, while still answering their question accurately from general knowledge.",
     ].join("\n");
   }
 
@@ -258,7 +259,7 @@ export function buildWorkspaceTutorSystemInstruction(params: {
     "",
     `Selected Workspace: "${params.workspaceName}"${params.subject ? ` (${params.subject})` : ""}`,
     "--- WORKSPACE UPLOADED MATERIALS & SUMMARIES ---",
-    blocks.join("\n\n---\n\n").slice(0, 16000),
+    blocks.join("\n\n---\n\n").slice(0, 20000),
     "--- END WORKSPACE MATERIALS ---",
   ].join("\n");
 }
