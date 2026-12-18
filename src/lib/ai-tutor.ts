@@ -216,7 +216,7 @@ export function buildWorkspaceTutorSystemInstruction(params: {
   subject?: string;
   analysisOverview?: string;
   materials: WorkspaceTutorMaterial[];
-  summaries?: { title: string; content: string }[];
+  summaries?: { title: string; format?: string; content: string }[];
 }): string {
   const baseLines = [
     "You are StudyWeb AI Tutor, a clear, accurate, and encouraging academic study tutor.",

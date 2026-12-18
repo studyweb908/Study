@@ -15,6 +15,7 @@ export type ChatThread = {
   workspaceId?: string;
   noteId?: string;
   messages: ChatMessage[];
+  createdAt?: string;
   updatedAt: string;
 };
 

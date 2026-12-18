@@ -501,7 +501,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
           unpdfText = extracted.text.replace(/\s+\n/g, "\n").trim();
         }
       } finally {
-        await pdfProxy.destroy?.().catch(() => {});
+        await pdfProxy.loadingTask?.destroy?.().catch(() => {});
       }
     } catch {
       // Fall back to multimodal PDF/image extraction below

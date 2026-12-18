@@ -425,10 +425,17 @@ export function getPricingPlans(): {
 }
 
 export function getSiteBaseUrl(): string {
-  return (
+  const raw =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
     process.env.CLIENT_URL?.trim() ||
     process.env.APP_URL?.trim() ||
-    "https://studyweb.app"
-  ).replace(/\/$/, "");
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
+    process.env.VERCEL_URL?.trim() ||
+    "https://studyweb.app";
+  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    return new URL(withProtocol).toString().replace(/\/$/, "");
+  } catch {
+    return "https://studyweb.app";
+  }
 }
