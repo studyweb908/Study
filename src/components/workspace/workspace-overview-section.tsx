@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
@@ -9,10 +9,12 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Eye,
   FileText,
   FileUp,
   GitBranch,
   HelpCircle,
+  Highlighter,
   Layers,
   Link as LinkIcon,
   Loader2,
@@ -28,6 +30,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
+import { WorkspaceMaterialViewerModal } from "@/components/workspace/workspace-material-viewer-modal";
 import {
   formatRelativeTime,
   getWorkspaceColor,
@@ -45,10 +48,14 @@ type MaterialInputTab = "file" | "url" | "paste";
 
 export function WorkspaceOverviewSection({
   data,
+  initialMaterialId,
+  onClearInitialMaterial,
   onNavigate,
   onWorkspaceMutated,
 }: {
   data: WorkspaceDetailPayload;
+  initialMaterialId?: string;
+  onClearInitialMaterial?: () => void;
   onNavigate: (section: WorkspaceResourceSection, resourceId?: string) => void;
   onWorkspaceMutated: () => Promise<void>;
 }) {
@@ -75,8 +82,20 @@ export function WorkspaceOverviewSection({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteTitle, setEditingNoteTitle] = useState("");
   const [renamingNote, setRenamingNote] = useState(false);
+  const [viewingNoteId, setViewingNoteId] = useState<string | null>(null);
   const [deleteNoteTarget, setDeleteNoteTarget] = useState<{ id: string; title: string } | null>(null);
   const [deletingNote, setDeletingNote] = useState(false);
+
+  const notesLookupKey = notes.map((n) => n.id).join(",");
+  useEffect(() => {
+    if (!initialMaterialId) return;
+    const ids = notesLookupKey ? notesLookupKey.split(",") : [];
+    if (ids.includes(initialMaterialId)) {
+      queueMicrotask(() => setViewingNoteId(initialMaterialId));
+    }
+  }, [initialMaterialId, notesLookupKey]);
+
+  const viewingNote = notes.find((n) => n.id === viewingNoteId) || null;
 
   const upcomingTasks = plannerTasks
     .filter((t) => t.status !== "Completed")
@@ -988,9 +1007,25 @@ export function WorkspaceOverviewSection({
                         <>
                           <div className="flex min-w-0 items-center gap-2">
                             <FileText className="h-4 w-4 shrink-0 text-muted" />
-                            <h3 className="truncate text-sm font-semibold text-foreground">{note.title}</h3>
+                            <button
+                              type="button"
+                              onClick={() => setViewingNoteId(note.id)}
+                              className="truncate text-left text-sm font-semibold text-foreground transition hover:text-[var(--primary)]"
+                            >
+                              {note.title}
+                            </button>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
+                            {(note.highlights?.length ?? 0) > 0 ? (
+                              <span
+                                data-testid={`material-highlight-count-${note.id}`}
+                                title={`${note.highlights!.length} inline highlights`}
+                                className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+                              >
+                                <Highlighter className="h-3 w-3" />
+                                {note.highlights!.length}
+                              </span>
+                            ) : null}
                             <button
                               type="button"
                               aria-label={`Rename ${note.title}`}
@@ -1032,27 +1067,40 @@ export function WorkspaceOverviewSection({
                       </span>
                       <span className="shrink-0 tabular-nums">&middot; {formatRelativeTime(note.updatedAt)}</span>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      data-testid={`generate-study-pack-${note.id}`}
-                      disabled={generatingPackNoteId !== null || generatingType !== null}
-                      onClick={() => void handleGenerateStudyPack(note.id, note.title)}
-                      className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
-                    >
-                      {generatingPackNoteId === note.id ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Building Pack…
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
-                          Study Pack
-                        </>
-                      )}
-                    </Button>
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        data-testid={`view-material-${note.id}`}
+                        onClick={() => setViewingNoteId(note.id)}
+                        className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        View &amp; Highlight
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid={`generate-study-pack-${note.id}`}
+                        disabled={generatingPackNoteId !== null || generatingType !== null}
+                        onClick={() => void handleGenerateStudyPack(note.id, note.title)}
+                        className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+                      >
+                        {generatingPackNoteId === note.id ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Building Pack…
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
+                            Study Pack
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               );
@@ -1060,6 +1108,22 @@ export function WorkspaceOverviewSection({
           </div>
         )}
       </section>
+
+      <WorkspaceMaterialViewerModal
+        open={Boolean(viewingNote)}
+        workspaceId={workspace.id}
+        note={viewingNote}
+        onClose={() => {
+          setViewingNoteId(null);
+          onClearInitialMaterial?.();
+        }}
+        onWorkspaceMutated={onWorkspaceMutated}
+        onFlashcardsGenerated={(deckId) => {
+          setViewingNoteId(null);
+          onClearInitialMaterial?.();
+          onNavigate("flashcards", deckId);
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteNoteTarget)}

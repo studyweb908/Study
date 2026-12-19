@@ -9,6 +9,9 @@ import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
 import { buildStudyQueue, type UnifiedStudyQueue } from "@/lib/spaced-repetition";
 import { computeWeakTopics } from "@/lib/weak-topics";
+import { searchAcrossWorkspaces } from "@/lib/global-search";
+import { sanitizeHighlights } from "@/lib/material-highlights";
+import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
@@ -55,6 +58,7 @@ import {
   type WorkspaceFlashcardItem,
   type WorkspaceHistoryEntry,
   type WorkspaceIconKey,
+  type WorkspaceMaterialHighlight,
   type WorkspaceMindMapNode,
   type WorkspaceMindMapRecord,
   type WorkspaceNoteRecord,
@@ -77,6 +81,7 @@ type NoteMeta = {
   pinned: boolean;
   favorite: boolean;
   tags: string[];
+  highlights?: WorkspaceMaterialHighlight[];
   updatedAt: string;
 };
 
@@ -787,6 +792,7 @@ function hydrateWorkspaceData(
         pinned: Boolean(meta?.pinned),
         favorite: Boolean(meta?.favorite),
         tags: Array.isArray(meta?.tags) ? meta.tags : [],
+        highlights: Array.isArray(meta?.highlights) ? meta.highlights : [],
         createdAt: n.createdAt,
         updatedAt: meta?.updatedAt || n.createdAt,
       };
@@ -1437,6 +1443,22 @@ export async function handleWorkspaceRequest(
         overview,
         workspaces: filtered,
         subjects,
+      });
+    }
+
+    // GET /api/workspaces/search?q=... — Cross-workspace global search across files, highlights, cards, summaries, quizzes
+    if (wsId === "search" && !section && method === "GET") {
+      const q = (req.nextUrl.searchParams.get("q") || "").trim();
+      if (q.length < 2) {
+        return NextResponse.json({ success: true, query: q, total: 0, results: [] });
+      }
+      const allDetails = envelope.workspaces.map((w) => hydrateWorkspaceData(w, loaded));
+      const results = searchAcrossWorkspaces(allDetails, q, { limit: 35 });
+      return NextResponse.json({
+        success: true,
+        query: q,
+        total: results.length,
+        results,
       });
     }
 
@@ -3082,6 +3104,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           pinned?: boolean;
           favorite?: boolean;
           tags?: string[];
+          highlights?: WorkspaceMaterialHighlight[];
           recordHistory?: boolean;
         }>(req);
 
@@ -3113,6 +3136,9 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           meta.tags = [
             ...new Set(body.tags.map((t) => String(t).trim()).filter(Boolean)),
           ].slice(0, 12);
+        }
+        if (Array.isArray(body.highlights)) {
+          meta.highlights = sanitizeHighlights(body.highlights);
         }
 
         if (titleChanged) {
@@ -3167,6 +3193,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           pinned: meta.pinned,
           favorite: meta.favorite,
           tags: meta.tags,
+          highlights: Array.isArray(meta.highlights) ? meta.highlights : [],
           createdAt: updated.createdAt,
           updatedAt: now,
         };
@@ -3553,13 +3580,20 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
 
         const { answers = [] } = await readJsonBody<{ answers?: string[] }>(req);
         const results = meta.questions.map((q, index) => {
-          const graded = gradeWorkspaceQuestion(q, answers[index] || "");
+          const userAns = String(answers[index] || "");
+          const graded = gradeWorkspaceQuestion(q, userAns);
           return {
             index,
             correct: graded.correct,
             points: graded.points,
             expected: q.answer,
-            explanation: q.explanation,
+            explanation: buildMistakeExplanationSummary({
+              prompt: q.prompt,
+              userAnswer: userAns,
+              expectedAnswer: q.answer,
+              explanation: q.explanation,
+              points: graded.points,
+            }),
           };
         });
         const correctCount = results.filter((r) => r.correct).length;
@@ -3595,6 +3629,158 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
         await db.addActivity(user.id, "Completed quiz", `${dbQuiz.title} (${score}%)`);
 
         return NextResponse.json({ success: true, attempt });
+      }
+
+      // POST /api/workspaces/:id/quizzes/:quizId/retest — Follow-up retest targeting missed questions
+      if (itemId && action === "retest" && method === "POST") {
+        const meta = envelope.quizMeta[itemId];
+        if (!meta || meta.workspaceId !== workspace.id) {
+          return NextResponse.json({ success: false, message: "Quiz not found." }, { status: 404 });
+        }
+        const dbQuiz = await db.getQuiz(itemId, user.id);
+        if (!dbQuiz) {
+          return NextResponse.json({ success: false, message: "Quiz not found." }, { status: 404 });
+        }
+
+        const body = await readJsonBody<{
+          missedItems?: { prompt?: string; userAnswer?: string; expectedAnswer?: string }[];
+        }>(req);
+
+        const latestAttempt = meta.attempts[0];
+        const fallbackMissed = latestAttempt
+          ? meta.questions
+              .map((q, idx) => {
+                const res = latestAttempt.results.find((r) => r.index === idx);
+                if (!res || res.correct) return null;
+                return {
+                  prompt: q.prompt,
+                  userAnswer: latestAttempt.answers[idx] || "",
+                  expectedAnswer: res.expected || q.answer,
+                };
+              })
+              .filter(
+                (item): item is { prompt: string; userAnswer: string; expectedAnswer: string } =>
+                  Boolean(item)
+              )
+          : [];
+
+        const missedList =
+          Array.isArray(body.missedItems) && body.missedItems.length > 0
+            ? body.missedItems
+                .filter((m) => m && typeof m.prompt === "string" && m.prompt.trim())
+                .map((m) => ({
+                  prompt: m.prompt!.trim().slice(0, 400),
+                  userAnswer: String(m.userAnswer || "").trim().slice(0, 300),
+                  expectedAnswer: String(m.expectedAnswer || "").trim().slice(0, 300),
+                }))
+            : fallbackMissed;
+
+        if (missedList.length === 0) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "No missed questions found to retest. Complete an attempt first.",
+            },
+            { status: 400 }
+          );
+        }
+
+        const detail = hydrateWorkspaceData(workspace, loaded);
+        const { sourceText } = resolveWorkspaceSourceContext(detail, {
+          noteIds: meta.sourceNoteId ? [meta.sourceNoteId] : undefined,
+          summaryId: meta.sourceSummaryId,
+        });
+        const targetCount = Math.max(3, Math.min(6, missedList.length + 1));
+        const difficulty: "Easy" | "Medium" | "Hard" =
+          dbQuiz.difficulty === "Hard" ? "Medium" : dbQuiz.difficulty === "Easy" ? "Easy" : "Medium";
+
+        const missedContext = missedList
+          .map(
+            (m, idx) =>
+              `${idx + 1}. Missed Question: ${m.prompt}\n   Student answered: ${m.userAnswer || "(blank)"}\n   Expected answer: ${m.expectedAnswer}`
+          )
+          .join("\n\n");
+
+        const ai = await callWorkspaceAiJson<{
+          title?: string;
+          questions?: {
+            type?: string;
+            prompt?: string;
+            options?: string[];
+            answer?: string;
+            explanation?: string;
+          }[];
+        }>(
+          `You are StudyWeb's remediation quiz coach. Create ${targetCount} targeted follow-up retest questions (${difficulty} level) specifically testing the concepts the student missed below.
+Rules:
+- Never copy-paste the original prompt verbatim; ask from a fresh conceptual or applied angle so you verify real understanding.
+- Allowed types: mcq, true_false, fill_blank, short, conceptual.
+- For "mcq", include 4 distinct options and set "answer" to the exact verbatim option string.
+- For "true_false", include ["True", "False"] and set "answer" to "True" or "False".
+- Include a crisp 1-2 sentence "explanation" addressing the common misconception.
+Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "answer", "explanation"}]}`,
+          `Missed Questions to Retest:\n${missedContext}\n\n---\n\nWorkspace Material:\n${sourceText.slice(0, 14000)}`,
+          2600,
+          { thinkingLevel: "medium" }
+        );
+
+        const validQuestions = normalizeAiQuizQuestions(ai.questions, targetCount);
+        if (validQuestions.length === 0) {
+          throw new WorkspaceAiError(
+            502,
+            "Could not generate follow-up retest questions right now. Please retry."
+          );
+        }
+
+        const retestTitle = (
+          ai.title?.trim() || `Retest: ${dbQuiz.title.replace(/^Retest:\s*/i, "")}`
+        ).slice(0, 160);
+        const created = await db.createQuiz({
+          userId: user.id,
+          noteId: meta.sourceNoteId,
+          title: retestTitle,
+          difficulty,
+          questions: validQuestions.map((q) => ({
+            type: q.type,
+            prompt: q.prompt,
+            options: q.options,
+            answer: q.answer,
+            explanation: q.explanation,
+          })),
+        });
+        const now = new Date().toISOString();
+        envelope.quizMeta[created._id] = {
+          workspaceId: workspace.id,
+          sourceNoteId: meta.sourceNoteId,
+          sourceSummaryId: meta.sourceSummaryId,
+          questions: validQuestions,
+          attempts: [],
+          updatedAt: now,
+        };
+        pushHistory(envelope, {
+          workspaceId: workspace.id,
+          activityType: "quiz_created",
+          title: created.title,
+          action: "Missed-question retest created",
+          resourceType: "quizzes",
+          resourceId: created._id,
+        });
+        await saveEnvelope(db, user, envelope);
+        await safeAddActivity(db, user.id, "Created retest quiz", `${workspace.name}: ${created.title}`);
+
+        const quiz: WorkspaceQuizRecord = {
+          id: created._id,
+          workspaceId: workspace.id,
+          sourceNoteId: meta.sourceNoteId,
+          sourceSummaryId: meta.sourceSummaryId,
+          title: created.title,
+          difficulty,
+          questions: validQuestions,
+          attempts: [],
+          createdAt: created.createdAt,
+          updatedAt: now,
+        };
+        return NextResponse.json({ success: true, quiz }, { status: 201 });
       }
 
       // DELETE /api/workspaces/:id/quizzes/:quizId

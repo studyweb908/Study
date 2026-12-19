@@ -1,7 +1,7 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, use, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -54,20 +54,37 @@ const PRIMARY_TABS: {
   { value: "history", label: "History", icon: History },
 ];
 
-export default function WorkspaceDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = use(params);
+const VALID_TAB_VALUES = new Set<WorkspaceResourceSection>([
+  "overview",
+  "notes",
+  "summaries",
+  "quizzes",
+  "flashcards",
+  "mind-maps",
+  "planner",
+  "progress",
+  "history",
+]);
+
+function WorkspaceDetailContent({ id }: { id: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab") as WorkspaceResourceSection | null;
+  const itemParam = searchParams.get("item") || undefined;
+  const materialParam = searchParams.get("material") || undefined;
 
   const [data, setData] = useState<WorkspaceDetailPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<WorkspaceResourceSection>("overview");
+  const [activeTab, setActiveTab] = useState<WorkspaceResourceSection>(() => {
+    if (tabParam && VALID_TAB_VALUES.has(tabParam)) {
+      return tabParam === "notes" ? "overview" : tabParam;
+    }
+    return "overview";
+  });
   const [tabDirection, setTabDirection] = useState(1);
-  const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(undefined);
+  const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(itemParam);
+  const [urlMaterialId, setUrlMaterialId] = useState<string | undefined>(materialParam);
   const [prefillSource, setPrefillSource] = useState<{
     noteId?: string;
     summaryId?: string;
@@ -92,6 +109,30 @@ export default function WorkspaceDetailPage({
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!tabParam && !itemParam && !materialParam) return;
+    queueMicrotask(() => {
+      if (tabParam && VALID_TAB_VALUES.has(tabParam)) {
+        setActiveTab(tabParam === "notes" ? "overview" : tabParam);
+      } else if (materialParam) {
+        setActiveTab("overview");
+      }
+      if (itemParam) {
+        setSelectedResourceId(itemParam);
+      }
+      if (materialParam) {
+        setUrlMaterialId(materialParam);
+      }
+    });
+  }, [tabParam, itemParam, materialParam]);
+
+  const clearInitialMaterial = useCallback(() => {
+    setUrlMaterialId(undefined);
+    if (materialParam) {
+      router.replace(`/workspace/${id}`, { scroll: false });
+    }
+  }, [id, materialParam, router]);
 
   const switchTab = useCallback(
     (next: WorkspaceResourceSection, resourceId?: string) => {
@@ -299,6 +340,8 @@ export default function WorkspaceDetailPage({
               {activeTab === "overview" ? (
                 <WorkspaceOverviewSection
                   data={data}
+                  initialMaterialId={urlMaterialId}
+                  onClearInitialMaterial={clearInitialMaterial}
                   onNavigate={switchTab}
                   onWorkspaceMutated={loadWorkspace}
                 />
@@ -414,5 +457,24 @@ export default function WorkspaceDetailPage({
         onCancel={() => setDeleteOpen(false)}
       />
     </PageShell>
+  );
+}
+
+export default function WorkspaceDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  return (
+    <Suspense
+      fallback={
+        <PageShell inset header={<TopBar title="Workspace" subtitle="Loading workspace…" />}>
+          <div className="py-16 text-center text-sm text-muted">Loading workspace…</div>
+        </PageShell>
+      }
+    >
+      <WorkspaceDetailContent id={id} />
+    </Suspense>
   );
 }

@@ -50,6 +50,7 @@ import {
 } from "@/lib/server-ai";
 import { gradeQuizAnswer } from "@/lib/study-validation";
 import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
+import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -1162,7 +1163,13 @@ async function handleRequest(
             correct: graded.correct,
             points: graded.points,
             expected,
-            explanation: q.explanation,
+            explanation: buildMistakeExplanationSummary({
+              prompt: q.prompt,
+              userAnswer: submitted,
+              expectedAnswer: expected,
+              explanation: q.explanation,
+              points: graded.points,
+            }),
           };
         });
         const totalPoints = results.reduce((sum, r) => sum + r.points, 0);
@@ -2077,6 +2084,7 @@ Rules:
           topic?: string;
           workspaceId?: string;
           score?: number;
+          missedItems?: { prompt?: string; userAnswer?: string; expectedAnswer?: string }[];
         };
 
         const sourceQuiz = body.quizId ? await db.getQuiz(body.quizId, user.id) : null;
@@ -2137,7 +2145,19 @@ Rules:
             `Student's latest quiz score on this topic: ${Math.round(latestScore)}%. Focus on reinforcing fundamentals and clearing misconceptions.`
           );
         }
-        if (mappedInfo?.missedPrompts?.length) {
+        const explicitMissed = Array.isArray(body.missedItems)
+          ? body.missedItems.filter((m) => m && typeof m.prompt === "string" && m.prompt.trim())
+          : [];
+        if (explicitMissed.length > 0) {
+          sourceBlocks.push(
+            `Exact Missed Questions to Retest (write fresh follow-up questions testing these misconceptions):\n${explicitMissed
+              .map(
+                (m, idx) =>
+                  `${idx + 1}. Prompt: ${m.prompt!.trim()}\n   Student answered: ${String(m.userAnswer || "(blank)").trim()}\n   Expected answer: ${String(m.expectedAnswer || "").trim()}`
+              )
+              .join("\n\n")}`
+          );
+        } else if (mappedInfo?.missedPrompts?.length) {
           sourceBlocks.push(
             `Previously missed questions to target:\n${mappedInfo.missedPrompts
               .map((p) => `- ${p}`)

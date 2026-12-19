@@ -13,6 +13,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Target,
   Trash2,
   Trophy,
   X,
@@ -27,6 +28,7 @@ import { formatRelativeTime } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
 import { loadChatThreads } from "@/lib/chat-history";
 import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
+import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
 import {
   QUIZ_QUESTION_TYPES,
   type QuizQuestionType,
@@ -156,6 +158,8 @@ export function WorkspaceQuizzesSection({
   const [showPerformanceOverlay, setShowPerformanceOverlay] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<WorkspaceQuizRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [retestingMissed, setRetestingMissed] = useState(false);
+  const [retestError, setRetestError] = useState("");
 
   const notesIdKey = notes.map((n) => n.id).join(",");
 
@@ -192,6 +196,15 @@ export function WorkspaceQuizzesSection({
     () => quizzes.find((q) => q.id === activeQuizId) || quizzes[0] || null,
     [quizzes, activeQuizId]
   );
+
+  const missedItems = useMemo(() => {
+    if (!activeQuiz || !reviewAttempt) return [];
+    return extractMissedQuizItems(
+      activeQuiz.questions,
+      reviewAttempt.answers,
+      reviewAttempt.results
+    );
+  }, [activeQuiz, reviewAttempt]);
 
   const selectQuiz = (quizId: string) => {
     setActiveQuizId(quizId);
@@ -379,6 +392,36 @@ export function WorkspaceQuizzesSection({
     setReviewAttempt(null);
     setShowPerformanceOverlay(false);
     setSubmitError("");
+    setRetestError("");
+  };
+
+  const handleRetestMissed = async () => {
+    if (!activeQuiz || missedItems.length === 0 || retestingMissed) return;
+    setRetestingMissed(true);
+    setRetestError("");
+    try {
+      const res = await workspacesApi.retestMissedQuestions(
+        workspaceId,
+        activeQuiz.id,
+        missedItems.map((m) => ({
+          prompt: m.prompt,
+          userAnswer: m.userAnswer,
+          expectedAnswer: m.expectedAnswer,
+        }))
+      );
+      await onWorkspaceMutated();
+      setActiveQuizId(res.quiz.id);
+      setAnswers({});
+      setMatchSelections({});
+      setReviewAttempt(null);
+      setShowPerformanceOverlay(false);
+    } catch (err) {
+      setRetestError(
+        err instanceof Error ? err.message : "Could not generate follow-up retest questions."
+      );
+    } finally {
+      setRetestingMissed(false);
+    }
   };
 
   const handleDeleteQuiz = async () => {
@@ -947,6 +990,25 @@ export function WorkspaceQuizzesSection({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {reviewAttempt ? (
                     <>
+                      {missedItems.length > 0 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          data-testid="workspace-quiz-retest-missed-button"
+                          disabled={retestingMissed}
+                          onClick={() => void handleRetestMissed()}
+                        >
+                          {retestingMissed ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Building Retest…
+                            </>
+                          ) : (
+                            <>
+                              <Target className="h-3.5 w-3.5" /> Retest Missed ({missedItems.length})
+                            </>
+                          )}
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         size="sm"
@@ -980,6 +1042,21 @@ export function WorkspaceQuizzesSection({
                 </div>
               </div>
 
+              {retestError ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                  <span>{retestError}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={retestingMissed}
+                    onClick={() => void handleRetestMissed()}
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retry
+                  </Button>
+                </div>
+              ) : null}
+
               {/* Score Summary Banner if Reviewing an Attempt */}
               {reviewAttempt ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4">
@@ -993,26 +1070,43 @@ export function WorkspaceQuizzesSection({
                       </p>
                       <p className="text-xs text-muted">
                         Completed {formatRelativeTime(reviewAttempt.takenAt)}
+                        {missedItems.length > 0
+                          ? ` · ${missedItems.length} missed question${missedItems.length === 1 ? "" : "s"} ready for follow-up retest`
+                          : ""}
                       </p>
                     </div>
                   </div>
-                  {activeQuiz.attempts.length > 1 ? (
-                    <select
-                      value={reviewAttempt.id}
-                      onChange={(e) => {
-                        const found = activeQuiz.attempts.find((a) => a.id === e.target.value);
-                        if (found) setReviewAttempt(found);
-                      }}
-                      aria-label="Select attempt to review"
-                      className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 text-xs text-foreground"
-                    >
-                      {activeQuiz.attempts.map((a, idx) => (
-                        <option key={a.id} value={a.id}>
-                          Attempt #{activeQuiz.attempts.length - idx} — {a.score}%
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {missedItems.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={retestingMissed}
+                        onClick={() => void handleRetestMissed()}
+                      >
+                        <Target className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        Retest Missed ({missedItems.length})
+                      </Button>
+                    ) : null}
+                    {activeQuiz.attempts.length > 1 ? (
+                      <select
+                        value={reviewAttempt.id}
+                        onChange={(e) => {
+                          const found = activeQuiz.attempts.find((a) => a.id === e.target.value);
+                          if (found) setReviewAttempt(found);
+                        }}
+                        aria-label="Select attempt to review"
+                        className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 text-xs text-foreground"
+                      >
+                        {activeQuiz.attempts.map((a, idx) => (
+                          <option key={a.id} value={a.id}>
+                            Attempt #{activeQuiz.attempts.length - idx} — {a.score}%
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 
@@ -1138,12 +1232,26 @@ export function WorkspaceQuizzesSection({
                       </div>
 
                       {res ? (
-                        <div className="mt-3 space-y-1 border-t border-[var(--panel-divider)] pt-2.5 text-xs">
+                        <div className="mt-3 space-y-2 border-t border-[var(--panel-divider)] pt-2.5 text-xs">
                           <p className="text-foreground">
                             <span className="font-semibold">Expected answer: </span>
                             {res.expected}
                           </p>
-                          {res.explanation || q.explanation ? (
+                          {!res.correct ? (
+                            <div
+                              data-testid={`workspace-quiz-mistake-explanation-${idx}`}
+                              className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 leading-relaxed text-foreground"
+                            >
+                              <span className="font-semibold">Mistake explanation: </span>
+                              {buildMistakeExplanationSummary({
+                                prompt: q.prompt,
+                                userAnswer: currentAns,
+                                expectedAnswer: res.expected,
+                                explanation: res.explanation || q.explanation,
+                                points: res.points,
+                              })}
+                            </div>
+                          ) : res.explanation || q.explanation ? (
                             <p className="text-muted">
                               <span className="font-semibold text-foreground">Explanation: </span>
                               {res.explanation || q.explanation}

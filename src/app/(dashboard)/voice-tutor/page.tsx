@@ -12,6 +12,8 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Pause,
+  Radio,
   RotateCcw,
   Send,
   Sparkles,
@@ -26,6 +28,11 @@ import { Button } from "@/components/ui/button";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { aiApi, workspacesApi } from "@/lib/api";
+import {
+  HANDS_FREE_RESUME_DELAY_MS,
+  canResumeHandsFreeListening,
+  shouldAutoSubmitSpeech,
+} from "@/lib/voice-tutor-flow";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import { cn } from "@/lib/utils";
 
@@ -110,17 +117,35 @@ async function blobToWav(blob: Blob): Promise<Blob> {
   }
 }
 
-function speakText(text: string) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+function speakText(text: string, onEnd?: () => void) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return;
+  }
   const clean = text.replace(/[#*_`]/g, "").trim().slice(0, 600);
-  if (!clean) return;
+  if (!clean) {
+    onEnd?.();
+    return;
+  }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(clean);
   utter.rate = 1;
   const voices = window.speechSynthesis.getVoices();
   const preferred = voices.find((v) => /^en/i.test(v.lang));
   if (preferred) utter.voice = preferred;
-  window.speechSynthesis.speak(utter);
+  let completed = false;
+  const finish = () => {
+    if (completed) return;
+    completed = true;
+    onEnd?.();
+  };
+  utter.onend = finish;
+  utter.onerror = finish;
+  try {
+    window.speechSynthesis.speak(utter);
+  } catch {
+    finish();
+  }
 }
 
 function isWeakTranscript(text: string) {
@@ -142,6 +167,9 @@ function VoiceTutorContent() {
   const [phase, setPhase] = useState<Phase>("ready");
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState(false);
+  const [continuousMode, setContinuousMode] = useState(false);
+  const [speakingReply, setSpeakingReply] = useState(false);
+  const [turnCount, setTurnCount] = useState(0);
   const [status, setStatus] = useState(
     "Press Start listening, speak your question, then press Stop."
   );
@@ -168,6 +196,14 @@ function VoiceTutorContent() {
   const listeningRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const liveSpeechRef = useRef("");
+  const continuousModeRef = useRef(false);
+  const speechActivityRef = useRef(false);
+  const lastSpeechAtRef = useRef(0);
+  const autoSubmittingRef = useRef(false);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const conversationHistoryRef = useRef<{ role: "user" | "assistant"; content: string }[]>([]);
+  const startRecordingRef = useRef<(() => Promise<void>) | null>(null);
+  const stopAndAskRef = useRef<(() => Promise<void>) | null>(null);
 
   const stopLevelMeter = useCallback(() => {
     if (levelRafRef.current != null) {
@@ -217,6 +253,11 @@ function VoiceTutorContent() {
     return () => {
       mountedRef.current = false;
       listeningRef.current = false;
+      continuousModeRef.current = false;
+      if (resumeTimerRef.current) {
+        clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
       stopLevelMeter();
       try {
         recognitionRef.current?.abort();
@@ -256,7 +297,27 @@ function VoiceTutorContent() {
           peakLevelRef.current = rms;
           setPeakLevel(rms);
         }
+        const now = Date.now();
+        if (rms > 0.025) {
+          speechActivityRef.current = true;
+          lastSpeechAtRef.current = now;
+        }
         setLevel(rms);
+        if (
+          shouldAutoSubmitSpeech({
+            continuousMode: continuousModeRef.current,
+            isListening: listeningRef.current,
+            isAsking: askingRef.current || autoSubmittingRef.current,
+            elapsedMs: now - recordStartedAtRef.current,
+            silentMs: now - lastSpeechAtRef.current,
+            hasSpeechActivity: speechActivityRef.current,
+            liveTranscript: liveSpeechRef.current,
+          })
+        ) {
+          autoSubmittingRef.current = true;
+          void stopAndAskRef.current?.();
+          return;
+        }
         levelRafRef.current = requestAnimationFrame(tick);
       };
       void ctx.resume();
@@ -293,8 +354,14 @@ function VoiceTutorContent() {
       liveSpeechRef.current = finalText;
       const next = `${finalText} ${interim}`.replace(/\s+/g, " ").trim();
       if (next) {
+        speechActivityRef.current = true;
+        lastSpeechAtRef.current = Date.now();
         setTranscript(next);
-        setStatus("Speech detected — keep talking, then press Stop.");
+        setStatus(
+          continuousModeRef.current
+            ? "Speech detected — pause briefly to send automatically."
+            : "Speech detected — keep talking, then press Stop."
+        );
       }
     };
     recognition.onerror = () => {};
@@ -321,15 +388,56 @@ function VoiceTutorContent() {
       setSources([]);
       setStatus("Preparing a clear explanation…");
       try {
-        const { reply: aiReply, sources: aiSources } = await aiApi.chat(question, {
-          workspaceId: workspaceId || undefined,
-        });
+        const { reply: aiReply, sources: aiSources } = await aiApi.chat(
+          question,
+          { workspaceId: workspaceId || undefined },
+          conversationHistoryRef.current.slice(-8)
+        );
         if (!mountedRef.current) return;
-        setReply(aiReply || "No reply received.");
+        const cleanReply = aiReply || "No reply received.";
+        conversationHistoryRef.current = [
+          ...conversationHistoryRef.current,
+          { role: "user" as const, content: question },
+          { role: "assistant" as const, content: cleanReply },
+        ].slice(-12);
+        setTurnCount((n) => n + 1);
+        setReply(cleanReply);
         setSources(aiSources || []);
         setPhase("done");
-        setStatus("Answer ready — listen or read below.");
-        speakText(aiReply || "");
+        setSpeakingReply(true);
+        setStatus(
+          continuousModeRef.current
+            ? "Speaking reply — will resume listening automatically."
+            : "Answer ready — listen or read below."
+        );
+        speakText(cleanReply, () => {
+          if (!mountedRef.current) return;
+          setSpeakingReply(false);
+          if (
+            canResumeHandsFreeListening({
+              continuousMode: continuousModeRef.current,
+              mounted: mountedRef.current,
+              isAsking: askingRef.current,
+              isListening: listeningRef.current,
+              hasError: false,
+            })
+          ) {
+            if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+            resumeTimerRef.current = setTimeout(() => {
+              if (
+                canResumeHandsFreeListening({
+                  continuousMode: continuousModeRef.current,
+                  mounted: mountedRef.current,
+                  isAsking: askingRef.current,
+                  isListening: listeningRef.current,
+                  hasError: false,
+                })
+              ) {
+                void startRecordingRef.current?.();
+              }
+            }, HANDS_FREE_RESUME_DELAY_MS);
+          }
+        });
       } catch (e) {
         if (!mountedRef.current) return;
         setError(e instanceof Error ? e.message : "Voice tutor failed");
@@ -344,12 +452,20 @@ function VoiceTutorContent() {
   );
 
   async function startRecording() {
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
     setError("");
     setReply("");
     setSources([]);
     setTranscript("");
     liveSpeechRef.current = "";
+    speechActivityRef.current = false;
+    autoSubmittingRef.current = false;
+    lastSpeechAtRef.current = Date.now();
     chunksRef.current = [];
+    setSpeakingReply(false);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 
     let stream: MediaStream;
@@ -363,6 +479,8 @@ function VoiceTutorContent() {
         },
       });
     } catch {
+      continuousModeRef.current = false;
+      setContinuousMode(false);
       setError("Microphone permission denied. Allow mic access for this site and try again.");
       setPhase("error");
       setStatus("Microphone permission required");
@@ -381,6 +499,8 @@ function VoiceTutorContent() {
         recorder = new MediaRecorder(stream);
       } catch {
         stream.getTracks().forEach((t) => t.stop());
+        continuousModeRef.current = false;
+        setContinuousMode(false);
         setError("Recording is not supported in this browser. Type your question below.");
         setPhase("error");
         return;
@@ -392,22 +512,28 @@ function VoiceTutorContent() {
     };
     mediaRecorderRef.current = recorder;
     recorder.start(250);
-    startLevelMeter(stream);
-    startBrowserSpeech();
     listeningRef.current = true;
     recordStartedAtRef.current = Date.now();
+    lastSpeechAtRef.current = Date.now();
+    startLevelMeter(stream);
+    startBrowserSpeech();
     setRecordMs(0);
     recordTimerRef.current = setInterval(() => {
       setRecordMs(Date.now() - recordStartedAtRef.current);
     }, 200);
     setListening(true);
     setPhase("listening");
-    setStatus("Mic is active — speak your full question, then press Stop.");
+    setStatus(
+      continuousModeRef.current
+        ? "Hands-free active — speak now, pause 1.6s when finished."
+        : "Mic is active — speak your full question, then press Stop."
+    );
   }
 
   async function stopRecordingAndAsk() {
     const elapsed = Date.now() - recordStartedAtRef.current;
     if (elapsed < 1500) {
+      autoSubmittingRef.current = false;
       setError("Keep speaking a bit longer, then press Stop.");
       return;
     }
@@ -465,6 +591,8 @@ function VoiceTutorContent() {
 
     if (!audioBlob) {
       setPending(false);
+      continuousModeRef.current = false;
+      setContinuousMode(false);
       setError("No usable audio was recorded. Allow the mic, speak clearly, then Stop.");
       setPhase("error");
       setStatus("No audio captured — try again.");
@@ -520,6 +648,50 @@ function VoiceTutorContent() {
       setStatus("Could not transcribe audio.");
       setPending(false);
     }
+  }
+
+  useEffect(() => {
+    startRecordingRef.current = startRecording;
+    stopAndAskRef.current = stopRecordingAndAsk;
+  });
+
+  function stopContinuousLoop() {
+    continuousModeRef.current = false;
+    setContinuousMode(false);
+    setSpeakingReply(false);
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (listeningRef.current) {
+      listeningRef.current = false;
+      setListening(false);
+      stopLevelMeter();
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
+      try {
+        mediaRecorderRef.current?.stop();
+      } catch {}
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      setPhase("ready");
+    }
+    setStatus("Hands-free loop paused. Press Start listening or re-enable anytime.");
+  }
+
+  function toggleContinuousMode() {
+    if (continuousModeRef.current) {
+      stopContinuousLoop();
+      return;
+    }
+    continuousModeRef.current = true;
+    setContinuousMode(true);
+    setStatus("Hands-free Continuous mode ON — speak naturally; pauses auto-send and auto-resume.");
   }
 
   async function toggleListen() {
@@ -606,7 +778,39 @@ function VoiceTutorContent() {
                   )}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={continuousMode}
+                  data-testid="voice-continuous-toggle"
+                  onClick={toggleContinuousMode}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition",
+                    continuousMode
+                      ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                      : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
+                  )}
+                >
+                  <Radio className={cn("h-3.5 w-3.5", continuousMode ? "animate-pulse" : "")} />
+                  <span>Hands-free Continuous</span>
+                  <span className="font-mono text-[10px] opacity-85">
+                    {continuousMode ? "ON" : "OFF"}
+                  </span>
+                </button>
+                {continuousMode ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="voice-continuous-stop"
+                    onClick={stopContinuousLoop}
+                    className="h-8 gap-1 px-2.5 text-xs"
+                  >
+                    <Pause className="h-3.5 w-3.5" />
+                    Pause Loop
+                  </Button>
+                ) : null}
                 {selectedWorkspace ? (
                   <Link
                     href={`/workspace/${selectedWorkspace.id}`}
@@ -632,6 +836,23 @@ function VoiceTutorContent() {
                 </Button>
               </div>
             </div>
+            {continuousMode || turnCount > 0 ? (
+              <div
+                data-testid="voice-continuous-banner"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-2.5 text-[11px] text-muted"
+              >
+                <span>
+                  {continuousMode
+                    ? speakingReply
+                      ? "Speaking reply — will resume listening automatically right after."
+                      : "Hands-free turn-taking active: speak, pause 1.6s to auto-send, and keep talking."
+                    : "Conversation turn history preserved for follow-up questions."}
+                </span>
+                <span className="font-mono font-semibold text-foreground">
+                  {turnCount} {turnCount === 1 ? "turn" : "turns"}
+                </span>
+              </div>
+            ) : null}
           </GlassCard>
 
           {error ? (

@@ -73,6 +73,16 @@ export type WorkspaceRecord = {
   updatedAt: string;
 };
 
+export type WorkspaceHighlightColor = "amber" | "blue" | "emerald" | "violet";
+
+export type WorkspaceMaterialHighlight = {
+  id: string;
+  quote: string;
+  color: WorkspaceHighlightColor;
+  note: string;
+  createdAt: string;
+};
+
 export type WorkspaceNoteRecord = {
   id: string;
   workspaceId: string;
@@ -85,6 +95,7 @@ export type WorkspaceNoteRecord = {
   pinned: boolean;
   favorite: boolean;
   tags: string[];
+  highlights?: WorkspaceMaterialHighlight[];
   createdAt: string;
   updatedAt: string;
 };

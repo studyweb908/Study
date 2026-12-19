@@ -9,6 +9,7 @@ import type {
   WorkspaceFlashcardDeck,
   WorkspaceFlashcardItem,
   WorkspaceIconKey,
+  WorkspaceMaterialHighlight,
   WorkspaceMindMapNode,
   WorkspaceMindMapRecord,
   WorkspaceNoteRecord,
@@ -21,6 +22,9 @@ import type {
   WorkspaceTaskPriority,
   WorkspaceTaskStatus,
 } from "@/lib/workspace-types";
+import type { GlobalSearchHit, GlobalSearchHitKind } from "@/lib/global-search";
+
+export type { GlobalSearchHit, GlobalSearchHitKind };
 
 import type { MobileNavCustomization } from "@/lib/mobile-nav";
 import type {
@@ -510,6 +514,7 @@ export const aiApi = {
     topic: string;
     workspaceId?: string;
     score?: number;
+    missedItems?: { prompt: string; userAnswer?: string; expectedAnswer?: string }[];
   }) =>
     api<{ quiz: QuizRecord }>("/ai/practice-weak-topic", {
       method: "POST",
@@ -668,6 +673,10 @@ export const workspacesApi = {
     }>(`/workspaces${suffix}`);
   },
   get: (id: string) => api<WorkspaceDetailPayload>(`/workspaces/${id}`),
+  search: (query: string) =>
+    api<{ success: boolean; query: string; total: number; results: GlobalSearchHit[] }>(
+      `/workspaces/search?q=${encodeURIComponent(query)}`
+    ),
   analyze: (workspaceId: string, body?: { force?: boolean }) =>
     api<{ analysis: WorkspaceAnalysisRecord; workspace: WorkspaceRecord }>(
       `/workspaces/${workspaceId}/analyze`,
@@ -815,6 +824,7 @@ export const workspacesApi = {
       pinned?: boolean;
       favorite?: boolean;
       tags?: string[];
+      highlights?: WorkspaceMaterialHighlight[];
       recordHistory?: boolean;
     }
   ) =>
@@ -887,6 +897,18 @@ export const workspacesApi = {
       {
         method: "POST",
         body: JSON.stringify({ answers }),
+      }
+    ),
+  retestMissedQuestions: (
+    workspaceId: string,
+    quizId: string,
+    missedItems: { prompt: string; userAnswer?: string; expectedAnswer?: string }[]
+  ) =>
+    api<{ quiz: WorkspaceQuizRecord }>(
+      `/workspaces/${workspaceId}/quizzes/${quizId}/retest`,
+      {
+        method: "POST",
+        body: JSON.stringify({ missedItems }),
       }
     ),
   deleteQuiz: (workspaceId: string, quizId: string) =>

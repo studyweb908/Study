@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Bell, LogOut, Moon, Settings, Sun, User } from "lucide-react";
+import { Bell, LogOut, Moon, Search, Settings, Sun, User } from "lucide-react";
+import { GlobalSearchModal } from "@/components/layout/global-search-modal";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -30,6 +32,7 @@ export function TopBarActions() {
   const router = useRouter();
   const { user, requestLogout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const [searchOpen, setSearchOpen] = useState(false);
   const {
     notifications,
     unreadCount,
@@ -38,24 +41,53 @@ export function TopBarActions() {
     refreshFromProgress,
   } = useNotifications();
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   function openNotification(id: string, href: string) {
     dismissNotification(id);
     router.push(href);
   }
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-2.5">
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon"
-        className="h-9 w-9 shrink-0"
-        aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-        title={theme === "dark" ? "Light mode" : "Dark mode"}
-        onClick={toggleTheme}
-      >
-        {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-      </Button>
+    <>
+      <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          data-testid="global-search-trigger"
+          className="h-9 w-9 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-3"
+          aria-label="Global search (Ctrl+K)"
+          title="Search across all workspaces (Ctrl+K / Cmd+K)"
+          onClick={() => setSearchOpen(true)}
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span className="hidden text-xs font-medium text-muted sm:inline">Search</span>
+          <kbd className="hidden rounded border border-[var(--panel-border)] bg-[var(--surface-solid)] px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline-block">
+            ⌘K
+          </kbd>
+        </Button>
+
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
+          className="h-9 w-9 shrink-0"
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          title={theme === "dark" ? "Light mode" : "Dark mode"}
+          onClick={toggleTheme}
+        >
+          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </Button>
 
       <DropdownMenu.Root
         modal={false}
@@ -170,6 +202,9 @@ export function TopBarActions() {
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-    </div>
+      </div>
+
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
   );
 }

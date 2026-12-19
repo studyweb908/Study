@@ -22,6 +22,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/input";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
+import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
 import { buildQuestionReviewTutorHref } from "@/lib/weak-topics";
 import { PageShell } from "@/components/layout/page-shell";
 import { cn } from "@/lib/utils";
@@ -259,6 +260,11 @@ function QuizAttemptContent() {
     [results]
   );
 
+  const missedItems = useMemo(() => {
+    if (!quiz || !results) return [];
+    return extractMissedQuizItems(quiz.questions, answers, results);
+  }, [quiz, answers, results]);
+
   function setAnswer(index: number, value: string) {
     setAnswers((prev) => {
       const next = [...prev];
@@ -367,10 +373,15 @@ function QuizAttemptContent() {
         topic: quiz.title,
         workspaceId: quiz.workspaceId,
         score: score ?? undefined,
+        missedItems: missedItems.map((m) => ({
+          prompt: m.prompt,
+          userAnswer: m.userAnswer,
+          expectedAnswer: m.expectedAnswer,
+        })),
       });
       router.push(`/quizzes/${drill._id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create a focused practice drill");
+      setError(e instanceof Error ? e.message : "Could not create a focused retest");
     } finally {
       setPracticingDrill(false);
     }
@@ -546,12 +557,37 @@ function QuizAttemptContent() {
                     {q.prompt}
                   </p>
                   {isReview ? renderReview(q, i, result) : renderInput(q, i)}
-                  {isReview && (result?.explanation || q.explanation) ? (
-                    <div className="mt-3 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-                      <span className="font-semibold text-foreground">Explanation: </span>
-                      {result?.explanation || q.explanation}
-                    </div>
-                  ) : null}
+                  {isReview
+                    ? (() => {
+                        const explanationText =
+                          status !== "correct"
+                            ? buildMistakeExplanationSummary({
+                                prompt: q.prompt,
+                                userAnswer: answers[i] ?? "",
+                                expectedAnswer: result?.expected ?? q.answer,
+                                explanation: result?.explanation || q.explanation,
+                                points: result?.points,
+                              })
+                            : (result?.explanation || q.explanation || "").trim();
+                        if (!explanationText) return null;
+                        return (
+                          <div
+                            data-testid={`quiz-explanation-${i}`}
+                            className={cn(
+                              "mt-3 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
+                              status !== "correct"
+                                ? "border-amber-500/35 bg-amber-500/10 text-foreground"
+                                : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
+                            )}
+                          >
+                            <span className="font-semibold text-foreground">
+                              {status !== "correct" ? "Mistake explanation: " : "Explanation: "}
+                            </span>
+                            {explanationText}
+                          </div>
+                        );
+                      })()
+                    : null}
                   {isReview && result ? (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <p className="font-mono text-xs tabular-nums text-muted">
@@ -584,17 +620,22 @@ function QuizAttemptContent() {
         <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-1 pt-3 backdrop-blur-xl">
           {isReview ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              {score < 70 ? (
+              {missedItems.length > 0 || score < 70 ? (
                 <Button
                   className="w-full sm:w-auto"
-                  data-testid="quiz-practice-drill-button"
+                  data-testid="quiz-retest-missed-button"
                   disabled={practicingDrill || retrying}
                   onClick={() => void startPracticeDrill()}
                 >
                   {practicingDrill ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Building focus drill…
+                      Building follow-up retest…
+                    </>
+                  ) : missedItems.length > 0 ? (
+                    <>
+                      <Target className="h-4 w-4" />
+                      Retest Missed Questions ({missedItems.length})
                     </>
                   ) : (
                     <>
