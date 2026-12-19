@@ -65,6 +65,7 @@ export type QuizRecord = {
   title: string;
   difficulty: string;
   noteId?: string;
+  workspaceId?: string;
   questions: QuizQuestion[];
   attempts?: { score: number; takenAt: string }[];
 };
@@ -187,7 +188,16 @@ export type ProgressPayload = {
   };
   recentActivity: { id?: string; action: string; subject: string; time: string }[];
   activityDates?: string[];
-  weakTopicDetails: { quizId: string; topic: string; score: number }[];
+  weakTopicDetails: {
+    quizId: string;
+    topic: string;
+    score: number;
+    attemptCount?: number;
+    difficulty?: "Easy" | "Medium" | "Hard";
+    workspaceId?: string;
+    workspaceName?: string;
+    lastAttemptAt?: string;
+  }[];
   trends: {
     studyHours: { day: string; value: number }[];
     quizzesCompleted: { day: string; value: number }[];
@@ -478,6 +488,16 @@ export const aiApi = {
       body: JSON.stringify(payload),
     });
   },
+  practiceWeakTopic: (payload: {
+    quizId?: string;
+    topic: string;
+    workspaceId?: string;
+    score?: number;
+  }) =>
+    api<{ quiz: QuizRecord }>("/ai/practice-weak-topic", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const quizzesApi = {

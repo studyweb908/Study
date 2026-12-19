@@ -895,3 +895,74 @@ export async function extractDocumentTextWithGemini(
   return res?.content ?? null;
 }
 
+export async function transcribeAudioWithAi(params: {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
+}): Promise<string> {
+  if (!params.buffer || params.buffer.length === 0) return "";
+  const cleanMime = (params.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (groqKey) {
+    try {
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([new Uint8Array(params.buffer)], { type: cleanMime }),
+        params.fileName || "speech.webm"
+      );
+      form.append("model", "whisper-large-v3-turbo");
+      form.append("response_format", "json");
+      const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: form,
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as { text?: unknown } | null;
+        if (typeof data?.text === "string" && data.text.trim()) {
+          return data.text.trim();
+        }
+      }
+    } catch {
+      // Fall through to Gemini audio transcription if configured
+    }
+  }
+
+  const gemini = getGeminiClient();
+  if (gemini) {
+    try {
+      const interaction = await gemini.interactions.create({
+        model: GEMINI_STUDY_MODEL,
+        store: false,
+        input: [
+          {
+            type: "text",
+            text: "Transcribe the spoken words in this audio recording verbatim as plain text. Return ONLY the transcribed speech, or an empty string if there is no clear speech.",
+          },
+          {
+            type: "audio",
+            data: params.buffer.toString("base64"),
+            mime_type: cleanMime,
+          },
+        ],
+        generation_config: {
+          thinking_level: "low",
+        },
+      });
+      const text = extractInteractionText(interaction).trim();
+      if (text && !/^(\[silence\]|\(silence\)|none|empty)$/i.test(text)) {
+        return text;
+      }
+    } catch {
+      // Return empty string cleanly so UI prompts user gracefully
+    }
+  }
+
+  return "";
+}
+

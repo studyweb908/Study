@@ -9,6 +9,8 @@ import { WelcomeHero } from "@/components/dashboard/welcome-hero";
 import { LearningCalendarStreak } from "@/components/dashboard/learning-calendar-streak";
 import { TodaysPlanSection } from "@/components/dashboard/todays-plan-section";
 import { QuickLaunchReset } from "@/components/dashboard/quick-launch-reset";
+import { WeakTopicsPractice } from "@/components/dashboard/weak-topics-practice";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import {
   buildDayActivityMap,
   computeStreakSummary,
@@ -18,9 +20,11 @@ import {
 import {
   plannerApi,
   progressApi,
+  workspacesApi,
   type PlannerTaskRecord,
   type ProgressPayload,
 } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 
 const EMPTY_STREAK: StreakSummary = {
   currentStreak: 0,
@@ -37,6 +41,7 @@ export default function DashboardPage() {
   const [progress, setProgress] = useState<ProgressPayload | null>(null);
   const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>([]);
   const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
 
   const [monthOverride, setMonthOverride] = useState<{
     year: number;
@@ -58,10 +63,11 @@ export default function DashboardPage() {
   const selectedDateKey = selectedDateOverride ?? todayKey ?? "";
 
   const loadDashboardData = useCallback(async () => {
-    const [progressRes, todayRes, weekRes] = await Promise.allSettled([
+    const [progressRes, todayRes, weekRes, wsRes] = await Promise.allSettled([
       progressApi.get(),
       plannerApi.listToday(),
       plannerApi.listWeek(),
+      workspacesApi.list({ archived: "active" }),
     ]);
     if (progressRes.status === "fulfilled") {
       setProgress(progressRes.value);
@@ -72,15 +78,19 @@ export default function DashboardPage() {
     if (weekRes.status === "fulfilled") {
       setWeekTasks(weekRes.value.tasks);
     }
+    if (wsRes.status === "fulfilled") {
+      setWorkspaces(wsRes.value.workspaces);
+    }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     async function init() {
-      const [progressRes, todayRes, weekRes] = await Promise.allSettled([
+      const [progressRes, todayRes, weekRes, wsRes] = await Promise.allSettled([
         progressApi.get(),
         plannerApi.listToday(),
         plannerApi.listWeek(),
+        workspacesApi.list({ archived: "active" }),
       ]);
       if (cancelled) return;
       if (progressRes.status === "fulfilled") {
@@ -91,6 +101,9 @@ export default function DashboardPage() {
       }
       if (weekRes.status === "fulfilled") {
         setWeekTasks(weekRes.value.tasks);
+      }
+      if (wsRes.status === "fulfilled") {
+        setWorkspaces(wsRes.value.workspaces);
       }
     }
     void init();
@@ -112,6 +125,14 @@ export default function DashboardPage() {
   const streak = useMemo(
     () => (today ? computeStreakSummary(activityMap, today) : EMPTY_STREAK),
     [activityMap, today]
+  );
+
+  const preferredWorkspace = useMemo(
+    () =>
+      workspaces.find((w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0) ??
+      workspaces[0] ??
+      null,
+    [workspaces]
   );
 
   const firstName = (user?.name || "Student").split(" ")[0];
@@ -187,6 +208,18 @@ export default function DashboardPage() {
             streak={streak}
           />
         </div>
+
+        <FeatureErrorBoundary
+          title="Practice panel unavailable"
+          description="Your other dashboard tools continue working normally."
+          resetLabel="Reload practice panel"
+        >
+          <WeakTopicsPractice
+            weakTopics={progress?.weakTopicDetails ?? []}
+            preferredWorkspace={preferredWorkspace}
+            quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
+          />
+        </FeatureErrorBoundary>
 
         <div>
           <TodaysPlanSection

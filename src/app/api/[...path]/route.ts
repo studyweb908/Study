@@ -31,6 +31,7 @@ import {
   attachGeneratedQuizToWorkspace,
   extractAndAnalyzeUpload,
   findWorkspaceIdForQuiz,
+  getUserQuizWorkspaceMap,
   handleWorkspaceRequest,
   mapFileType,
   prepareWorkspaceStudyContext,
@@ -44,8 +45,10 @@ import {
   getLastStudyAiError,
   isStudyAiConfigured,
   normalizeAiQuizQuestions,
+  transcribeAudioWithAi,
 } from "@/lib/server-ai";
 import { gradeQuizAnswer } from "@/lib/study-validation";
+import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -1125,7 +1128,10 @@ async function handleRequest(
       if (id && !sub && method === "GET") {
         const quiz = await db.getQuiz(id, user.id);
         if (!quiz) return NextResponse.json({ message: "Quiz not found" }, { status: 404 });
-        return NextResponse.json({ quiz });
+        const workspaceId = await findWorkspaceIdForQuiz(db, user, quiz._id);
+        return NextResponse.json({
+          quiz: workspaceId ? { ...quiz, workspaceId } : quiz,
+        });
       }
       if (id && !sub && method === "DELETE") {
         const quiz = await db.getQuiz(id, user.id);
@@ -1324,12 +1330,13 @@ Rules:
         return NextResponse.json({ success: true });
       }
       if (!id && method === "GET") {
-        const [notes, quizzes, sets, activities, tasks] = await Promise.all([
+        const [notes, quizzes, sets, activities, tasks, quizWorkspaceMap] = await Promise.all([
           db.listNotes(user.id),
           db.listQuizzes(user.id),
           db.listFlashcardSets(user.id),
           db.listActivities(user.id, 100),
           db.listPlannerTasks(user.id),
+          getUserQuizWorkspaceMap(db, user).catch(() => ({})),
         ]);
 
         const attempts = quizzes.flatMap((q) =>
@@ -1339,10 +1346,10 @@ Rules:
           ? Math.round(attempts.reduce((s, a) => s + a.score, 0) / attempts.length)
           : 0;
         const flashcardsStudied = sets.reduce((s, set) => s + set.cards.length, 0);
-        const weakTopicDetails = attempts
-          .filter((a) => a.score < 70)
-          .slice(0, 6)
-          .map((a) => ({ quizId: a.quizId, topic: a.topic, score: a.score }));
+        const weakTopicDetails = computeWeakTopics(quizzes, {
+          limit: 12,
+          workspaceByQuizId: quizWorkspaceMap,
+        });
 
         const now = new Date();
         const days = Array.from({ length: 7 }, (_, i) => {
@@ -2035,7 +2042,192 @@ Rules:
       }
 
       if (id === "transcribe") {
-        return NextResponse.json({ text: "" });
+        const form = await req.formData().catch(() => null);
+        const audio = form?.get("audio");
+        if (!(audio instanceof File) || audio.size === 0) {
+          return NextResponse.json({ text: "" });
+        }
+        if (audio.size > 15 * 1024 * 1024) {
+          return NextResponse.json(
+            { message: "Audio recording exceeds 15 MB limit." },
+            { status: 400 }
+          );
+        }
+        const buffer = Buffer.from(await audio.arrayBuffer());
+        const text = await transcribeAudioWithAi({
+          buffer,
+          mimeType: audio.type || "audio/webm",
+          fileName: audio.name || "speech.webm",
+        });
+        return NextResponse.json({ text });
+      }
+
+      if (id === "practice-weak-topic" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          quizId?: string;
+          topic?: string;
+          workspaceId?: string;
+          score?: number;
+        };
+
+        const sourceQuiz = body.quizId ? await db.getQuiz(body.quizId, user.id) : null;
+        const quizMap = await getUserQuizWorkspaceMap(db, user).catch(
+          () =>
+            ({} as Record<
+              string,
+              { workspaceId: string; workspaceName?: string; missedPrompts: string[] }
+            >)
+        );
+        const mappedInfo = sourceQuiz ? quizMap[sourceQuiz._id] : undefined;
+        const resolvedWorkspaceId =
+          body.workspaceId?.trim() ||
+          mappedInfo?.workspaceId ||
+          (sourceQuiz ? await findWorkspaceIdForQuiz(db, user, sourceQuiz._id) : null) ||
+          undefined;
+
+        const wsCtx = resolvedWorkspaceId
+          ? await prepareWorkspaceStudyContext(db, user, resolvedWorkspaceId)
+          : null;
+        const note = !wsCtx && sourceQuiz?.noteId
+          ? await db.getNote(sourceQuiz.noteId, user.id)
+          : null;
+
+        const topicName =
+          String(body.topic || sourceQuiz?.title || wsCtx?.workspace.name || "Study Review")
+            .trim()
+            .slice(0, 120);
+
+        if (!topicName) {
+          return NextResponse.json({ message: "Topic is required." }, { status: 400 });
+        }
+
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json(
+            {
+              message:
+                "AI focus drills require GEMINI_API_KEY or OPENROUTER_API_KEY to be configured on the server.",
+            },
+            { status: 503 }
+          );
+        }
+
+        const latestScore =
+          typeof body.score === "number"
+            ? body.score
+            : sourceQuiz?.attempts?.length
+              ? sourceQuiz.attempts[sourceQuiz.attempts.length - 1]?.score
+              : undefined;
+        const difficulty = deriveTargetPracticeDifficulty(
+          latestScore,
+          sourceQuiz?.difficulty
+        );
+
+        const sourceBlocks: string[] = [`Target Weak Topic: ${topicName}`];
+        if (typeof latestScore === "number") {
+          sourceBlocks.push(
+            `Student's latest quiz score on this topic: ${Math.round(latestScore)}%. Focus on reinforcing fundamentals and clearing misconceptions.`
+          );
+        }
+        if (mappedInfo?.missedPrompts?.length) {
+          sourceBlocks.push(
+            `Previously missed questions to target:\n${mappedInfo.missedPrompts
+              .map((p) => `- ${p}`)
+              .join("\n")}`
+          );
+        } else if (sourceQuiz?.questions?.length) {
+          sourceBlocks.push(
+            `Concepts from the original quiz:\n${sourceQuiz.questions
+              .slice(0, 6)
+              .map((q) => `- ${q.prompt} (Concept answer: ${q.answer})`)
+              .join("\n")}`
+          );
+        }
+        if (wsCtx?.sourceText) {
+          sourceBlocks.push(wsCtx.sourceText);
+        } else if (note?.extractedText) {
+          sourceBlocks.push(`Study Note "${note.title}":\n${note.extractedText.slice(0, 10000)}`);
+        }
+
+        const aiResult = await callStudyAiJson<{
+          title?: string;
+          questions?: {
+            type?: string;
+            prompt?: string;
+            options?: string[];
+            answer?: string;
+            explanation?: string;
+          }[];
+        }>(
+          `You are StudyWeb's adaptive remediation coach. Create a focused 5-question ${difficulty}-level practice drill specifically designed to help the student master their weak topic.
+Return ONLY valid JSON:
+{
+  "title": "Focus Drill: <concise topic name>",
+  "questions": [
+    {
+      "type": "mcq" | "true_false" | "short",
+      "prompt": "Clear, conceptual question targeting understanding (never copy-paste previous questions verbatim)",
+      "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
+      "answer": "Exact full text of the correct option (or 'True'/'False', or concise model answer)",
+      "explanation": "Clear 1-2 sentence explanation teaching why the answer works"
+    }
+  ]
+}
+Rules:
+- Include 3-4 "mcq" questions with 4 distinct plausible options and 1-2 "true_false" or "short" check questions.
+- Every question must test a concept from the weak topic/study material and include a helpful explanation.`,
+          sourceBlocks.join("\n\n---\n\n").slice(0, 18000),
+          2600,
+          { thinkingLevel: "medium" }
+        );
+
+        const normalized = normalizeAiQuizQuestions(aiResult?.questions, 5);
+        if (normalized.length === 0) {
+          const detail = getLastStudyAiError();
+          return NextResponse.json(
+            {
+              message: detail
+                ? `Could not build a practice drill (${detail}). Please retry.`
+                : "Could not build a practice drill right now. Please retry.",
+            },
+            { status: 502 }
+          );
+        }
+
+        const drillTitle = (
+          aiResult?.title?.trim() || `Focus Drill: ${topicName.replace(/^Focus Drill:\s*/i, "")}`
+        ).slice(0, 160);
+
+        const quiz = await db.createQuiz({
+          userId: user.id,
+          noteId: wsCtx?.sourceNoteId || note?._id || sourceQuiz?.noteId,
+          title: drillTitle,
+          difficulty,
+          questions: normalized.map((q) => ({
+            type: q.type,
+            prompt: q.prompt,
+            options: q.options,
+            answer: q.answer,
+            explanation: q.explanation,
+          })),
+        });
+
+        if (wsCtx) {
+          await attachGeneratedQuizToWorkspace(
+            db,
+            user,
+            wsCtx.workspace.id,
+            quiz._id,
+            quiz.title,
+            normalized,
+            wsCtx.sourceNoteId
+          );
+        }
+
+        await safeAddActivity(db, user.id, "Started focus drill", quiz.title);
+        return NextResponse.json(
+          { quiz: wsCtx ? { ...quiz, workspaceId: wsCtx.workspace.id } : quiz },
+          { status: 201 }
+        );
       }
     }
 

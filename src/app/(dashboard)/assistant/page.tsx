@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -15,6 +15,7 @@ import {
   Mic,
   RotateCcw,
   Send,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -47,6 +48,7 @@ import {
   type ChatMessage,
   type ChatThread,
 } from "@/lib/chat-history";
+import { formatChatThreadForQuizContext } from "@/lib/quiz-chat-context";
 import { cn } from "@/lib/utils";
 
 const HISTORY_PREVIEW = 5;
@@ -60,14 +62,18 @@ const STARTER_PROMPTS = [
 function AssistantPageContent() {
   const { user } = useAuth();
   const { notify } = useNotifications();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryWorkspaceId = searchParams.get("workspace") || "";
+  const queryPrompt = searchParams.get("prompt") || "";
+  const queryAutoAsk = searchParams.get("ask") === "1";
 
   const userId = user?.id || "guest";
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const sendingRef = useRef(false);
   const activeIdRef = useRef<string | null>(null);
+  const handledQueryRef = useRef<string | null>(null);
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -76,6 +82,7 @@ function AssistantPageContent() {
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [workspaceId, setWorkspaceId] = useState(queryWorkspaceId);
   const [pending, setPending] = useState(false);
+  const [quizGenerating, setQuizGenerating] = useState(false);
   const [error, setError] = useState("");
   const [failedRequest, setFailedRequest] = useState<{
     threadId: string | null;
@@ -155,6 +162,102 @@ function AssistantPageContent() {
 
   useEffect(() => {
     const stored = loadChatThreads(String(userId));
+    const trimmedPrompt = queryPrompt.trim();
+    const queryKey = trimmedPrompt
+      ? `${userId}::${queryWorkspaceId}::${trimmedPrompt}::${queryAutoAsk ? "1" : "0"}`
+      : null;
+
+    if (queryKey && handledQueryRef.current !== queryKey) {
+      handledQueryRef.current = queryKey;
+      const targetWs = queryWorkspaceId || undefined;
+      const canReuseFirst = stored.length > 0 && stored[0].messages.length <= 1;
+      const targetThread: ChatThread = canReuseFirst
+        ? { ...stored[0], workspaceId: targetWs ?? stored[0].workspaceId }
+        : createThread(targetWs);
+      const nextThreads = canReuseFirst
+        ? [targetThread, ...stored.slice(1)]
+        : [targetThread, ...stored];
+
+      activeIdRef.current = targetThread.id;
+      setThreads(nextThreads);
+      setActiveId(targetThread.id);
+      setMessages(targetThread.messages);
+      if (targetWs) {
+        setWorkspaceId(targetWs);
+      }
+      persistChatThreads(String(userId), nextThreads);
+
+      if (queryAutoAsk) {
+        const message = trimmedPrompt;
+        const priorHistory = targetThread.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+        const withUser: ChatMessage[] = [...targetThread.messages, { role: "user", content: message }];
+        setMessages(withUser);
+        const updatedThreads = nextThreads.map((t) =>
+          t.id === targetThread.id
+            ? {
+                ...t,
+                messages: withUser,
+                workspaceId: targetWs ?? t.workspaceId,
+                title: threadTitleFromMessages(withUser),
+                updatedAt: new Date().toISOString(),
+              }
+            : t
+        );
+        setThreads(updatedThreads);
+        persistChatThreads(String(userId), updatedThreads);
+
+        if (!sendingRef.current) {
+          sendingRef.current = true;
+          setPending(true);
+          setError("");
+          setFailedRequest(null);
+          aiApi
+            .chat(message, { workspaceId: targetWs ?? targetThread.workspaceId }, priorHistory)
+            .then(({ reply, sources }) => {
+              const assistantMessage: ChatMessage = {
+                role: "assistant",
+                content: reply,
+                sources: sources?.length ? sources : undefined,
+              };
+              const withReply = [...withUser, assistantMessage];
+              saveThreadById(
+                targetThread.id,
+                withReply,
+                targetWs ?? targetThread.workspaceId
+              );
+              if (activeIdRef.current === targetThread.id) {
+                setMessages(withReply);
+              }
+            })
+            .catch((err) => {
+              const messageText =
+                err instanceof Error ? err.message : "Could not reach the AI Tutor. Please retry.";
+              if (activeIdRef.current === targetThread.id) {
+                setError(messageText);
+                setFailedRequest({
+                  threadId: targetThread.id,
+                  message,
+                  workspaceId: targetWs ?? targetThread.workspaceId,
+                  history: priorHistory,
+                  messagesWithUser: withUser,
+                });
+              }
+            })
+            .finally(() => {
+              sendingRef.current = false;
+              setPending(false);
+            });
+        }
+      } else {
+        setInput(trimmedPrompt);
+        requestAnimationFrame(() => resizeTextarea());
+      }
+      return;
+    }
+
     if (stored.length > 0) {
       setThreads(stored);
       const latest = stored[0];
@@ -172,7 +275,7 @@ function AssistantPageContent() {
     setActiveId(fresh.id);
     setMessages(fresh.messages);
     persistChatThreads(String(userId), [fresh]);
-  }, [userId, queryWorkspaceId]);
+  }, [userId, queryWorkspaceId, queryPrompt, queryAutoAsk, saveThreadById]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -322,12 +425,56 @@ function AssistantPageContent() {
     }
   }
 
+  async function handleQuizFromChat() {
+    if (quizGenerating || pending) return;
+    const meaningfulMessages = messages.filter(
+      (m, idx) => !(idx === 0 && m.content === WELCOME_MESSAGE.content)
+    );
+    const activeThread = threads.find((t) => t.id === activeId);
+    const summary = formatChatThreadForQuizContext(
+      meaningfulMessages.length > 0
+        ? {
+            id: activeThread?.id || activeId || "current",
+            title: activeThread?.title || threadTitleFromMessages(messages),
+            messages: meaningfulMessages,
+            workspaceId: workspaceId || undefined,
+            updatedAt: activeThread?.updatedAt || new Date().toISOString(),
+          }
+        : null
+    );
+
+    if (!workspaceId && (!summary || summary.contextText.length < 20)) {
+      setError("Ask a question or pick a workspace first to generate a quiz.");
+      return;
+    }
+
+    setQuizGenerating(true);
+    setError("");
+    try {
+      const { quiz } = await aiApi.generateQuiz({
+        workspaceId: workspaceId || undefined,
+        chatContext: summary?.contextText,
+        chatThreadTitle: summary?.threadTitle,
+        difficulty: "Medium",
+        questionCount: 5,
+      });
+      router.push(`/quizzes/${quiz._id}`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not generate a quiz from this conversation."
+      );
+    } finally {
+      setQuizGenerating(false);
+    }
+  }
+
   const visibleThreads = showAllHistory ? threads : threads.slice(0, HISTORY_PREVIEW);
   const selectedWorkspace = workspaces.find((w) => w.id === workspaceId);
   const selectedMaterialCount = selectedWorkspace
     ? (selectedWorkspace.counts?.notes ?? 0) + (selectedWorkspace.counts?.materials ?? 0)
     : 0;
   const isFreshConversation = messages.length <= 1;
+  const canQuizMe = !pending && !quizGenerating && (Boolean(workspaceId) || messages.length >= 3);
 
   return (
     <PageShell
@@ -427,6 +574,31 @@ function AssistantPageContent() {
                       <ArrowUpRight className="h-3 w-3" />
                     </Link>
                   ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    disabled={!canQuizMe}
+                    onClick={() => void handleQuizFromChat()}
+                    title={
+                      messages.length >= 3
+                        ? "Generate a 5-question quiz from this conversation"
+                        : workspaceId
+                          ? "Generate a 5-question quiz from this workspace"
+                          : "Ask a question or pick a workspace first"
+                    }
+                    data-testid="assistant-quiz-me-button"
+                  >
+                    {quizGenerating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {quizGenerating ? "Building…" : "Quiz me"}
+                    </span>
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -653,7 +825,14 @@ function AssistantPageContent() {
                     className="shrink-0"
                     title="Switch to Voice Tutor"
                   >
-                    <Link href="/voice-tutor" aria-label="Open Voice Tutor">
+                    <Link
+                      href={
+                        workspaceId
+                          ? `/voice-tutor?workspace=${encodeURIComponent(workspaceId)}`
+                          : "/voice-tutor"
+                      }
+                      aria-label="Open Voice Tutor"
+                    >
                       <Mic className="h-4 w-4" />
                     </Link>
                   </Button>

@@ -111,10 +111,23 @@ export default function ProgressPage() {
               weakPreview.map((t) => (
                 <li key={t.quizId}>
                   <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0 truncate font-medium text-foreground">{t.topic}</span>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
-                      {t.score}%
-                    </span>
+                    <Link
+                      href={`/quizzes/${t.quizId}`}
+                      className="min-w-0 truncate font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                      {t.topic}
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <Link
+                        href="/progress/weak-topics"
+                        className="text-xs font-medium text-[var(--primary)] hover:underline"
+                      >
+                        Practice
+                      </Link>
+                      <span className="font-mono text-xs tabular-nums text-muted">
+                        {t.score}%
+                      </span>
+                    </div>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
                     <div

@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  ArrowUpRight,
+  BookOpen,
   Bot,
+  FolderKanban,
   Loader2,
   Mic,
   MicOff,
@@ -18,7 +23,10 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { aiApi } from "@/lib/api";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
+import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import { aiApi, workspacesApi } from "@/lib/api";
+import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import { cn } from "@/lib/utils";
 
 type Phase = "ready" | "listening" | "transcribing" | "thinking" | "done" | "error";
@@ -125,7 +133,12 @@ function isWeakTranscript(text: string) {
   return /^(thankyou|thanks|you|yeah|yep|no|ok|okay|uh|um|huh|hmm)$/.test(compact);
 }
 
-export default function VoiceTutorPage() {
+function VoiceTutorContent() {
+  const searchParams = useSearchParams();
+  const queryWorkspaceId = searchParams.get("workspace") || "";
+
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaceId, setWorkspaceId] = useState(queryWorkspaceId);
   const [phase, setPhase] = useState<Phase>("ready");
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState(false);
@@ -135,6 +148,7 @@ export default function VoiceTutorPage() {
   const [transcript, setTranscript] = useState("");
   const [typed, setTyped] = useState("");
   const [reply, setReply] = useState("");
+  const [sources, setSources] = useState<{ title: string; excerpt: string }[]>([]);
   const [error, setError] = useState("");
   const [level, setLevel] = useState(0);
   const [peakLevel, setPeakLevel] = useState(0);
@@ -171,6 +185,31 @@ export default function VoiceTutorPage() {
     analyserRef.current = null;
     setLevel(0);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    workspacesApi
+      .list({ archived: "active" })
+      .then(({ workspaces: list }) => {
+        if (!active) return;
+        setWorkspaces(list);
+        if (queryWorkspaceId && list.some((w) => w.id === queryWorkspaceId)) {
+          setWorkspaceId(queryWorkspaceId);
+        } else if (list.length > 0) {
+          setWorkspaceId((prev) => {
+            if (prev && list.some((w) => w.id === prev)) return prev;
+            const withMaterials = list.find(
+              (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+            );
+            return withMaterials?.id || prev;
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [queryWorkspaceId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -271,35 +310,43 @@ export default function VoiceTutorPage() {
     } catch {}
   }
 
-  const askAi = useCallback(async (text: string) => {
-    const question = text.trim();
-    if (!question || askingRef.current) return;
-    askingRef.current = true;
-    setPending(true);
-    setPhase("thinking");
-    setError("");
-    setStatus("Preparing a clear explanation…");
-    try {
-      const { reply: aiReply } = await aiApi.chat(question);
-      if (!mountedRef.current) return;
-      setReply(aiReply || "No reply received.");
-      setPhase("done");
-      setStatus("Answer ready — listen or read below.");
-      speakText(aiReply || "");
-    } catch (e) {
-      if (!mountedRef.current) return;
-      setError(e instanceof Error ? e.message : "Voice tutor failed");
-      setPhase("error");
-      setStatus("Could not get a reply. Try again.");
-    } finally {
-      askingRef.current = false;
-      if (mountedRef.current) setPending(false);
-    }
-  }, []);
+  const askAi = useCallback(
+    async (text: string) => {
+      const question = text.trim();
+      if (!question || askingRef.current) return;
+      askingRef.current = true;
+      setPending(true);
+      setPhase("thinking");
+      setError("");
+      setSources([]);
+      setStatus("Preparing a clear explanation…");
+      try {
+        const { reply: aiReply, sources: aiSources } = await aiApi.chat(question, {
+          workspaceId: workspaceId || undefined,
+        });
+        if (!mountedRef.current) return;
+        setReply(aiReply || "No reply received.");
+        setSources(aiSources || []);
+        setPhase("done");
+        setStatus("Answer ready — listen or read below.");
+        speakText(aiReply || "");
+      } catch (e) {
+        if (!mountedRef.current) return;
+        setError(e instanceof Error ? e.message : "Voice tutor failed");
+        setPhase("error");
+        setStatus("Could not get a reply. Try again.");
+      } finally {
+        askingRef.current = false;
+        if (mountedRef.current) setPending(false);
+      }
+    },
+    [workspaceId]
+  );
 
   async function startRecording() {
     setError("");
     setReply("");
+    setSources([]);
     setTranscript("");
     liveSpeechRef.current = "";
     chunksRef.current = [];
@@ -506,6 +553,10 @@ export default function VoiceTutorPage() {
   });
 
   const lensScale = listening ? 1 + Math.min(0.14, boostedLevel * 0.16) : 1;
+  const selectedWorkspace = workspaces.find((w) => w.id === workspaceId);
+  const selectedMaterialCount = selectedWorkspace
+    ? (selectedWorkspace.counts?.notes ?? 0) + (selectedWorkspace.counts?.materials ?? 0)
+    : 0;
 
   return (
     <PageShell
@@ -513,18 +564,83 @@ export default function VoiceTutorPage() {
       header={
         <TopBar
           title="Voice Tutor"
-          subtitle="Spoken Q&A with live acoustic response and voice playback"
+          subtitle="Spoken Q&A grounded in your workspaces with voice playback"
         />
       }
     >
-      <div className="mx-auto w-full max-w-5xl space-y-4 pb-3 sm:pb-2">
-        {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
-            {error}
-          </div>
-        ) : null}
+      <FeatureErrorBoundary
+        title="Voice Tutor encountered a display issue"
+        description="Your other StudyWeb tools remain unaffected. Reload Voice Tutor to continue."
+        resetLabel="Reload Voice Tutor"
+      >
+        <div className="mx-auto w-full max-w-5xl space-y-4 pb-3 sm:pb-2">
+          <GlassCard className="p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
+                  <FolderKanban className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Workspace context
+                  </p>
+                  {workspaces.length === 0 ? (
+                    <p className="truncate text-sm text-muted">
+                      General study mode —{" "}
+                      <Link
+                        href="/workspace"
+                        className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                      >
+                        create a workspace to ground answers in your notes
+                      </Link>
+                    </p>
+                  ) : (
+                    <WorkspaceSelect
+                      workspaces={workspaces}
+                      value={workspaceId}
+                      onChange={setWorkspaceId}
+                      placeholder="General study mode (no workspace)"
+                      className="mt-0.5 max-w-sm"
+                      testId="voice-tutor-workspace-select"
+                    />
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {selectedWorkspace ? (
+                  <Link
+                    href={`/workspace/${selectedWorkspace.id}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground"
+                  >
+                    <span>
+                      {selectedMaterialCount}{" "}
+                      {selectedMaterialCount === 1 ? "file" : "files"}
+                    </span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                ) : null}
+                <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                  <Link
+                    href={
+                      workspaceId
+                        ? `/assistant?workspace=${encodeURIComponent(workspaceId)}`
+                        : "/assistant"
+                    }
+                  >
+                    Text chat
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          </GlassCard>
 
-        <div className="grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
+          {error ? (
+            <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+              {error}
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
           <GlassCard className="p-6 sm:p-8">
             <div className="flex flex-col items-center text-center">
               <div className="relative mb-6 flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
@@ -729,9 +845,32 @@ export default function VoiceTutorPage() {
                   {phase === "transcribing" ? "Transcribing voice…" : "Preparing answer…"}
                 </div>
               ) : reply ? (
-                <p className="scrollbar-thin max-h-[280px] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-                  {reply}
-                </p>
+                <div className="space-y-3">
+                  <p className="scrollbar-thin max-h-[240px] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                    {reply}
+                  </p>
+                  {sources.length > 0 ? (
+                    <div className="border-t border-[var(--panel-divider)] pt-2.5">
+                      <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                        <BookOpen className="h-3 w-3" />
+                        Referenced from workspace materials
+                      </p>
+                      <div className="space-y-1.5">
+                        {sources.slice(0, 3).map((src, idx) => (
+                          <div
+                            key={`${src.title}-${idx}`}
+                            className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-3 py-2 text-xs"
+                          >
+                            <p className="font-medium text-foreground">{src.title}</p>
+                            <p className="mt-0.5 line-clamp-2 leading-relaxed text-muted">
+                              {src.excerpt}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               ) : (
                 <p className="py-6 text-center text-sm text-muted">
                   The spoken reply will appear here once you ask a question.
@@ -740,7 +879,16 @@ export default function VoiceTutorPage() {
             </GlassCard>
           </div>
         </div>
-      </div>
+        </div>
+      </FeatureErrorBoundary>
     </PageShell>
+  );
+}
+
+export default function VoiceTutorPage() {
+  return (
+    <Suspense fallback={null}>
+      <VoiceTutorContent />
+    </Suspense>
   );
 }

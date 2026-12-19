@@ -4212,4 +4212,40 @@ export async function findWorkspaceIdForQuiz(
   return null;
 }
 
+export async function getUserQuizWorkspaceMap(
+  db: DbAdapter,
+  user: DbUser
+): Promise<
+  Record<string, { workspaceId: string; workspaceName?: string; missedPrompts: string[] }>
+> {
+  const fresh = (await db.findUserById(user.id)) || user;
+  const envelope = readEnvelopeFromUser(fresh);
+  const wsById = new Map(
+    envelope.workspaces.filter((w) => w.userId === user.id).map((w) => [w.id, w])
+  );
+  const out: Record<
+    string,
+    { workspaceId: string; workspaceName?: string; missedPrompts: string[] }
+  > = {};
+  for (const [quizId, meta] of Object.entries(envelope.quizMeta || {})) {
+    if (!meta?.workspaceId) continue;
+    const ws = wsById.get(meta.workspaceId);
+    if (!ws) continue;
+    const lastAttempt = meta.attempts?.[meta.attempts.length - 1];
+    const missedIndices = new Set(
+      (lastAttempt?.results || []).filter((r) => !r.correct).map((r) => r.index)
+    );
+    const missedPrompts = (meta.questions || [])
+      .filter((_, idx) => missedIndices.has(idx))
+      .map((q) => q.prompt)
+      .slice(0, 6);
+    out[quizId] = {
+      workspaceId: ws.id,
+      workspaceName: ws.name,
+      missedPrompts,
+    };
+  }
+  return out;
+}
+
 export type WorkspaceHistoryResource = WorkspaceResourceSection;

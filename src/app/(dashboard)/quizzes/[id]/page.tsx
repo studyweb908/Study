@@ -5,12 +5,14 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Bot,
   CheckCircle2,
   Loader2,
   AlertCircle,
   CircleDot,
   RotateCcw,
   Sparkles,
+  Target,
   Trash2,
   Trophy,
 } from "lucide-react";
@@ -19,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/input";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
-import { groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
+import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
+import { buildQuestionReviewTutorHref } from "@/lib/weak-topics";
 import { PageShell } from "@/components/layout/page-shell";
 import { cn } from "@/lib/utils";
 
@@ -234,6 +237,7 @@ function QuizAttemptContent() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [practicingDrill, setPracticingDrill] = useState(false);
 
   useEffect(() => {
     quizzesApi
@@ -350,6 +354,25 @@ function QuizAttemptContent() {
       setError(e instanceof Error ? e.message : "Could not generate new questions");
     } finally {
       setRetrying(false);
+    }
+  }
+
+  async function startPracticeDrill() {
+    if (!quiz || practicingDrill) return;
+    setPracticingDrill(true);
+    setError("");
+    try {
+      const { quiz: drill } = await aiApi.practiceWeakTopic({
+        quizId: quiz._id,
+        topic: quiz.title,
+        workspaceId: quiz.workspaceId,
+        score: score ?? undefined,
+      });
+      router.push(`/quizzes/${drill._id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create a focused practice drill");
+    } finally {
+      setPracticingDrill(false);
     }
   }
 
@@ -530,9 +553,27 @@ function QuizAttemptContent() {
                     </div>
                   ) : null}
                   {isReview && result ? (
-                    <p className="mt-3 font-mono text-xs tabular-nums text-muted">
-                      Points earned: {result.points} / 100
-                    </p>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-mono text-xs tabular-nums text-muted">
+                        Points earned: {result.points} / 100
+                      </p>
+                      {status !== "correct" && quiz ? (
+                        <Button asChild size="sm" variant="secondary" className="h-8 gap-1.5 px-3 text-xs">
+                          <Link
+                            href={buildQuestionReviewTutorHref({
+                              quizTitle: quiz.title,
+                              prompt: q.prompt,
+                              userAnswer: answers[i] ?? "",
+                              expectedAnswer: result.expected ?? q.answer,
+                              workspaceId: quiz.workspaceId,
+                            })}
+                          >
+                            <Bot className="h-3.5 w-3.5" />
+                            Ask AI Tutor
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </GlassCard>
               );
@@ -543,8 +584,29 @@ function QuizAttemptContent() {
         <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-1 pt-3 backdrop-blur-xl">
           {isReview ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              {score < 70 ? (
+                <Button
+                  className="w-full sm:w-auto"
+                  data-testid="quiz-practice-drill-button"
+                  disabled={practicingDrill || retrying}
+                  onClick={() => void startPracticeDrill()}
+                >
+                  {practicingDrill ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Building focus drill…
+                    </>
+                  ) : (
+                    <>
+                      <Target className="h-4 w-4" />
+                      Practice weak concepts
+                    </>
+                  )}
+                </Button>
+              ) : null}
               <Button
                 className="w-full sm:w-auto"
+                variant={score < 70 ? "outline" : "default"}
                 data-testid="quiz-retake-button"
                 onClick={retakeSameQuiz}
               >
@@ -562,7 +624,7 @@ function QuizAttemptContent() {
               <Button
                 className="w-full sm:w-auto"
                 variant="outline"
-                disabled={retrying}
+                disabled={retrying || practicingDrill}
                 onClick={() => void tryAgainWithNewQuestions()}
               >
                 {retrying ? (
