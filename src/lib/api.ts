@@ -23,6 +23,23 @@ import type {
 } from "@/lib/workspace-types";
 
 import type { MobileNavCustomization } from "@/lib/mobile-nav";
+import type {
+  DueFlashcardQueueItem,
+  UnifiedStudyQueue,
+} from "@/lib/spaced-repetition";
+
+export type { DueFlashcardQueueItem, UnifiedStudyQueue };
+export type StudyQueueResponse = UnifiedStudyQueue;
+
+export type WorkspaceStudyPackResult = {
+  success: boolean;
+  noteId?: string;
+  noteTitle: string;
+  summary: WorkspaceSummaryRecord | null;
+  quiz: WorkspaceQuizRecord | null;
+  deck: WorkspaceFlashcardDeck | null;
+  partialErrors?: string[];
+};
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -528,6 +545,10 @@ export const flashcardsApi = {
   get: (id: string) => api<{ set: FlashcardSetRecord }>(`/flashcards/${id}`),
 };
 
+export const studyQueueApi = {
+  get: () => api<UnifiedStudyQueue>("/study-queue"),
+};
+
 export const progressApi = {
   get: () => api<ProgressPayload>("/progress"),
   clearActivities: () =>
@@ -655,6 +676,20 @@ export const workspacesApi = {
         body: JSON.stringify(body || {}),
       }
     ),
+  generateStudyPack: (
+    workspaceId: string,
+    body: {
+      noteId?: string;
+      format?: SummaryFormat;
+      difficulty?: "Easy" | "Medium" | "Hard";
+      questionCount?: number;
+      cardCount?: number;
+    }
+  ) =>
+    api<WorkspaceStudyPackResult>(`/workspaces/${workspaceId}/study-pack`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   exportWorkspace: async (workspaceId: string, workspaceName: string) => {
     const token = getToken();
     const headers = new Headers();

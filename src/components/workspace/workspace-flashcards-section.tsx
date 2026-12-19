@@ -25,6 +25,12 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
 import { formatRelativeTime, formatShortDate } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
+import {
+  countDueFlashcardsInDeck,
+  getFlashcardDueReason,
+  isFlashcardDue,
+  sortFlashcardsForSpacedRepetition,
+} from "@/lib/spaced-repetition";
 import type {
   WorkspaceFlashcardDeck,
   WorkspaceFlashcardItem,
@@ -89,6 +95,10 @@ export function WorkspaceFlashcardsSection({
   const [activeDeckId, setActiveDeckId] = useState<string>(
     initialSelectedDeckId || decks[0]?.id || ""
   );
+  const [queueMode, setQueueMode] = useState<"due" | "all">(() => {
+    const initial = decks.find((d) => d.id === (initialSelectedDeckId || decks[0]?.id));
+    return initial && countDueFlashcardsInDeck(initial) > 0 ? "due" : "all";
+  });
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
@@ -137,21 +147,34 @@ export function WorkspaceFlashcardsSection({
     [decks, activeDeckId]
   );
 
+  const dueCount = useMemo(
+    () => (activeDeck ? countDueFlashcardsInDeck(activeDeck) : 0),
+    [activeDeck]
+  );
+
   const orderedCards = useMemo(() => {
     if (!activeDeck) return [];
-    if (!shuffledOrder) return activeDeck.cards;
-    const map = new Map(activeDeck.cards.map((c) => [c.id, c]));
+    const baseCards =
+      queueMode === "due"
+        ? activeDeck.cards.filter((c) => isFlashcardDue(c))
+        : activeDeck.cards;
+    if (!shuffledOrder) return sortFlashcardsForSpacedRepetition(baseCards);
+    const map = new Map(baseCards.map((c) => [c.id, c]));
     const mapped = shuffledOrder
       .map((id) => map.get(id))
       .filter((c): c is WorkspaceFlashcardItem => Boolean(c));
-    return mapped.length === activeDeck.cards.length ? mapped : activeDeck.cards;
-  }, [activeDeck, shuffledOrder]);
+    return mapped.length === baseCards.length
+      ? mapped
+      : sortFlashcardsForSpacedRepetition(baseCards);
+  }, [activeDeck, queueMode, shuffledOrder]);
 
   const safeIndex = orderedCards.length > 0 ? Math.min(cardIndex, orderedCards.length - 1) : 0;
   const currentCard = orderedCards[safeIndex] || null;
 
   const selectDeck = (id: string) => {
+    const target = decks.find((d) => d.id === id);
     setActiveDeckId(id);
+    setQueueMode(target && countDueFlashcardsInDeck(target) > 0 ? "due" : "all");
     setCardIndex(0);
     setFlipped(false);
     setShuffledOrder(null);
@@ -235,7 +258,7 @@ export function WorkspaceFlashcardsSection({
       await workspacesApi.reviewFlashcard(workspaceId, activeDeck.id, currentCard.id, rating);
       await onWorkspaceMutated();
       setFlipped(false);
-      if (orderedCards.length > 1) {
+      if (orderedCards.length > 1 && (queueMode === "all" || rating === "difficult")) {
         setCardIndex((prev) => (prev + 1) % orderedCards.length);
       }
     } catch (err) {
@@ -582,6 +605,7 @@ export function WorkspaceFlashcardsSection({
               {decks.map((deck) => {
                 const known = deck.cards.filter((c) => c.status === "known").length;
                 const pct = deck.cards.length ? Math.round((known / deck.cards.length) * 100) : 0;
+                const deckDue = countDueFlashcardsInDeck(deck);
                 return (
                   <button
                     key={deck.id}
@@ -593,9 +617,16 @@ export function WorkspaceFlashcardsSection({
                         : "border-[var(--panel-border)] bg-[var(--panel-subtle)] hover:bg-[var(--panel-hover)]"
                     }`}
                   >
-                    <span className="line-clamp-1 text-xs font-semibold text-foreground">
-                      {deck.name}
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="line-clamp-1 text-xs font-semibold text-foreground">
+                        {deck.name}
+                      </span>
+                      {deckDue > 0 ? (
+                        <span className="shrink-0 rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--primary)]">
+                          {deckDue} due
+                        </span>
+                      ) : null}
+                    </div>
                     <div className="flex items-center justify-between text-[11px] text-muted">
                       <span>{deck.cards.length} cards</span>
                       <span className="font-semibold text-foreground">{pct}% known</span>
@@ -727,7 +758,43 @@ export function WorkspaceFlashcardsSection({
                       : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5">
+                    <button
+                      type="button"
+                      data-testid="workspace-flashcards-queue-due"
+                      onClick={() => {
+                        setQueueMode("due");
+                        setCardIndex(0);
+                        setFlipped(false);
+                        setShuffledOrder(null);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        queueMode === "due"
+                          ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                          : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      Due Queue ({dueCount})
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="workspace-flashcards-queue-all"
+                      onClick={() => {
+                        setQueueMode("all");
+                        setCardIndex(0);
+                        setFlipped(false);
+                        setShuffledOrder(null);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        queueMode === "all"
+                          ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                          : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      All ({activeDeck.cards.length})
+                    </button>
+                  </div>
                   <Button type="button" size="sm" variant="outline" onClick={handleShuffle}>
                     <Shuffle className="h-3.5 w-3.5" /> Shuffle
                   </Button>
@@ -820,9 +887,14 @@ export function WorkspaceFlashcardsSection({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2 text-[11px] text-muted">
-                    <span>
-                      Status:{" "}
-                      <strong className="capitalize text-foreground">{currentCard.status}</strong>
+                    <span className="flex items-center gap-2">
+                      <span>
+                        Status:{" "}
+                        <strong className="capitalize text-foreground">{currentCard.status}</strong>
+                      </span>
+                      <span className="rounded-md bg-[var(--surface-solid)] px-1.5 py-0.5 font-medium text-foreground">
+                        {getFlashcardDueReason(currentCard)}
+                      </span>
                     </span>
                     <span>
                       Next review:{" "}
@@ -834,6 +906,32 @@ export function WorkspaceFlashcardsSection({
                     </span>
                   </div>
                 </>
+              ) : queueMode === "due" && activeDeck.cards.length > 0 ? (
+                <div
+                  data-testid="workspace-flashcards-due-caught-up"
+                  className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--panel-border)] p-6 text-center"
+                >
+                  <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                  <p className="mt-3 text-sm font-semibold text-foreground">
+                    All cards in this deck are caught up!
+                  </p>
+                  <p className="mt-1 max-w-sm text-xs text-muted">
+                    Every card has a future SM-2 review date scheduled. Switch to All Cards if you want extra practice.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => {
+                      setQueueMode("all");
+                      setCardIndex(0);
+                      setFlipped(false);
+                    }}
+                  >
+                    Review All {activeDeck.cards.length} Cards
+                  </Button>
+                </div>
               ) : null}
 
               {studyError ? (

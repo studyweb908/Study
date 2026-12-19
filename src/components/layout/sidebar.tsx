@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { LogOut, Settings } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
-import { mainNav } from "@/lib/navigation";
+import { isUpperStudyGroupBoundary, mainNav } from "@/lib/navigation";
 import { getSectionTheme, SECTION_THEMES } from "@/lib/section-themes";
 import {
   evaluateSidebarProximity,
@@ -256,57 +256,66 @@ export function Sidebar() {
             const Icon = item.icon;
             const sectionTheme = getSectionTheme(item.href);
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={false}
-                title={isExpanded ? undefined : item.label}
-                aria-label={item.label}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
-                  active
-                    ? "text-foreground"
-                    : "text-foreground/78 hover:bg-[var(--panel-hover)] hover:text-foreground"
-                )}
-              >
-                <span className="flex h-10 w-12 shrink-0 items-center justify-center">
-                  <span
-                    className={cn(
-                      "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
-                      active
-                        ? "text-[var(--primary-fg)]"
-                        : cn(sectionTheme.iconClass, "group-hover/item:scale-105")
-                    )}
-                  >
-                    {active ? (
-                      <motion.span
-                        layoutId="sidebar-active-indicator"
-                        transition={indicatorTransition}
-                        className="absolute inset-0 -z-10 rounded-xl bg-[var(--primary)] shadow-sm"
-                      />
-                    ) : null}
-                    <Icon
-                      className="h-[19px] w-[19px] transition-transform duration-150"
-                      strokeWidth={active ? 2.25 : 1.85}
-                      fill={active ? "currentColor" : "none"}
-                      fillOpacity={active ? 0.22 : 0}
-                    />
-                  </span>
-                </span>
-                <span
+              <Fragment key={item.href}>
+                <Link
+                  href={item.href}
+                  prefetch={false}
+                  title={isExpanded ? undefined : item.label}
+                  aria-label={item.label}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
-                    "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-                    active ? "font-semibold text-foreground" : "font-medium",
-                    isExpanded
-                      ? "translate-x-0 opacity-100"
-                      : "pointer-events-none -translate-x-2 opacity-0"
+                    "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                    active
+                      ? "text-foreground"
+                      : "text-foreground/78 hover:bg-[var(--panel-hover)] hover:text-foreground"
                   )}
                 >
-                  {item.label}
-                </span>
-              </Link>
+                  <span className="flex h-10 w-12 shrink-0 items-center justify-center">
+                    <span
+                      className={cn(
+                        "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
+                        active
+                          ? "text-[var(--primary-fg)]"
+                          : cn(sectionTheme.iconClass, "group-hover/item:scale-105")
+                      )}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="sidebar-active-indicator"
+                          transition={indicatorTransition}
+                          className="absolute inset-0 -z-10 rounded-xl bg-[var(--primary)] shadow-sm"
+                        />
+                      ) : null}
+                      <Icon
+                        className="h-[19px] w-[19px] transition-transform duration-150"
+                        strokeWidth={active ? 2.25 : 1.85}
+                        fill={active ? "currentColor" : "none"}
+                        fillOpacity={active ? 0.22 : 0}
+                      />
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
+                      "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+                      active ? "font-semibold text-foreground" : "font-medium",
+                      isExpanded
+                        ? "translate-x-0 opacity-100"
+                        : "pointer-events-none -translate-x-2 opacity-0"
+                    )}
+                  >
+                    {item.label}
+                  </span>
+                </Link>
+                {isUpperStudyGroupBoundary(item.href) ? (
+                  <div
+                    role="separator"
+                    aria-hidden="true"
+                    data-testid="sidebar-study-group-divider"
+                    className="my-1.5 mx-2.5 h-px shrink-0 bg-[var(--panel-divider)]"
+                  />
+                ) : null}
+              </Fragment>
             );
           })}
         </nav>

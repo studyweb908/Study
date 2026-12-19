@@ -20,9 +20,11 @@ import {
 import {
   plannerApi,
   progressApi,
+  studyQueueApi,
   workspacesApi,
   type PlannerTaskRecord,
   type ProgressPayload,
+  type UnifiedStudyQueue,
 } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 
@@ -42,6 +44,7 @@ export default function DashboardPage() {
   const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>([]);
   const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [studyQueue, setStudyQueue] = useState<UnifiedStudyQueue | null>(null);
 
   const [monthOverride, setMonthOverride] = useState<{
     year: number;
@@ -63,11 +66,12 @@ export default function DashboardPage() {
   const selectedDateKey = selectedDateOverride ?? todayKey ?? "";
 
   const loadDashboardData = useCallback(async () => {
-    const [progressRes, todayRes, weekRes, wsRes] = await Promise.allSettled([
+    const [progressRes, todayRes, weekRes, wsRes, queueRes] = await Promise.allSettled([
       progressApi.get(),
       plannerApi.listToday(),
       plannerApi.listWeek(),
       workspacesApi.list({ archived: "active" }),
+      studyQueueApi.get(),
     ]);
     if (progressRes.status === "fulfilled") {
       setProgress(progressRes.value);
@@ -81,16 +85,20 @@ export default function DashboardPage() {
     if (wsRes.status === "fulfilled") {
       setWorkspaces(wsRes.value.workspaces);
     }
+    if (queueRes.status === "fulfilled") {
+      setStudyQueue(queueRes.value);
+    }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     async function init() {
-      const [progressRes, todayRes, weekRes, wsRes] = await Promise.allSettled([
+      const [progressRes, todayRes, weekRes, wsRes, queueRes] = await Promise.allSettled([
         progressApi.get(),
         plannerApi.listToday(),
         plannerApi.listWeek(),
         workspacesApi.list({ archived: "active" }),
+        studyQueueApi.get(),
       ]);
       if (cancelled) return;
       if (progressRes.status === "fulfilled") {
@@ -104,6 +112,9 @@ export default function DashboardPage() {
       }
       if (wsRes.status === "fulfilled") {
         setWorkspaces(wsRes.value.workspaces);
+      }
+      if (queueRes.status === "fulfilled") {
+        setStudyQueue(queueRes.value);
       }
     }
     void init();
@@ -218,6 +229,7 @@ export default function DashboardPage() {
             weakTopics={progress?.weakTopicDetails ?? []}
             preferredWorkspace={preferredWorkspace}
             quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
+            dueFlashcardCount={studyQueue?.dueCount ?? 0}
           />
         </FeatureErrorBoundary>
 

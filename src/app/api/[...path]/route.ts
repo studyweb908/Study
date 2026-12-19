@@ -32,6 +32,7 @@ import {
   extractAndAnalyzeUpload,
   findWorkspaceIdForQuiz,
   getUserQuizWorkspaceMap,
+  getUserStudyQueue,
   handleWorkspaceRequest,
   mapFileType,
   prepareWorkspaceStudyContext,
@@ -1251,6 +1252,14 @@ Rules:
         if (!set) return NextResponse.json({ message: "Flashcard set not found" }, { status: 404 });
         return NextResponse.json({ set });
       }
+    }
+
+    // ------------------------------------------------------------------
+    // SPACED-REPETITION STUDY QUEUE
+    // ------------------------------------------------------------------
+    if (resource === "study-queue" && !id && method === "GET") {
+      const queue = await getUserStudyQueue(db, user);
+      return NextResponse.json(queue);
     }
 
     // ------------------------------------------------------------------

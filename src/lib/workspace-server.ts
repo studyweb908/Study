@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
+import { buildStudyQueue, type UnifiedStudyQueue } from "@/lib/spaced-repetition";
+import { computeWeakTopics } from "@/lib/weak-topics";
 import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
@@ -1974,6 +1976,287 @@ export async function handleWorkspaceRequest(
       const detail = hydrateWorkspaceData(workspace, loaded);
       const analysis = await runWorkspaceAnalysis(workspace, detail, envelope, db, user);
       return NextResponse.json({ success: true, analysis, workspace });
+    }
+
+    // POST /api/workspaces/:id/study-pack — One-click Summary + Quiz + Flashcards grounded in a specific material
+    if (section === "study-pack" && method === "POST") {
+      const body = await readJsonBody<{
+        noteId?: string;
+        format?: SummaryFormat;
+        difficulty?: "Easy" | "Medium" | "Hard";
+        questionCount?: number;
+        cardCount?: number;
+      }>(req);
+
+      const detail = hydrateWorkspaceData(workspace, loaded);
+      let targetNoteIds: string[] | undefined;
+      if (body.noteId) {
+        const matchedNote = detail.notes.find((n) => n.id === body.noteId);
+        if (!matchedNote) {
+          return NextResponse.json(
+            { success: false, message: "Material not found in this workspace." },
+            { status: 404 }
+          );
+        }
+        targetNoteIds = [matchedNote.id];
+      }
+
+      const { sourceText, sourceTitle, sourceNoteId } = resolveWorkspaceSourceContext(detail, {
+        noteIds: targetNoteIds,
+      });
+
+      if (sourceText.trim().length < 20) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "This material needs at least 20 characters of readable study content to build a Study Pack.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const format = sanitizeSummaryFormat(body.format);
+      const difficulty =
+        body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
+      const questionCount = Math.max(3, Math.min(8, Number(body.questionCount) || 5));
+      const cardCount = Math.max(4, Math.min(12, Number(body.cardCount) || 6));
+
+      const [summarySettled, quizSettled, cardsSettled] = await Promise.allSettled([
+        callWorkspaceAiJson<{
+          title?: string;
+          content?: string;
+          keyPoints?: string[];
+          definitions?: { term: string; meaning: string }[];
+          examTips?: string[];
+        }>(
+          `You are StudyWeb's academic summarizer. Generate a high-quality "${format}" grounded strictly in the student's provided workspace content.
+Return JSON with keys:
+- "title": concise meaningful title (string)
+- "content": well-structured Markdown matching the "${format}" format (headings, concise bullets, explanations)
+- "keyPoints": array of 4-6 crisp takeaways (string[])
+- "definitions": array of 2-5 key terms ({"term": string, "meaning": string}[])
+- "examTips": array of 2-3 actionable exam revision tips (string[])`,
+          `Format requested: ${format}\n\nStudent Study Material:\n${sourceText}`
+        ),
+        callWorkspaceAiJson<{
+          title?: string;
+          questions?: {
+            type?: string;
+            prompt?: string;
+            options?: string[];
+            matchPairs?: { left: string; right: string }[];
+            answer?: string;
+            explanation?: string;
+          }[];
+        }>(
+          `You are StudyWeb's expert university-level assessment designer. Write ${questionCount} deeply grounded, original ${difficulty}-level quiz questions from the provided study material.
+Allowed question types: mcq, true_false, fill_blank, short, conceptual.
+- For "mcq", write 4 distinct options and set "answer" to the exact verbatim correct option.
+- For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
+- Include a concise "explanation" on every question.
+Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "matchPairs"?, "answer", "explanation"}]}`,
+          `Material:\n${sourceText}`,
+          2800,
+          { thinkingLevel: "medium" }
+        ),
+        callWorkspaceAiJson<{
+          name?: string;
+          cards?: { question?: string; answer?: string; difficulty?: string }[];
+        }>(
+          `You are StudyWeb's spaced-repetition flashcard author. Generate ${cardCount} concise, high-retention active recall flashcards strictly grounded in the provided study material.
+Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "difficulty": "easy" | "medium" | "hard"}]}`,
+          `Material:\n${sourceText}`
+        ),
+      ]);
+
+      const partialErrors: string[] = [];
+      let firstErrorStatus = 502;
+      const now = new Date().toISOString();
+
+      let summary: WorkspaceSummaryRecord | null = null;
+      if (summarySettled.status === "fulfilled") {
+        const ai = summarySettled.value;
+        if (ai.content && typeof ai.content === "string" && ai.content.trim().length >= 20) {
+          summary = {
+            id: crypto.randomUUID(),
+            workspaceId: workspace.id,
+            sourceNoteId,
+            sourceTitle,
+            title: (ai.title?.trim() || `${sourceTitle} — ${format}`).slice(0, 160),
+            format,
+            content: ai.content.trim(),
+            keyPoints: Array.isArray(ai.keyPoints)
+              ? ai.keyPoints.map(String).filter(Boolean).slice(0, 8)
+              : [],
+            definitions: Array.isArray(ai.definitions)
+              ? ai.definitions
+                  .filter((d) => d && typeof d.term === "string" && typeof d.meaning === "string")
+                  .slice(0, 8)
+              : [],
+            examTips: Array.isArray(ai.examTips)
+              ? ai.examTips.map(String).filter(Boolean).slice(0, 6)
+              : [],
+            createdAt: now,
+            updatedAt: now,
+          };
+          envelope.summaries.unshift(summary);
+        } else {
+          partialErrors.push("Summary generation returned incomplete output.");
+        }
+      } else {
+        const reason = summarySettled.reason;
+        if (reason instanceof WorkspaceAiError) firstErrorStatus = reason.status;
+        partialErrors.push(
+          reason instanceof Error ? reason.message : "Summary generation failed."
+        );
+      }
+
+      let quiz: WorkspaceQuizRecord | null = null;
+      if (quizSettled.status === "fulfilled") {
+        const validQuestions = normalizeAiQuizQuestions(quizSettled.value.questions, questionCount);
+        if (validQuestions.length > 0) {
+          const quizTitle = (
+            quizSettled.value.title?.trim() || `${sourceTitle} — Practice Quiz`
+          ).slice(0, 160);
+          const createdQuiz = await db.createQuiz({
+            userId: user.id,
+            noteId: sourceNoteId,
+            title: quizTitle,
+            difficulty,
+            questions: validQuestions.map((q) => ({
+              type: q.type,
+              prompt: q.prompt,
+              options: q.options,
+              answer: q.answer,
+              explanation: q.explanation,
+            })),
+          });
+          envelope.quizMeta[createdQuiz._id] = {
+            workspaceId: workspace.id,
+            sourceNoteId,
+            questions: validQuestions,
+            attempts: [],
+            updatedAt: now,
+          };
+          quiz = {
+            id: createdQuiz._id,
+            workspaceId: workspace.id,
+            sourceNoteId,
+            title: createdQuiz.title,
+            difficulty,
+            questions: validQuestions,
+            attempts: [],
+            createdAt: createdQuiz.createdAt,
+            updatedAt: now,
+          };
+        } else {
+          partialErrors.push("Quiz generation did not produce valid questions.");
+        }
+      } else {
+        const reason = quizSettled.reason;
+        if (reason instanceof WorkspaceAiError) firstErrorStatus = reason.status;
+        partialErrors.push(reason instanceof Error ? reason.message : "Quiz generation failed.");
+      }
+
+      let deck: WorkspaceFlashcardDeck | null = null;
+      if (cardsSettled.status === "fulfilled") {
+        const cards: WorkspaceFlashcardItem[] = (
+          Array.isArray(cardsSettled.value.cards) ? cardsSettled.value.cards : []
+        )
+          .filter((c) => c && c.question?.trim() && c.answer?.trim())
+          .map((c) => ({
+            id: crypto.randomUUID(),
+            question: c.question!.trim(),
+            answer: c.answer!.trim(),
+            difficulty:
+              c.difficulty === "easy" || c.difficulty === "hard" ? c.difficulty : "medium",
+            status: "new",
+            repetitions: 0,
+            intervalDays: 0,
+          }));
+        if (cards.length > 0) {
+          const deckName = (cardsSettled.value.name?.trim() || `${sourceTitle} — Flashcards`).slice(
+            0,
+            160
+          );
+          const createdDeck = await db.createFlashcardSet({
+            userId: user.id,
+            noteId: sourceNoteId,
+            name: deckName,
+            cards: cards.map((c) => ({
+              question: c.question,
+              answer: c.answer,
+              difficulty: c.difficulty,
+            })),
+          });
+          envelope.deckMeta[createdDeck._id] = {
+            workspaceId: workspace.id,
+            sourceNoteId,
+            subject: workspace.subject || workspace.topic || "",
+            cards,
+            updatedAt: now,
+          };
+          deck = {
+            id: createdDeck._id,
+            workspaceId: workspace.id,
+            sourceNoteId,
+            name: createdDeck.name,
+            subject: workspace.subject || workspace.topic || "",
+            cards,
+            createdAt: createdDeck.createdAt,
+            updatedAt: now,
+          };
+        } else {
+          partialErrors.push("Flashcard generation did not produce valid cards.");
+        }
+      } else {
+        const reason = cardsSettled.reason;
+        if (reason instanceof WorkspaceAiError) firstErrorStatus = reason.status;
+        partialErrors.push(
+          reason instanceof Error ? reason.message : "Flashcard generation failed."
+        );
+      }
+
+      if (!summary && !quiz && !deck) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              partialErrors[0] ||
+              "Could not generate Study Pack right now. Please retry.",
+          },
+          { status: firstErrorStatus }
+        );
+      }
+
+      pushHistory(envelope, {
+        workspaceId: workspace.id,
+        activityType: "summary_generated",
+        title: `${sourceTitle} Study Pack`,
+        action: "Study pack generated",
+        resourceType: summary ? "summaries" : quiz ? "quizzes" : "flashcards",
+        resourceId: summary?.id || quiz?.id || deck?.id,
+      });
+      await saveEnvelope(db, user, envelope);
+      await safeAddActivity(
+        db,
+        user.id,
+        "Generated study pack",
+        `${workspace.name}: ${sourceTitle}`
+      );
+
+      return NextResponse.json(
+        {
+          success: true,
+          noteId: sourceNoteId,
+          noteTitle: sourceTitle,
+          summary,
+          quiz,
+          deck,
+          partialErrors: partialErrors.length > 0 ? partialErrors : undefined,
+        },
+        { status: 201 }
+      );
     }
 
     // GET /api/workspaces/:id/export — Export complete study pack ZIP archive
@@ -4269,6 +4552,44 @@ export async function getUserQuizWorkspaceMap(
     };
   }
   return out;
+}
+
+export async function getUserStudyQueue(
+  db: DbAdapter,
+  user: DbUser
+): Promise<UnifiedStudyQueue> {
+  const loaded = await loadAndSyncEnvelope(db, user);
+  const activeWorkspaces = loaded.envelope.workspaces.filter(
+    (w) => w.userId === user.id && !w.archived
+  );
+  const workspaceNames: Record<string, string> = {};
+  const allDecks: WorkspaceFlashcardDeck[] = [];
+
+  for (const ws of activeWorkspaces) {
+    workspaceNames[ws.id] = ws.name;
+    const detail = hydrateWorkspaceData(ws, loaded);
+    allDecks.push(...detail.flashcardDecks);
+  }
+
+  const workspaceByQuizId: Record<string, { workspaceId: string; workspaceName?: string }> = {};
+  for (const [quizId, meta] of Object.entries(loaded.envelope.quizMeta || {})) {
+    if (!meta?.workspaceId || !workspaceNames[meta.workspaceId]) continue;
+    workspaceByQuizId[quizId] = {
+      workspaceId: meta.workspaceId,
+      workspaceName: workspaceNames[meta.workspaceId],
+    };
+  }
+
+  const weakTopics = computeWeakTopics(loaded.quizzes, {
+    limit: 8,
+    workspaceByQuizId,
+  });
+
+  return buildStudyQueue({
+    decks: allDecks,
+    workspaceNames,
+    weakTopics,
+  });
 }
 
 export type WorkspaceHistoryResource = WorkspaceResourceSection;

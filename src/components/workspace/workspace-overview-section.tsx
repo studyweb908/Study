@@ -32,7 +32,7 @@ import {
   formatRelativeTime,
   getWorkspaceColor,
 } from "@/components/workspace/workspace-theme";
-import { workspacesApi } from "@/lib/api";
+import { workspacesApi, type WorkspaceStudyPackResult } from "@/lib/api";
 import type {
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
@@ -70,6 +70,8 @@ export function WorkspaceOverviewSection({
   const [error, setError] = useState("");
 
   const [generatingType, setGeneratingType] = useState<string | null>(null);
+  const [generatingPackNoteId, setGeneratingPackNoteId] = useState<string | null>(null);
+  const [studyPackResult, setStudyPackResult] = useState<WorkspaceStudyPackResult | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteTitle, setEditingNoteTitle] = useState("");
   const [renamingNote, setRenamingNote] = useState(false);
@@ -283,6 +285,42 @@ export function WorkspaceOverviewSection({
       setError(err instanceof Error ? err.message : "Generation failed.");
     } finally {
       setGeneratingType(null);
+    }
+  }
+
+  async function handleGenerateStudyPack(noteId: string, noteTitle: string) {
+    if (generatingPackNoteId || generatingType) return;
+    setGeneratingPackNoteId(noteId);
+    setError("");
+    setNotice("");
+    try {
+      const result = await workspacesApi.generateStudyPack(workspace.id, {
+        noteId,
+        format: "Quick Summary",
+        difficulty: "Medium",
+        questionCount: 5,
+        cardCount: 6,
+      });
+      setStudyPackResult(result);
+      const createdParts = [
+        result.summary ? "Summary" : null,
+        result.quiz ? "Quiz" : null,
+        result.deck ? "Flashcards" : null,
+      ].filter(Boolean);
+      setNotice(
+        result.partialErrors?.length
+          ? `Generated ${createdParts.join(" + ")} for "${noteTitle}". Note: ${result.partialErrors[0]}`
+          : `Study Pack ready for "${noteTitle}": Summary, Practice Quiz, and Flashcards saved.`
+      );
+      await onWorkspaceMutated();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Could not generate Study Pack for "${noteTitle}". Please retry.`
+      );
+    } finally {
+      setGeneratingPackNoteId(null);
     }
   }
 
@@ -817,6 +855,67 @@ export function WorkspaceOverviewSection({
           ) : null}
         </div>
 
+        {studyPackResult ? (
+          <div
+            data-testid="workspace-study-pack-result"
+            className="flex flex-col justify-between gap-3 rounded-2xl border border-[var(--primary)]/30 bg-[var(--accent-soft)]/55 p-4 sm:flex-row sm:items-center"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <p className="truncate text-sm font-semibold text-foreground">
+                  Study Pack Ready · {studyPackResult.noteTitle}
+                </p>
+              </div>
+              <p className="mt-0.5 text-xs text-muted">
+                Jump straight into your grounded Summary, Practice Quiz, or Spaced-Repetition Deck.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {studyPackResult.summary ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onNavigate("summaries", studyPackResult.summary!.id)}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Open Summary
+                </Button>
+              ) : null}
+              {studyPackResult.quiz ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onNavigate("quizzes", studyPackResult.quiz!.id)}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  Start Quiz
+                </Button>
+              ) : null}
+              {studyPackResult.deck ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onNavigate("flashcards", studyPackResult.deck!.id)}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Practice Flashcards
+                </Button>
+              ) : null}
+              <button
+                type="button"
+                aria-label="Dismiss study pack banner"
+                onClick={() => setStudyPackResult(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {notes.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[var(--panel-border)] px-4 py-10 text-center sm:px-6">
             <FileText className="mx-auto h-8 w-8 text-muted" />
@@ -920,17 +1019,40 @@ export function WorkspaceOverviewSection({
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
-                    <span className="truncate">
-                      {note.tags.includes("YouTube")
-                        ? "YouTube Video"
-                        : note.tags.includes("Video")
-                          ? "Video"
-                          : note.fileType}{" "}
-                      &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
-                      {note.pageCount === 1 ? "" : "s"}
-                    </span>
-                    <span className="shrink-0 tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">
+                        {note.tags.includes("YouTube")
+                          ? "YouTube Video"
+                          : note.tags.includes("Video")
+                            ? "Video"
+                            : note.fileType}{" "}
+                        &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
+                        {note.pageCount === 1 ? "" : "s"}
+                      </span>
+                      <span className="shrink-0 tabular-nums">&middot; {formatRelativeTime(note.updatedAt)}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-testid={`generate-study-pack-${note.id}`}
+                      disabled={generatingPackNoteId !== null || generatingType !== null}
+                      onClick={() => void handleGenerateStudyPack(note.id, note.title)}
+                      className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+                    >
+                      {generatingPackNoteId === note.id ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Building Pack…
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
+                          Study Pack
+                        </>
+                      )}
+                    </Button>
                   </div>
                 </div>
               );

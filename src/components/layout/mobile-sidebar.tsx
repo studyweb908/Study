@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { LogOut, X } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
-import { mainNav } from "@/lib/navigation";
+import { isUpperStudyGroupBoundary, mainNav } from "@/lib/navigation";
 import { getSectionTheme } from "@/lib/section-themes";
 import { cn } from "@/lib/utils";
 
@@ -90,25 +90,34 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                 const Icon = item.icon;
                 const sectionTheme = getSectionTheme(item.href);
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onClose}
-                    className={cn(
-                      "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-[var(--primary)] font-semibold text-[var(--primary-fg)] shadow-sm"
-                        : "text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
-                    )}
-                  >
-                    <Icon
+                  <Fragment key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onClose}
                       className={cn(
-                        "h-5 w-5 shrink-0",
-                        !active && sectionTheme.iconClass
+                        "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-[var(--primary)] font-semibold text-[var(--primary-fg)] shadow-sm"
+                          : "text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
                       )}
-                    />
-                    <span>{item.label}</span>
-                  </Link>
+                    >
+                      <Icon
+                        className={cn(
+                          "h-5 w-5 shrink-0",
+                          !active && sectionTheme.iconClass
+                        )}
+                      />
+                      <span>{item.label}</span>
+                    </Link>
+                    {isUpperStudyGroupBoundary(item.href) ? (
+                      <div
+                        role="separator"
+                        aria-hidden="true"
+                        data-testid="mobile-sidebar-study-group-divider"
+                        className="my-1.5 mx-2 h-px shrink-0 bg-[var(--panel-divider)]"
+                      />
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </nav>

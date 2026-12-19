@@ -1,9 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Loader2, RotateCw, Shuffle, Sparkles } from "lucide-react";
+import {
+  Bot,
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FolderKanban,
+  Layers,
+  Loader2,
+  RotateCw,
+  Shuffle,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
@@ -13,10 +28,14 @@ import { FlashcardFlipCard } from "@/components/flashcards/flashcard-flip-card";
 import {
   aiApi,
   flashcardsApi,
+  studyQueueApi,
   workspacesApi,
   type FlashcardSetRecord,
+  type UnifiedStudyQueue,
 } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
+import type { WeakTopicItem } from "@/lib/weak-topics";
+import { buildWeakTopicTutorHref } from "@/lib/weak-topics";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { cn } from "@/lib/utils";
 
@@ -38,9 +57,30 @@ const cardVariants = {
   }),
 };
 
+function formatNextDueLabel(iso: string | null): string {
+  if (!iso) return "No upcoming reviews scheduled";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Scheduled soon";
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export default function FlashcardsPage() {
+  const router = useRouter();
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [sets, setSets] = useState<FlashcardSetRecord[]>([]);
+  const [queue, setQueue] = useState<UnifiedStudyQueue | null>(null);
+  const [viewMode, setViewMode] = useState<"due" | "decks">("due");
+  const [dueIndex, setDueIndex] = useState(0);
+  const [dueDirection, setDueDirection] = useState(1);
+  const [dueFlipped, setDueFlipped] = useState(false);
+  const [ratingLoading, setRatingLoading] = useState(false);
+  const [drillingQuizId, setDrillingQuizId] = useState<string | null>(null);
+
   const [workspaceId, setWorkspaceId] = useState("");
   const [activeSet, setActiveSet] = useState<FlashcardSetRecord | null>(null);
   const [index, setIndex] = useState(0);
@@ -51,16 +91,43 @@ export default function FlashcardsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const refreshQueue = useCallback(async () => {
+    try {
+      const nextQueue = await studyQueueApi.get();
+      setQueue(nextQueue);
+      setDueIndex((prev) =>
+        nextQueue.dueCards.length > 0 ? Math.min(prev, nextQueue.dueCards.length - 1) : 0
+      );
+    } catch {
+      // Keep page functional even if queue endpoint fails transiently
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
+    const requestedDueMode =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("mode") === "due";
+
     Promise.all([
       workspacesApi.list({ archived: "active" }),
       flashcardsApi.list().catch(() => ({ sets: [] as FlashcardSetRecord[] })),
+      studyQueueApi.get().catch(() => null),
     ])
-      .then(([wsRes, setsRes]) => {
+      .then(([wsRes, setsRes, queueRes]) => {
         if (!active) return;
         setWorkspaces(wsRes.workspaces);
         setSets(setsRes.sets);
+        if (queueRes) {
+          setQueue(queueRes);
+          if (requestedDueMode || queueRes.dueCount > 0 || setsRes.sets.length === 0) {
+            setViewMode("due");
+          } else {
+            setViewMode("decks");
+          }
+        } else if (setsRes.sets.length > 0 && !requestedDueMode) {
+          setViewMode("decks");
+        }
         if (setsRes.sets.length > 0) {
           setActiveSet((prev) => prev ?? setsRes.sets[0]);
         }
@@ -84,30 +151,53 @@ export default function FlashcardsPage() {
     };
   }, []);
 
+  const dueCards = queue?.dueCards || [];
+  const safeDueIndex = dueCards.length > 0 ? Math.min(dueIndex, dueCards.length - 1) : 0;
+  const activeDueCard = viewMode === "due" ? dueCards[safeDueIndex] ?? null : null;
+
   const cards = activeSet?.cards || [];
-  const card = cards[index];
+  const card = viewMode === "decks" ? cards[index] : undefined;
 
   const goPrev = useCallback(() => {
+    if (viewMode === "due") {
+      if (dueCards.length === 0) return;
+      setDueDirection(-1);
+      setDueIndex((i) => Math.max(i - 1, 0));
+      setDueFlipped(false);
+      return;
+    }
     if (cards.length === 0) return;
     setDirection(-1);
     setIndex((i) => Math.max(i - 1, 0));
     setShowAnswer(false);
-  }, [cards.length]);
+  }, [viewMode, dueCards.length, cards.length]);
 
   const goNext = useCallback(() => {
+    if (viewMode === "due") {
+      if (dueCards.length === 0) return;
+      setDueDirection(1);
+      setDueIndex((i) => Math.min(i + 1, dueCards.length - 1));
+      setDueFlipped(false);
+      return;
+    }
     if (cards.length === 0) return;
     setDirection(1);
     setIndex((i) => Math.min(i + 1, cards.length - 1));
     setShowAnswer(false);
-  }, [cards.length]);
+  }, [viewMode, dueCards.length, cards.length]);
 
   const toggleFlip = useCallback(() => {
+    if (viewMode === "due") {
+      if (!activeDueCard) return;
+      setDueFlipped((v) => !v);
+      return;
+    }
     if (!card) return;
     setShowAnswer((v) => !v);
-  }, [card]);
+  }, [viewMode, activeDueCard, card]);
 
   useEffect(() => {
-    if (!card) return;
+    if (!card && !activeDueCard) return;
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (
@@ -136,7 +226,52 @@ export default function FlashcardsPage() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [card, goNext, goPrev, toggleFlip]);
+  }, [card, activeDueCard, goNext, goPrev, toggleFlip]);
+
+  async function handleRateDueCard(rating: "known" | "difficult") {
+    if (!activeDueCard || ratingLoading) return;
+    setRatingLoading(true);
+    setError("");
+    try {
+      await workspacesApi.reviewFlashcard(
+        activeDueCard.workspaceId,
+        activeDueCard.deckId,
+        activeDueCard.id,
+        rating
+      );
+      setDueFlipped(false);
+      await refreshQueue();
+      if (rating === "difficult" && dueCards.length > 1) {
+        setDueDirection(1);
+        setDueIndex((prev) => (prev + 1) % dueCards.length);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not record review rating.");
+    } finally {
+      setRatingLoading(false);
+    }
+  }
+
+  async function handlePracticeWeakTopic(topic: WeakTopicItem) {
+    if (drillingQuizId) return;
+    setDrillingQuizId(topic.quizId);
+    setError("");
+    try {
+      const { quiz } = await aiApi.practiceWeakTopic({
+        quizId: topic.quizId,
+        topic: topic.topic,
+        workspaceId: topic.workspaceId,
+        score: topic.score,
+      });
+      router.push(`/quizzes/${quiz._id}`);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not create a focused practice drill right now."
+      );
+    } finally {
+      setDrillingQuizId(null);
+    }
+  }
 
   async function generate() {
     if (!workspaceId) {
@@ -149,10 +284,12 @@ export default function FlashcardsPage() {
       const { set } = await aiApi.generateFlashcards({ workspaceId });
       setActiveSet(set);
       setSets((prev) => [set, ...prev.filter((s) => s._id !== set._id)]);
+      setViewMode("decks");
       setDirection(1);
       setIndex(0);
       setShowAnswer(false);
       setShuffleKey((k) => k + 1);
+      await refreshQueue();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generation failed");
     } finally {
@@ -171,6 +308,7 @@ export default function FlashcardsPage() {
   }
 
   function selectSet(set: FlashcardSetRecord) {
+    setViewMode("decks");
     setActiveSet(set);
     setDirection(1);
     setIndex(0);
@@ -179,75 +317,268 @@ export default function FlashcardsPage() {
     setError("");
   }
 
+  const weakTopics = queue?.weakTopics ?? [];
+
   return (
     <PageShell
       inset
       header={
         <TopBar
           title="Flashcards"
-          subtitle="Active recall decks with 3D frosted flip cards"
+          subtitle="Spaced-repetition due queue and active recall decks"
         />
       }
     >
       <div className="space-y-4 pb-3 sm:pb-2">
         <GlassCard className="p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            {workspaces.length > 0 ? (
-              <div className="w-full sm:max-w-xs sm:flex-1">
-                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Source workspace
-                </label>
-                <WorkspaceSelect
-                  workspaces={workspaces}
-                  value={workspaceId}
-                  onChange={(id) => {
-                    setWorkspaceId(id);
-                    setError("");
-                  }}
-                  placeholder="Select workspace"
-                  testId="flashcards-workspace-select"
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted">
-                Create a workspace with study materials to generate your first deck.{" "}
-                <Link
-                  href="/workspace"
-                  className="font-medium text-[var(--primary)] hover:underline"
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1">
+                <button
+                  type="button"
+                  data-testid="flashcards-mode-due"
+                  onClick={() => setViewMode("due")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                    viewMode === "due"
+                      ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                      : "text-muted hover:text-foreground"
+                  )}
                 >
-                  Open Workspaces
-                </Link>
-              </p>
-            )}
-            <Button
-              className="w-full whitespace-nowrap sm:w-auto"
-              onClick={() => void generate()}
-              disabled={generating}
-            >
-              {generating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Generate flashcards
-                </>
-              )}
-            </Button>
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  Due Queue ({queue?.dueCount ?? 0})
+                </button>
+                <button
+                  type="button"
+                  data-testid="flashcards-mode-decks"
+                  onClick={() => setViewMode("decks")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                    viewMode === "decks"
+                      ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                      : "text-muted hover:text-foreground"
+                  )}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  My Decks ({sets.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+              {workspaces.length > 0 ? (
+                <div className="w-full sm:w-56">
+                  <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Source workspace
+                  </label>
+                  <WorkspaceSelect
+                    workspaces={workspaces}
+                    value={workspaceId}
+                    onChange={(id) => {
+                      setWorkspaceId(id);
+                      setError("");
+                    }}
+                    placeholder="Select workspace"
+                    testId="flashcards-workspace-select"
+                  />
+                </div>
+              ) : null}
+              <Button
+                className="w-full whitespace-nowrap sm:w-auto"
+                onClick={() => void generate()}
+                disabled={generating || !workspaceId}
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate flashcards
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </GlassCard>
 
         {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-800 dark:text-amber-300"
+          >
             {error}
           </div>
         ) : null}
 
         <div className="grid min-w-0 gap-5 lg:grid-cols-3 lg:items-start">
           <div className="flex min-w-0 flex-col items-center gap-4 lg:col-span-2">
-            {card ? (
+            {viewMode === "due" ? (
+              activeDueCard ? (
+                <>
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-2.5 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Link
+                        href={`/workspace/${activeDueCard.workspaceId}?tab=flashcards&item=${activeDueCard.deckId}`}
+                        className="inline-flex items-center gap-1.5 truncate font-semibold text-foreground hover:text-[var(--primary)]"
+                      >
+                        <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                        <span className="truncate">{activeDueCard.workspaceName}</span>
+                      </Link>
+                      <span className="text-muted">/</span>
+                      <span className="truncate text-muted">{activeDueCard.deckName}</span>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                        activeDueCard.dueReason === "Needs review"
+                          ? "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                          : activeDueCard.dueReason === "Due for review"
+                            ? "border-blue-500/35 bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      )}
+                    >
+                      {activeDueCard.dueReason}
+                      {activeDueCard.overdueHours > 0
+                        ? ` · ${activeDueCard.overdueHours}h overdue`
+                        : ""}
+                    </span>
+                  </div>
+
+                  <div className="w-full overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false} custom={dueDirection}>
+                      <motion.div
+                        key={`due-${activeDueCard.deckId}-${activeDueCard.id}`}
+                        custom={dueDirection}
+                        variants={cardVariants}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        className="w-full"
+                      >
+                        <FlashcardFlipCard
+                          question={activeDueCard.question}
+                          answer={activeDueCard.answer}
+                          index={safeDueIndex}
+                          total={dueCards.length}
+                          flipped={dueFlipped}
+                          onFlip={toggleFlip}
+                          deckName={`${activeDueCard.workspaceName} · ${activeDueCard.deckName}`}
+                        />
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+
+                  <GlassCard className="w-full p-2.5 sm:p-3">
+                    <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={goPrev}
+                          disabled={safeDueIndex === 0}
+                          className="whitespace-nowrap"
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                          Prev
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={toggleFlip}
+                          className="whitespace-nowrap"
+                        >
+                          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          {dueFlipped ? "Show question" : "Flip card"}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={goNext}
+                          disabled={safeDueIndex >= dueCards.length - 1}
+                          className="whitespace-nowrap"
+                        >
+                          Next
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          data-testid="due-queue-rate-difficult"
+                          disabled={ratingLoading}
+                          onClick={() => void handleRateDueCard("difficult")}
+                          className="border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                        >
+                          <Clock className="h-3.5 w-3.5" />
+                          Needs Review (12h)
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          data-testid="due-queue-rate-known"
+                          disabled={ratingLoading}
+                          onClick={() => void handleRateDueCard("known")}
+                        >
+                          {ratingLoading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          Mark Known
+                        </Button>
+                      </div>
+                    </div>
+                  </GlassCard>
+
+                  <p className="text-[11px] text-muted">
+                    SM-2 spaced repetition · ← / → to navigate · Space to flip
+                  </p>
+                </>
+              ) : (
+                <GlassCard
+                  data-testid="due-queue-empty"
+                  className="flex min-h-[320px] w-full flex-col items-center justify-center p-6 text-center sm:min-h-[360px]"
+                >
+                  <CheckCircle2 className="h-10 w-10 text-emerald-600 dark:text-emerald-400" />
+                  <h2 className="mt-3 text-base font-semibold text-foreground">
+                    {loading
+                      ? "Loading your spaced-repetition queue…"
+                      : queue && queue.totalCards > 0
+                        ? "All caught up for today!"
+                        : "No workspace flashcards queued yet"}
+                  </h2>
+                  <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
+                    {queue && queue.upcomingCount > 0
+                      ? `${queue.upcomingCount} scheduled ${
+                          queue.upcomingCount === 1 ? "card" : "cards"
+                        } waiting for later review. Next due: ${formatNextDueLabel(queue.nextDueAt)}.`
+                      : "Generate a Study Pack from any workspace material or create flashcards to start your daily SM-2 queue."}
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                    {sets.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setViewMode("decks")}
+                      >
+                        Browse {sets.length} {sets.length === 1 ? "Deck" : "Decks"}
+                      </Button>
+                    ) : null}
+                    <Button asChild size="sm">
+                      <Link href="/workspace">Open Workspaces</Link>
+                    </Button>
+                  </div>
+                </GlassCard>
+              )
+            ) : card ? (
               <>
                 <div className="w-full overflow-hidden">
                   <AnimatePresence mode="wait" initial={false} custom={direction}>
@@ -344,6 +675,105 @@ export default function FlashcardsPage() {
           <div className="min-w-0 space-y-4">
             <GlassCard className="min-w-0 p-5">
               <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-foreground">Spaced-Repetition Status</h2>
+                <span className="font-mono text-xs tabular-nums text-[var(--primary)]">
+                  {queue?.dueCount ?? 0} due
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2.5">
+                  <p className="font-mono text-base font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                    {queue?.difficultCount ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted">Needs Review</p>
+                </div>
+                <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2.5">
+                  <p className="font-mono text-base font-bold tabular-nums text-foreground">
+                    {queue?.newCount ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted">New Cards</p>
+                </div>
+                <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2.5">
+                  <p className="font-mono text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {queue?.upcomingCount ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted">Scheduled</p>
+                </div>
+              </div>
+            </GlassCard>
+
+            {weakTopics.length > 0 ? (
+              <GlassCard className="min-w-0 p-5" data-testid="flashcards-weak-topics-panel">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Target className="h-4 w-4 text-[var(--primary)]" />
+                    <h2 className="text-sm font-semibold text-foreground">Weak Topics to Drill</h2>
+                  </div>
+                  <Link
+                    href="/progress/weak-topics"
+                    className="text-xs font-medium text-[var(--primary)] hover:underline"
+                  >
+                    View all
+                  </Link>
+                </div>
+                <div className="space-y-2">
+                  {weakTopics.slice(0, 4).map((topic) => (
+                    <div
+                      key={topic.quizId}
+                      className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="line-clamp-1 text-xs font-semibold text-foreground">
+                          {topic.topic}
+                        </p>
+                        <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                          {topic.score}%
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 flex-1 gap-1 px-2 text-[11px]"
+                          disabled={drillingQuizId !== null}
+                          onClick={() => void handlePracticeWeakTopic(topic)}
+                        >
+                          {drillingQuizId === topic.quizId ? (
+                            <>
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Building…
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3 w-3" />
+                              Practice drill
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          asChild
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-[11px]"
+                        >
+                          <Link
+                            href={buildWeakTopicTutorHref(topic)}
+                            aria-label={`Ask AI Tutor about ${topic.topic}`}
+                          >
+                            <Bot className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </GlassCard>
+            ) : null}
+
+            <GlassCard className="min-w-0 p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Decks</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">
                   {sets.length}
@@ -352,7 +782,7 @@ export default function FlashcardsPage() {
               {sets.length > 0 ? (
                 <div className="space-y-1.5">
                   {sets.map((set) => {
-                    const isActive = activeSet?._id === set._id;
+                    const isActive = viewMode === "decks" && activeSet?._id === set._id;
                     return (
                       <button
                         key={set._id}
@@ -398,17 +828,27 @@ export default function FlashcardsPage() {
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Session progress</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">
-                  {cards.length ? `${index + 1}/${cards.length}` : "0/0"}
+                  {viewMode === "due"
+                    ? dueCards.length
+                      ? `${safeDueIndex + 1}/${dueCards.length}`
+                      : "0/0"
+                    : cards.length
+                      ? `${index + 1}/${cards.length}`
+                      : "0/0"}
                 </span>
               </div>
               <div className="flex justify-center">
                 <ProgressRing
                   value={
-                    cards.length
-                      ? Math.round(((index + 1) / cards.length) * 100)
-                      : 0
+                    viewMode === "due"
+                      ? dueCards.length
+                        ? Math.round(((safeDueIndex + 1) / dueCards.length) * 100)
+                        : 100
+                      : cards.length
+                        ? Math.round(((index + 1) / cards.length) * 100)
+                        : 0
                   }
-                  label="Reviewed"
+                  label={viewMode === "due" ? "Due Queue" : "Reviewed"}
                 />
               </div>
             </GlassCard>

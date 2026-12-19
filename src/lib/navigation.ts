@@ -36,3 +36,9 @@ export const mainNav: NavItem[] = [
   { label: "Study Groups", href: "/groups", icon: Users },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
+
+export const UPPER_STUDY_CUTOFF_HREF = "/voice-tutor";
+
+export function isUpperStudyGroupBoundary(href: string): boolean {
+  return href === UPPER_STUDY_CUTOFF_HREF;
+}

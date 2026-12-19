@@ -46,10 +46,12 @@ export function WeakTopicsPractice({
   weakTopics,
   preferredWorkspace,
   quizzesCompleted = 0,
+  dueFlashcardCount = 0,
 }: {
   weakTopics: WeakTopicDetail[];
   preferredWorkspace?: WorkspaceCardSummary | null;
   quizzesCompleted?: number;
+  dueFlashcardCount?: number;
 }) {
   const router = useRouter();
   const [launchingQuizId, setLaunchingQuizId] = useState<string | null>(null);
@@ -122,13 +124,30 @@ export function WeakTopicsPractice({
             </p>
           </div>
         </div>
-        <Link
-          href="/progress/weak-topics"
-          className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
-        >
-          Weak topics
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/flashcards?mode=due"
+            data-testid="dashboard-due-flashcards-link"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition",
+              dueFlashcardCount > 0
+                ? "border-[var(--primary)]/35 bg-[var(--accent-soft)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-fg)]"
+                : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+            )}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            {dueFlashcardCount > 0
+              ? `${dueFlashcardCount} due ${dueFlashcardCount === 1 ? "card" : "cards"}`
+              : "Flashcards"}
+          </Link>
+          <Link
+            href="/progress/weak-topics"
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+          >
+            Weak topics
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
       {error ? (
@@ -284,9 +303,11 @@ export function WeakTopicsPractice({
               </Button>
             )}
             <Button asChild size="sm" variant="outline" className="gap-1.5">
-              <Link href="/flashcards">
+              <Link href="/flashcards?mode=due">
                 <Layers className="h-3.5 w-3.5" />
-                Flashcards
+                {dueFlashcardCount > 0
+                  ? `Review ${dueFlashcardCount} due`
+                  : "Flashcards"}
               </Link>
             </Button>
           </div>
