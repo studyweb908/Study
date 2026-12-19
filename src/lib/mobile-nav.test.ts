@@ -10,7 +10,7 @@ import {
   GitBranch,
   Settings,
 } from "lucide-react";
-import type { NavItem } from "./navigation";
+import { mainNav, type NavItem } from "./navigation";
 import {
   DEFAULT_MOBILE_CUSTOMIZATION,
   DEFAULT_MOBILE_DOCK_ROUTES,
@@ -31,6 +31,7 @@ import {
   normalizeMobileDockRoutes,
   normalizeMobileNavRoutes,
   resolveMobileCreateActions,
+  resolveMobileDockTabBlueTones,
   resolveMobileDockTabs,
   swapOrSetMobileNavSlot,
 } from "./mobile-nav";
@@ -265,6 +266,47 @@ test("resolveMobileCreateActions and getTabAnimationDuration return expected res
   assert.equal(getTabAnimationDuration("fast"), 0.14);
   assert.equal(getTabAnimationDuration("balanced"), 0.22);
   assert.equal(getTabAnimationDuration("smooth"), 0.32);
+});
+
+test("mainNav places Dashboard, Workspace, AI Assistant, Quizzes, Flashcards, Summariser, and Voice Tutor in the upper section", () => {
+  assert.deepEqual(
+    mainNav.map((item) => item.href),
+    [
+      "/dashboard",
+      "/workspace",
+      "/assistant",
+      "/quizzes",
+      "/flashcards",
+      "/summariser",
+      "/voice-tutor",
+      "/planner",
+      "/progress",
+      "/activity",
+      "/mind-maps",
+      "/groups",
+      "/settings",
+    ]
+  );
+});
+
+test("resolveMobileDockTabBlueTones assigns a unique pure-blue shade to every tab", () => {
+  const defaultTabs = resolveMobileDockTabs(mainNav, [...DEFAULT_MOBILE_DOCK_ROUTES]);
+  const tones = resolveMobileDockTabBlueTones(defaultTabs);
+
+  assert.equal(tones.length, 4);
+  assert.deepEqual(
+    tones.map((tone) => tone.id),
+    ["cobalt", "sapphire", "sky", "cyan"]
+  );
+  assert.equal(new Set(tones.map((tone) => tone.activeIconClass)).size, 4);
+  assert.equal(new Set(tones.map((tone) => tone.pillClass)).size, 4);
+  assert.equal(new Set(tones.map((tone) => tone.restPillClass)).size, 4);
+
+  for (const tone of tones) {
+    assert.ok(!tone.pillClass.includes("#7c3aed"));
+    assert.ok(!tone.pillClass.includes("#8b5cf6"));
+    assert.ok(!tone.pillClass.includes("#4338ca"));
+  }
 });
 
 

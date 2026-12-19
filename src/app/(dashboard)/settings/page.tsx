@@ -5,8 +5,6 @@ import Link from "next/link";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import {
   ArrowUpRight,
-  BarChart3,
-  BookOpen,
   Bot,
   CalendarDays,
   Camera,
@@ -22,8 +20,8 @@ import {
   Flame,
   FolderKanban,
   GitBranch,
-  House,
   Layers,
+  LayoutDashboard,
   Lock,
   LogOut,
   Moon,
@@ -35,7 +33,6 @@ import {
   Sparkles,
   Sun,
   Trophy,
-  User,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -69,6 +66,7 @@ import {
   normalizeMobileCustomization,
   readStoredMobileCustomization,
   resolveMobileCreateActions,
+  resolveMobileDockTabBlueTones,
   resolveMobileDockTabs,
   saveStoredMobileCustomization,
   saveStoredMobileNavRoutes,
@@ -88,18 +86,8 @@ type SettingsTab = "account" | "customization" | "notifications";
 
 const ALLOWED_NAV_ROUTES = mainNav.map((item) => item.href);
 
-const DOCK_ICON_OVERRIDES: Record<string, LucideIcon> = {
-  "/dashboard": House,
-  "/workspace": BookOpen,
-  "/progress": BarChart3,
-  "/settings": User,
-};
-
 const DOCK_ICON_MAP = new Map<string, LucideIcon>(
-  mainNav.map((item) => [
-    item.href,
-    DOCK_ICON_OVERRIDES[item.href] ?? item.icon,
-  ])
+  mainNav.map((item) => [item.href, item.icon])
 );
 
 const CREATE_ACTION_ICONS: Record<FloatingCreateActionId, LucideIcon> = {
@@ -360,6 +348,11 @@ export default function SettingsPage() {
   const previewTabs = useMemo(
     () => resolveMobileDockTabs(mainNav, mobilePrefs.dockRoutes),
     [mobilePrefs.dockRoutes]
+  );
+
+  const previewTabBlueTones = useMemo(
+    () => resolveMobileDockTabBlueTones(previewTabs),
+    [previewTabs]
   );
 
   const previewCreateActions = useMemo(
@@ -1060,7 +1053,11 @@ export default function SettingsPage() {
                         const activePreview =
                           previewTabs[selectedSlot] ?? previewTabs[0];
                         const PreviewIcon =
-                          DOCK_ICON_MAP.get(activePreview?.href || "") ?? House;
+                          DOCK_ICON_MAP.get(activePreview?.href || "") ??
+                          LayoutDashboard;
+                        const previewTone =
+                          previewTabBlueTones[selectedSlot] ??
+                          previewTabBlueTones[0];
                         const duration = getTabAnimationDuration(
                           mobilePrefs.tabAnimationSpeed
                         );
@@ -1103,7 +1100,13 @@ export default function SettingsPage() {
                                 Route: {activePreview?.href}
                               </p>
                             </div>
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#7c3aed]/12 text-[#7c3aed] dark:bg-[#a78bfa]/18 dark:text-[#c4b5fd]">
+                            <span
+                              className={cn(
+                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl",
+                                previewTone?.pillClass ?? "bg-blue-600/12",
+                                previewTone?.activeIconClass ?? "text-blue-600"
+                              )}
+                            >
                               <PreviewIcon className="h-5 w-5" />
                             </span>
                           </motion.div>
@@ -1116,7 +1119,7 @@ export default function SettingsPage() {
                         {previewCreateActions.map((act) => (
                           <span
                             key={act.id}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#7c3aed]/10 px-2 py-1 text-[10px] font-semibold text-[#7c3aed] dark:bg-[#a78bfa]/15 dark:text-[#c4b5fd]"
+                            className="inline-flex items-center gap-1 rounded-lg bg-blue-600/12 px-2 py-1 text-[10px] font-semibold text-blue-700 dark:bg-blue-400/16 dark:text-blue-300"
                           >
                             {act.label}
                           </span>
@@ -1135,7 +1138,7 @@ export default function SettingsPage() {
                           ? "grid-cols-5"
                           : "grid-cols-4",
                         mobilePrefs.dockSurfaceStyle === "solid"
-                          ? "border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-md"
+                          ? "border border-blue-500/25 bg-blue-50/95 shadow-md dark:border-blue-400/25 dark:bg-[#0f1d38]"
                           : "glass-floating-dock"
                       )}
                     >
@@ -1143,8 +1146,10 @@ export default function SettingsPage() {
                         ? previewTabs.slice(0, 2)
                         : previewTabs
                       ).map((tab, idx) => {
-                        const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                        const Icon =
+                          DOCK_ICON_MAP.get(tab.href) ?? LayoutDashboard;
                         const active = selectedSlot === idx;
+                        const tone = previewTabBlueTones[idx];
                         return (
                           <button
                             key={`${tab.href}-${idx}`}
@@ -1174,12 +1179,27 @@ export default function SettingsPage() {
                                           : 460,
                                     damping: 36,
                                   }}
-                                  className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+                                  className={cn(
+                                    "absolute inset-1 rounded-full",
+                                    tone.pillClass
+                                  )}
                                 />
                               ) : (
-                                <span className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20" />
+                                <span
+                                  className={cn(
+                                    "absolute inset-1 rounded-full",
+                                    tone.pillClass
+                                  )}
+                                />
                               )
-                            ) : null}
+                            ) : (
+                              <span
+                                className={cn(
+                                  "absolute inset-1 rounded-full",
+                                  tone.restPillClass
+                                )}
+                              />
+                            )}
                             <Icon
                               className={cn(
                                 "relative z-10 shrink-0",
@@ -1187,8 +1207,8 @@ export default function SettingsPage() {
                                   ? "h-[17px] w-[17px]"
                                   : "h-[19px] w-[19px]",
                                 active
-                                  ? "text-[#7c3aed] dark:text-[#c4b5fd]"
-                                  : "text-slate-500 dark:text-slate-400"
+                                  ? tone.activeIconClass
+                                  : tone.inactiveIconClass
                               )}
                             />
                             {mobilePrefs.dockShowLabels ? (
@@ -1196,8 +1216,8 @@ export default function SettingsPage() {
                                 className={cn(
                                   "relative z-10 max-w-full truncate text-[9px] font-semibold leading-none",
                                   active
-                                    ? "text-[#7c3aed] dark:text-[#c4b5fd]"
-                                    : "text-slate-500 dark:text-slate-400"
+                                    ? tone.labelActiveClass
+                                    : tone.labelInactiveClass
                                 )}
                               >
                                 {tab.label}
@@ -1213,7 +1233,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={() => setPreviewMenuOpen((o) => !o)}
                             aria-label="Preview quick create menu"
-                            className="flex h-[38px] w-[38px] -translate-y-1 items-center justify-center rounded-full bg-gradient-to-b from-[#8b5cf6] to-[#7c3aed] text-white shadow-md"
+                            className="flex h-[38px] w-[38px] -translate-y-1 items-center justify-center rounded-full bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white shadow-md shadow-blue-600/35"
                           >
                             <Plus
                               className={cn(
@@ -1230,8 +1250,10 @@ export default function SettingsPage() {
                         : []
                       ).map((tab, offsetIdx) => {
                         const idx = offsetIdx + 2;
-                        const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                        const Icon =
+                          DOCK_ICON_MAP.get(tab.href) ?? LayoutDashboard;
                         const active = selectedSlot === idx;
+                        const tone = previewTabBlueTones[idx];
                         return (
                           <button
                             key={`${tab.href}-${idx}`}
@@ -1261,12 +1283,27 @@ export default function SettingsPage() {
                                           : 460,
                                     damping: 36,
                                   }}
-                                  className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+                                  className={cn(
+                                    "absolute inset-1 rounded-full",
+                                    tone.pillClass
+                                  )}
                                 />
                               ) : (
-                                <span className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20" />
+                                <span
+                                  className={cn(
+                                    "absolute inset-1 rounded-full",
+                                    tone.pillClass
+                                  )}
+                                />
                               )
-                            ) : null}
+                            ) : (
+                              <span
+                                className={cn(
+                                  "absolute inset-1 rounded-full",
+                                  tone.restPillClass
+                                )}
+                              />
+                            )}
                             <Icon
                               className={cn(
                                 "relative z-10 shrink-0",
@@ -1274,8 +1311,8 @@ export default function SettingsPage() {
                                   ? "h-[17px] w-[17px]"
                                   : "h-[19px] w-[19px]",
                                 active
-                                  ? "text-[#7c3aed] dark:text-[#c4b5fd]"
-                                  : "text-slate-500 dark:text-slate-400"
+                                  ? tone.activeIconClass
+                                  : tone.inactiveIconClass
                               )}
                             />
                             {mobilePrefs.dockShowLabels ? (
@@ -1283,8 +1320,8 @@ export default function SettingsPage() {
                                 className={cn(
                                   "relative z-10 max-w-full truncate text-[9px] font-semibold leading-none",
                                   active
-                                    ? "text-[#7c3aed] dark:text-[#c4b5fd]"
-                                    : "text-slate-500 dark:text-slate-400"
+                                    ? tone.labelActiveClass
+                                    : tone.labelInactiveClass
                                 )}
                               >
                                 {tab.label}
@@ -1398,7 +1435,7 @@ export default function SettingsPage() {
                   <CustomizationToggleRow
                     testId="toggle-dock-show-create"
                     title="Center Quick Create (+) button"
-                    description="Keep the elevated purple + shortcut button in the middle of the dock."
+                    description="Keep the elevated blue + shortcut button in the middle of the dock."
                     checked={mobilePrefs.showCreateButton}
                     onToggle={() =>
                       updateMobilePref(
@@ -1426,7 +1463,7 @@ export default function SettingsPage() {
 
                 <div className="space-y-2.5">
                   {previewTabs.map((tab, idx) => {
-                    const Icon = DOCK_ICON_MAP.get(tab.href) ?? House;
+                    const Icon = DOCK_ICON_MAP.get(tab.href) ?? LayoutDashboard;
                     const sectionTheme = getSectionTheme(tab.href);
                     const isHighlighted = selectedSlot === idx;
                     const slotPositionLabel = mobilePrefs.showCreateButton
@@ -1584,7 +1621,7 @@ export default function SettingsPage() {
                             >
                               <Check className="h-3.5 w-3.5" />
                             </span>
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed]/10 text-[#7c3aed] dark:bg-[#a78bfa]/15 dark:text-[#c4b5fd]">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600/12 text-blue-700 dark:bg-blue-400/16 dark:text-blue-300">
                               <ActionIcon className="h-4 w-4" />
                             </span>
                             <span className="min-w-0 flex-1">

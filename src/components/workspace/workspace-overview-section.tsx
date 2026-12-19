@@ -7,6 +7,7 @@ import {
   BookOpen,
   Bot,
   CalendarClock,
+  Check,
   CheckCircle2,
   FileText,
   FileUp,
@@ -16,9 +17,11 @@ import {
   Link as LinkIcon,
   Loader2,
   NotebookPen,
+  Pencil,
   ScanSearch,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -67,6 +70,9 @@ export function WorkspaceOverviewSection({
   const [error, setError] = useState("");
 
   const [generatingType, setGeneratingType] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editingNoteTitle, setEditingNoteTitle] = useState("");
+  const [renamingNote, setRenamingNote] = useState(false);
   const [deleteNoteTarget, setDeleteNoteTarget] = useState<{ id: string; title: string } | null>(null);
   const [deletingNote, setDeletingNote] = useState(false);
 
@@ -190,6 +196,48 @@ export function WorkspaceOverviewSection({
       setError(err instanceof Error ? err.message : "Failed to delete note.");
     } finally {
       setDeletingNote(false);
+    }
+  }
+
+  function startRenameNote(noteId: string, currentTitle: string) {
+    setError("");
+    setEditingNoteId(noteId);
+    setEditingNoteTitle(currentTitle);
+  }
+
+  function cancelRenameNote() {
+    if (renamingNote) return;
+    setEditingNoteId(null);
+    setEditingNoteTitle("");
+  }
+
+  async function saveRenameNote(noteId: string) {
+    const trimmed = editingNoteTitle.trim();
+    if (!trimmed) {
+      setError("Material title cannot be empty.");
+      return;
+    }
+    const existing = notes.find((n) => n.id === noteId);
+    if (existing && trimmed === existing.title) {
+      setEditingNoteId(null);
+      setEditingNoteTitle("");
+      return;
+    }
+    setRenamingNote(true);
+    setError("");
+    try {
+      await workspacesApi.updateNote(workspace.id, noteId, {
+        title: trimmed,
+        recordHistory: true,
+      });
+      setEditingNoteId(null);
+      setEditingNoteTitle("");
+      setNotice(`Renamed material to "${trimmed}".`);
+      await onWorkspaceMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to rename material.");
+    } finally {
+      setRenamingNote(false);
     }
   }
 
@@ -779,46 +827,114 @@ export function WorkspaceOverviewSection({
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            {notes.map((note) => (
-              <div
-                key={note.id}
-                className="flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-4 transition hover:shadow-xs"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <FileText className="h-4 w-4 shrink-0 text-muted" />
-                      <h3 className="truncate text-sm font-semibold text-foreground">{note.title}</h3>
+            {notes.map((note) => {
+              const isRenaming = editingNoteId === note.id;
+              return (
+                <div
+                  key={note.id}
+                  data-testid={`workspace-material-card-${note.id}`}
+                  className="flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--rail-bg)]/40 p-4 transition hover:shadow-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      {isRenaming ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void saveRenameNote(note.id);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-1.5"
+                        >
+                          <Input
+                            value={editingNoteTitle}
+                            onChange={(e) => setEditingNoteTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                cancelRenameNote();
+                              }
+                            }}
+                            aria-label="New material title"
+                            data-testid={`rename-material-input-${note.id}`}
+                            disabled={renamingNote}
+                            autoFocus
+                            maxLength={160}
+                            className="h-8 min-w-0 flex-1 text-sm"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="Save material name"
+                            data-testid={`save-rename-material-${note.id}`}
+                            disabled={renamingNote || !editingNoteTitle.trim()}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+                          >
+                            {renamingNote ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Cancel rename"
+                            data-testid={`cancel-rename-material-${note.id}`}
+                            disabled={renamingNote}
+                            onClick={cancelRenameNote}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:text-foreground disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <FileText className="h-4 w-4 shrink-0 text-muted" />
+                            <h3 className="truncate text-sm font-semibold text-foreground">{note.title}</h3>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Rename ${note.title}`}
+                              title="Rename material"
+                              data-testid={`rename-material-${note.id}`}
+                              onClick={() => startRenameNote(note.id, note.title)}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${note.title}`}
+                              onClick={() => handleDeleteNote(note.id, note.title)}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${note.title}`}
-                      onClick={() => handleDeleteNote(note.id, note.title)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+
+                    <p className="mt-2 line-clamp-3 font-mono text-xs leading-relaxed text-muted">
+                      {note.content || "Material content ready."}
+                    </p>
                   </div>
 
-                  <p className="mt-2 line-clamp-3 font-mono text-xs leading-relaxed text-muted">
-                    {note.content || "Material content ready."}
-                  </p>
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
+                    <span className="truncate">
+                      {note.tags.includes("YouTube")
+                        ? "YouTube Video"
+                        : note.tags.includes("Video")
+                          ? "Video"
+                          : note.fileType}{" "}
+                      &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
+                      {note.pageCount === 1 ? "" : "s"}
+                    </span>
+                    <span className="shrink-0 tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
+                  </div>
                 </div>
-
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
-                  <span className="truncate">
-                    {note.tags.includes("YouTube")
-                      ? "YouTube Video"
-                      : note.tags.includes("Video")
-                        ? "Video"
-                        : note.fileType}{" "}
-                    &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
-                    {note.pageCount === 1 ? "" : "s"}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{formatRelativeTime(note.updatedAt)}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

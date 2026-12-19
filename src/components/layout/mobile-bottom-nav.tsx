@@ -10,8 +10,6 @@ import {
   useReducedMotion,
 } from "framer-motion";
 import {
-  BarChart3,
-  BookOpen,
   Bot,
   CalendarDays,
   ChevronRight,
@@ -19,10 +17,9 @@ import {
   FilePlus2,
   FolderKanban,
   GitBranch,
-  House,
   Layers,
+  LayoutDashboard,
   Plus,
-  User,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -34,6 +31,7 @@ import {
   normalizeMobileCustomization,
   readStoredMobileCustomization,
   resolveMobileCreateActions,
+  resolveMobileDockTabBlueTones,
   resolveMobileDockTabs,
   type FloatingCreateActionId,
   type MobileNavCustomization,
@@ -44,18 +42,8 @@ import { cn } from "@/lib/utils";
 
 const ALLOWED_ROUTES = mainNav.map((item) => item.href);
 
-const ROUTE_ICON_OVERRIDES: Record<string, LucideIcon> = {
-  "/dashboard": House,
-  "/workspace": BookOpen,
-  "/progress": BarChart3,
-  "/settings": User,
-};
-
 const NAV_ICON_MAP = new Map<string, LucideIcon>(
-  mainNav.map((item) => [
-    item.href,
-    ROUTE_ICON_OVERRIDES[item.href] ?? item.icon,
-  ])
+  mainNav.map((item) => [item.href, item.icon])
 );
 
 const CREATE_ACTION_ICONS: Record<FloatingCreateActionId, LucideIcon> = {
@@ -159,6 +147,11 @@ export function MobileBottomNav() {
     [customization.dockRoutes]
   );
 
+  const tabBlueTones = useMemo(
+    () => resolveMobileDockTabBlueTones(dockTabs),
+    [dockTabs]
+  );
+
   const createActions = useMemo(
     () => resolveMobileCreateActions(customization.createActionIds),
     [customization.createActionIds]
@@ -190,8 +183,9 @@ export function MobileBottomNav() {
 
   const renderTabLink = (tab: (typeof dockTabs)[number], idx: number) => {
     const active = activeTabIndex === idx;
-    const Icon = NAV_ICON_MAP.get(tab.href) ?? House;
+    const Icon = NAV_ICON_MAP.get(tab.href) ?? LayoutDashboard;
     const showLabels = customization.dockShowLabels;
+    const tone = tabBlueTones[idx];
 
     return (
       <Link
@@ -202,11 +196,13 @@ export function MobileBottomNav() {
         title={tab.label}
         aria-current={active ? "page" : undefined}
         data-testid={`mobile-dock-tab-${idx}`}
+        data-blue-tone={tone.id}
         onPointerDown={() => warmRoute(tab.href)}
         onMouseEnter={() => warmRoute(tab.href)}
         onClick={() => setMenuOpenPathname(null)}
         className={cn(
-          "group relative mx-auto flex min-w-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed] dark:focus-visible:ring-[#c4b5fd]",
+          "group relative mx-auto flex min-w-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2",
+          tone.ringClass,
           showLabels
             ? "h-[48px] w-full max-w-[66px] flex-col gap-0.5 px-1"
             : "h-11 w-11"
@@ -219,19 +215,22 @@ export function MobileBottomNav() {
               data-testid="mobile-dock-active-indicator"
               aria-hidden="true"
               transition={pillSpring}
-              className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+              className={cn("absolute inset-1 rounded-full", tone.pillClass)}
             />
           ) : (
             <span
               data-testid="mobile-dock-active-indicator"
               aria-hidden="true"
-              className="absolute inset-1 rounded-full bg-[#7c3aed]/14 dark:bg-[#a78bfa]/20"
+              className={cn("absolute inset-1 rounded-full", tone.pillClass)}
             />
           )
         ) : (
           <span
             aria-hidden="true"
-            className="absolute inset-1 scale-90 rounded-full bg-transparent opacity-0 transition-all duration-150 group-hover:scale-95 group-hover:bg-slate-500/8 group-hover:opacity-100"
+            className={cn(
+              "absolute inset-1 rounded-full opacity-90 transition-all duration-150 group-hover:opacity-100",
+              tone.restPillClass
+            )}
           />
         )}
 
@@ -241,19 +240,17 @@ export function MobileBottomNav() {
             "relative z-10 shrink-0 transition-transform duration-150 ease-out motion-reduce:transform-none motion-reduce:transition-none",
             showLabels ? "h-[18px] w-[18px]" : "h-[20px] w-[20px]",
             active
-              ? "-translate-y-[0.5px] text-[#7c3aed] dark:text-[#c4b5fd]"
-              : "text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-slate-200"
+              ? cn("-translate-y-[0.5px]", tone.activeIconClass)
+              : tone.inactiveIconClass
           )}
-          strokeWidth={active ? 2.2 : 1.8}
+          strokeWidth={active ? 2.2 : 1.85}
         />
 
         {showLabels ? (
           <span
             className={cn(
               "relative z-10 max-w-full truncate text-[9.5px] font-semibold leading-none tracking-tight",
-              active
-                ? "text-[#7c3aed] dark:text-[#c4b5fd]"
-                : "text-slate-500 dark:text-slate-400"
+              active ? tone.labelActiveClass : tone.labelInactiveClass
             )}
           >
             {tab.label}
@@ -263,7 +260,8 @@ export function MobileBottomNav() {
             <span
               aria-hidden="true"
               className={cn(
-                "absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[#7c3aed] transition-all duration-150 motion-reduce:transition-none dark:bg-[#c4b5fd]",
+                "absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full transition-all duration-150 motion-reduce:transition-none",
+                tone.dotClass,
                 active ? "scale-100 opacity-100" : "scale-0 opacity-0"
               )}
             />
@@ -321,12 +319,12 @@ export function MobileBottomNav() {
                 className={cn(
                   "pointer-events-auto overflow-hidden rounded-[24px] p-2",
                   customization.dockSurfaceStyle === "solid"
-                    ? "border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-[0_18px_38px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_20px_42px_-12px_rgba(0,0,0,0.65)]"
+                    ? "border border-blue-500/25 bg-blue-50/95 shadow-[0_18px_38px_-12px_rgba(37,99,235,0.22)] dark:border-blue-400/25 dark:bg-[#0f1d38] dark:shadow-[0_20px_42px_-12px_rgba(0,0,0,0.65)]"
                     : "glass-floating-menu"
                 )}
               >
                 <div className="px-3 pb-1.5 pt-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700/75 dark:text-blue-300/80">
                     Quick Create
                   </p>
                 </div>
@@ -342,9 +340,9 @@ export function MobileBottomNav() {
                         onPointerDown={() => warmRoute(action.href)}
                         onMouseEnter={() => warmRoute(action.href)}
                         onClick={() => setMenuOpenPathname(null)}
-                        className="group flex min-h-[44px] items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors duration-150 hover:bg-[#7c3aed]/8 active:bg-[#7c3aed]/14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed] dark:hover:bg-[#a78bfa]/12 dark:active:bg-[#a78bfa]/18 dark:focus-visible:ring-[#c4b5fd]"
+                        className="group flex min-h-[44px] items-center gap-3 rounded-2xl px-2.5 py-2 transition-colors duration-150 hover:bg-blue-600/8 active:bg-blue-600/14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:hover:bg-blue-400/12 dark:active:bg-blue-400/18 dark:focus-visible:ring-blue-400"
                       >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#7c3aed]/10 text-[#7c3aed] transition-colors group-hover:bg-[#7c3aed]/16 dark:bg-[#a78bfa]/15 dark:text-[#c4b5fd] dark:group-hover:bg-[#a78bfa]/24">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600/12 text-blue-700 transition-colors group-hover:bg-blue-600/18 dark:bg-blue-400/16 dark:text-blue-300 dark:group-hover:bg-blue-400/25">
                           <ActionIcon
                             className="h-[17px] w-[17px]"
                             strokeWidth={2}
@@ -360,7 +358,7 @@ export function MobileBottomNav() {
                         </span>
                         <ChevronRight
                           aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#7c3aed] motion-reduce:transform-none dark:group-hover:text-[#c4b5fd]"
+                          className="h-3.5 w-3.5 shrink-0 text-blue-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-blue-700 motion-reduce:transform-none dark:group-hover:text-blue-300"
                         />
                       </Link>
                     );
@@ -385,7 +383,7 @@ export function MobileBottomNav() {
               customization.dockShowLabels ? "h-[62px]" : "h-[56px]",
               customization.showCreateButton ? "grid-cols-5" : "grid-cols-4",
               customization.dockSurfaceStyle === "solid"
-                ? "border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-[0_10px_26px_-8px_rgba(15,23,42,0.18)] dark:shadow-[0_12px_30px_-8px_rgba(0,0,0,0.62)]"
+                ? "border border-blue-500/25 bg-blue-50/95 shadow-[0_10px_26px_-8px_rgba(37,99,235,0.22)] dark:border-blue-400/25 dark:bg-[#0f1d38] dark:shadow-[0_12px_30px_-8px_rgba(0,0,0,0.62)]"
                 : "glass-floating-dock"
             )}
           >
@@ -408,14 +406,14 @@ export function MobileBottomNav() {
                       prev === pathname ? null : pathname
                     )
                   }
-                  className="group relative flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7c3aed] dark:focus-visible:ring-[#c4b5fd]"
+                  className="group relative flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400"
                 >
                   <span
                     className={cn(
-                      "flex h-[40px] w-[40px] -translate-y-1.5 items-center justify-center rounded-full bg-gradient-to-b from-[#8b5cf6] to-[#7c3aed] text-white ring-1 ring-white/30 shadow-[0_6px_18px_-3px_rgba(124,58,237,0.52)] transition-all duration-150 ease-out motion-reduce:transform-none motion-reduce:transition-none",
+                      "flex h-[40px] w-[40px] -translate-y-1.5 items-center justify-center rounded-full bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] text-white ring-1 ring-white/35 shadow-[0_6px_18px_-3px_rgba(37,99,235,0.55)] transition-all duration-150 ease-out motion-reduce:transform-none motion-reduce:transition-none",
                       "group-hover:brightness-105 group-active:scale-95",
                       createMenuOpen &&
-                        "shadow-[0_8px_22px_-3px_rgba(124,58,237,0.65)] ring-white/45"
+                        "shadow-[0_8px_22px_-3px_rgba(37,99,235,0.68)] ring-white/50"
                     )}
                   >
                     <Plus

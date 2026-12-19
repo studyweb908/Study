@@ -628,3 +628,160 @@ export function saveStoredMobileCustomization(
     // Ignore storage errors
   }
 }
+
+export type MobileDockBlueToneId =
+  | "cobalt"
+  | "sapphire"
+  | "sky"
+  | "cyan"
+  | "royal"
+  | "ocean";
+
+export type MobileDockBlueTone = {
+  id: MobileDockBlueToneId;
+  name: string;
+  activeIconClass: string;
+  inactiveIconClass: string;
+  pillClass: string;
+  restPillClass: string;
+  dotClass: string;
+  labelActiveClass: string;
+  labelInactiveClass: string;
+  ringClass: string;
+};
+
+export const MOBILE_DOCK_BLUE_TONES: Record<MobileDockBlueToneId, MobileDockBlueTone> = {
+  cobalt: {
+    id: "cobalt",
+    name: "Cobalt Blue",
+    activeIconClass: "text-[#2563eb] dark:text-[#60a5fa]",
+    inactiveIconClass:
+      "text-[#2563eb]/90 group-hover:text-[#2563eb] dark:text-[#60a5fa]/90 dark:group-hover:text-[#60a5fa]",
+    pillClass:
+      "bg-[#2563eb]/20 ring-1 ring-[#2563eb]/25 dark:bg-[#60a5fa]/25 dark:ring-[#60a5fa]/30",
+    restPillClass: "bg-[#2563eb]/10 dark:bg-[#60a5fa]/12",
+    dotClass: "bg-[#2563eb] dark:bg-[#60a5fa]",
+    labelActiveClass: "text-[#2563eb] dark:text-[#60a5fa]",
+    labelInactiveClass: "text-[#2563eb]/85 dark:text-[#60a5fa]/85",
+    ringClass: "focus-visible:ring-[#2563eb] dark:focus-visible:ring-[#60a5fa]",
+  },
+  sapphire: {
+    id: "sapphire",
+    name: "Sapphire Blue",
+    activeIconClass: "text-[#1e40af] dark:text-[#93c5fd]",
+    inactiveIconClass:
+      "text-[#1e40af]/90 group-hover:text-[#1e40af] dark:text-[#93c5fd]/90 dark:group-hover:text-[#93c5fd]",
+    pillClass:
+      "bg-[#1e40af]/20 ring-1 ring-[#1e40af]/25 dark:bg-[#93c5fd]/24 dark:ring-[#93c5fd]/30",
+    restPillClass: "bg-[#1e40af]/10 dark:bg-[#93c5fd]/12",
+    dotClass: "bg-[#1e40af] dark:bg-[#93c5fd]",
+    labelActiveClass: "text-[#1e40af] dark:text-[#93c5fd]",
+    labelInactiveClass: "text-[#1e40af]/85 dark:text-[#93c5fd]/85",
+    ringClass: "focus-visible:ring-[#1e40af] dark:focus-visible:ring-[#93c5fd]",
+  },
+  sky: {
+    id: "sky",
+    name: "Sky Blue",
+    activeIconClass: "text-[#0284c7] dark:text-[#38bdf8]",
+    inactiveIconClass:
+      "text-[#0284c7]/90 group-hover:text-[#0284c7] dark:text-[#38bdf8]/90 dark:group-hover:text-[#38bdf8]",
+    pillClass:
+      "bg-[#0284c7]/20 ring-1 ring-[#0284c7]/25 dark:bg-[#38bdf8]/25 dark:ring-[#38bdf8]/30",
+    restPillClass: "bg-[#0284c7]/10 dark:bg-[#38bdf8]/12",
+    dotClass: "bg-[#0284c7] dark:bg-[#38bdf8]",
+    labelActiveClass: "text-[#0284c7] dark:text-[#38bdf8]",
+    labelInactiveClass: "text-[#0284c7]/85 dark:text-[#38bdf8]/85",
+    ringClass: "focus-visible:ring-[#0284c7] dark:focus-visible:ring-[#38bdf8]",
+  },
+  cyan: {
+    id: "cyan",
+    name: "Cerulean Blue",
+    activeIconClass: "text-[#0891b2] dark:text-[#22d3ee]",
+    inactiveIconClass:
+      "text-[#0891b2]/90 group-hover:text-[#0891b2] dark:text-[#22d3ee]/90 dark:group-hover:text-[#22d3ee]",
+    pillClass:
+      "bg-[#0891b2]/20 ring-1 ring-[#0891b2]/25 dark:bg-[#22d3ee]/24 dark:ring-[#22d3ee]/30",
+    restPillClass: "bg-[#0891b2]/10 dark:bg-[#22d3ee]/12",
+    dotClass: "bg-[#0891b2] dark:bg-[#22d3ee]",
+    labelActiveClass: "text-[#0891b2] dark:text-[#22d3ee]",
+    labelInactiveClass: "text-[#0891b2]/85 dark:text-[#22d3ee]/85",
+    ringClass: "focus-visible:ring-[#0891b2] dark:focus-visible:ring-[#22d3ee]",
+  },
+  royal: {
+    id: "royal",
+    name: "Azure Blue",
+    activeIconClass: "text-[#1d4ed8] dark:text-[#60a5fa]",
+    inactiveIconClass:
+      "text-[#1d4ed8]/90 group-hover:text-[#1d4ed8] dark:text-[#60a5fa]/90 dark:group-hover:text-[#60a5fa]",
+    pillClass:
+      "bg-[#1d4ed8]/20 ring-1 ring-[#1d4ed8]/25 dark:bg-[#60a5fa]/25 dark:ring-[#60a5fa]/30",
+    restPillClass: "bg-[#1d4ed8]/10 dark:bg-[#60a5fa]/12",
+    dotClass: "bg-[#1d4ed8] dark:bg-[#60a5fa]",
+    labelActiveClass: "text-[#1d4ed8] dark:text-[#60a5fa]",
+    labelInactiveClass: "text-[#1d4ed8]/85 dark:text-[#60a5fa]/85",
+    ringClass: "focus-visible:ring-[#1d4ed8] dark:focus-visible:ring-[#60a5fa]",
+  },
+  ocean: {
+    id: "ocean",
+    name: "Ocean Blue",
+    activeIconClass: "text-[#0369a1] dark:text-[#7dd3fc]",
+    inactiveIconClass:
+      "text-[#0369a1]/90 group-hover:text-[#0369a1] dark:text-[#7dd3fc]/90 dark:group-hover:text-[#7dd3fc]",
+    pillClass:
+      "bg-[#0369a1]/20 ring-1 ring-[#0369a1]/25 dark:bg-[#7dd3fc]/24 dark:ring-[#7dd3fc]/30",
+    restPillClass: "bg-[#0369a1]/10 dark:bg-[#7dd3fc]/12",
+    dotClass: "bg-[#0369a1] dark:bg-[#7dd3fc]",
+    labelActiveClass: "text-[#0369a1] dark:text-[#7dd3fc]",
+    labelInactiveClass: "text-[#0369a1]/85 dark:text-[#7dd3fc]/85",
+    ringClass: "focus-visible:ring-[#0369a1] dark:focus-visible:ring-[#7dd3fc]",
+  },
+};
+
+const ROUTE_PREFERRED_BLUE_TONE: Record<string, MobileDockBlueToneId> = {
+  "/dashboard": "cobalt",
+  "/workspace": "sapphire",
+  "/progress": "sky",
+  "/settings": "cyan",
+  "/assistant": "sky",
+  "/quizzes": "royal",
+  "/flashcards": "ocean",
+  "/summariser": "cyan",
+  "/voice-tutor": "sapphire",
+  "/planner": "ocean",
+  "/activity": "royal",
+  "/mind-maps": "sapphire",
+  "/groups": "sky",
+};
+
+const ORDERED_BLUE_TONE_IDS: readonly MobileDockBlueToneId[] = [
+  "cobalt",
+  "sapphire",
+  "sky",
+  "cyan",
+  "royal",
+  "ocean",
+];
+
+/**
+ * Resolves a distinct shade of blue for every tab in the mobile bottom dock
+ * so the dock uses a cohesive blue palette while each tab remains visually distinct.
+ */
+export function resolveMobileDockTabBlueTones(
+  tabs: readonly { href: string }[]
+): MobileDockBlueTone[] {
+  const used = new Set<MobileDockBlueToneId>();
+  return tabs.map((tab, index) => {
+    const preferred =
+      ROUTE_PREFERRED_BLUE_TONE[tab.href] ??
+      ORDERED_BLUE_TONE_IDS[index % ORDERED_BLUE_TONE_IDS.length];
+    if (!used.has(preferred)) {
+      used.add(preferred);
+      return MOBILE_DOCK_BLUE_TONES[preferred];
+    }
+    const fallback =
+      ORDERED_BLUE_TONE_IDS.find((id) => !used.has(id)) ??
+      ORDERED_BLUE_TONE_IDS[index % ORDERED_BLUE_TONE_IDS.length];
+    used.add(fallback);
+    return MOBILE_DOCK_BLUE_TONES[fallback];
+  });
+}

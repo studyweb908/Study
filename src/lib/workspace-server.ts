@@ -2806,9 +2806,14 @@ export async function handleWorkspaceRequest(
           body.title !== undefined && body.title.trim()
             ? body.title.trim().slice(0, 160)
             : existing.title;
-        const nextContent =
-          body.content !== undefined ? body.content.slice(0, 120_000) : existing.extractedText || "";
-        const nextPageCount = Math.max(1, Math.ceil(nextContent.length / 2000));
+        const titleChanged = nextTitle !== existing.title;
+        const contentChanged = body.content !== undefined;
+        const nextContent = contentChanged
+          ? body.content!.slice(0, 120_000)
+          : existing.extractedText || "";
+        const nextPageCount = contentChanged
+          ? Math.max(1, Math.ceil(nextContent.length / 2000))
+          : existing.pageCount || Math.max(1, Math.ceil(nextContent.length / 2000));
 
         const updated =
           (await db.updateNote(itemId, user.id, {
@@ -2827,6 +2832,15 @@ export async function handleWorkspaceRequest(
           ].slice(0, 12);
         }
 
+        if (titleChanged) {
+          for (const summary of envelope.summaries) {
+            if (summary.workspaceId === workspace.id && summary.sourceNoteId === itemId) {
+              summary.sourceTitle = nextTitle;
+              summary.updatedAt = now;
+            }
+          }
+        }
+
         // Avoid spamming history on rapid keystrokes — only record if explicitly requested or >3 min since last edit entry for this note
         const recentEdit = envelope.history.find(
           (h) =>
@@ -2835,7 +2849,16 @@ export async function handleWorkspaceRequest(
             h.resourceId === itemId &&
             Date.now() - new Date(h.createdAt).getTime() < 3 * 60 * 1000
         );
-        if (body.recordHistory !== false && !recentEdit && (body.content !== undefined || body.title !== undefined)) {
+        if (titleChanged && body.recordHistory !== false) {
+          pushHistory(envelope, {
+            workspaceId: workspace.id,
+            activityType: "material_renamed",
+            title: nextTitle,
+            action: "Material renamed",
+            resourceType: "notes",
+            resourceId: itemId,
+          });
+        } else if (body.recordHistory !== false && !recentEdit && contentChanged) {
           pushHistory(envelope, {
             workspaceId: workspace.id,
             activityType: "note_edited",
