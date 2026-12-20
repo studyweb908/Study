@@ -11,9 +11,18 @@ import {
   useState,
 } from "react";
 import { BellRing, Sparkles, Volume2, X } from "lucide-react";
-import { getToken } from "@/lib/api";
+import { getToken, notificationsApi } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { playCompletionChime } from "@/lib/notification-sound";
+import {
+  buildOnOpenNotificationSummary,
+  mergeUniqueNotifications,
+  normalizeNotificationPrefs,
+  urlBase64ToUint8Array,
+  type NotificationKind,
+  type PushSubscriptionPayload,
+  type StoredNotificationRecord,
+} from "@/lib/notifications";
 
 export type AppNotification = {
   id: string;
@@ -21,7 +30,7 @@ export type AppNotification = {
   subject: string;
   time: string;
   href?: string;
-  kind?: "default" | "reminder" | "ai";
+  kind?: NotificationKind;
   ctaLabel?: string;
 };
 
@@ -29,9 +38,14 @@ export type NotifyOptions = {
   action: string;
   subject: string;
   href?: string;
-  kind?: "default" | "reminder" | "ai";
+  kind?: NotificationKind;
   ctaLabel?: string;
   playSound?: boolean;
+};
+
+type ActionResult = {
+  ok: boolean;
+  message: string;
 };
 
 type NotificationContextValue = {
@@ -41,9 +55,20 @@ type NotificationContextValue = {
   markAllAsRead: () => void;
   refreshFromProgress: () => Promise<void>;
   notify: (options: NotifyOptions) => void;
+  pushSupported: boolean;
+  permissionStatus: NotificationPermission | "unsupported";
+  pushSubscribed: boolean;
+  pushBusy: boolean;
+  enableBrowserNotifications: () => Promise<ActionResult>;
+  disableBrowserNotifications: () => Promise<void>;
+  sendTestPushNotification: () => Promise<ActionResult>;
 };
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
+
+const ON_OPEN_DIGEST_KEY = "studyweb_on_open_digest_date";
+const CLEARED_AT_KEY = "studymind_notifications_cleared_at";
+const NOTIF_PREFS_KEY = "studymind_notification_prefs";
 
 function socketBaseUrl() {
   const api = process.env.NEXT_PUBLIC_API_URL;
@@ -51,18 +76,134 @@ function socketBaseUrl() {
   return api.replace(/\/api\/?$/, "");
 }
 
-export function NotificationProvider({ children }: { children: React.ReactNode }) {
+function getLocalTodayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function checkPushSupport(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    "Notification" in window &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window
+  );
+}
+
+function toPushPayload(sub: PushSubscription): PushSubscriptionPayload | null {
+  const json = sub.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+    return null;
+  }
+  return {
+    endpoint: json.endpoint,
+    expirationTime: json.expirationTime ?? null,
+    keys: {
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+    },
+  };
+}
+
+async function registerStudyWebSw(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    return null;
+  }
+  try {
+    const registration = await navigator.serviceWorker.register("/sw.js", {
+      scope: "/",
+    });
+    return registration;
+  } catch {
+    return null;
+  }
+}
+
+async function showSystemNotificationViaSw(
+  payload: AppNotification
+): Promise<boolean> {
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return false;
+  }
+  if (Notification.permission !== "granted") {
+    return false;
+  }
+  try {
+    const registration =
+      ("serviceWorker" in navigator
+        ? await navigator.serviceWorker.getRegistration("/").catch(() => null)
+        : null) || (await registerStudyWebSw());
+
+    if (registration && "showNotification" in registration) {
+      await registration.showNotification(payload.action || "StudyWeb", {
+        body: payload.subject,
+        icon: "/assets/aistudio/logo3_df1df4b8.png",
+        badge: "/assets/aistudio/logo3_df1df4b8.png",
+        tag: payload.id,
+        data: {
+          url: payload.href || "/dashboard",
+          id: payload.id,
+          action: payload.action,
+          subject: payload.subject,
+          kind: payload.kind || "default",
+          ctaLabel: payload.ctaLabel,
+          time: payload.time,
+        },
+      });
+      return true;
+    }
+
+    new Notification(payload.action || "StudyWeb", {
+      body: payload.subject,
+      icon: "/assets/aistudio/logo3_df1df4b8.png",
+      tag: payload.id,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function NotificationProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [toast, setToast] = useState<(AppNotification & { withSound?: boolean }) | null>(null);
+  const [toast, setToast] = useState<
+    (AppNotification & { withSound?: boolean }) | null
+  >(null);
   const dismissedIds = useRef<Set<string>>(new Set());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onOpenHandledRef = useRef<string | null>(null);
+
+  const [pushSupported, setPushSupported] = useState(false);
+  const [permissionStatus, setPermissionStatus] = useState<
+    NotificationPermission | "unsupported"
+  >("unsupported");
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   const [clearedTimestamp, setClearedTimestamp] = useState<number>(() => {
     if (typeof window === "undefined") return 0;
-    const stored = localStorage.getItem("studymind_notifications_cleared_at");
-    return stored ? Number(stored) : 0;
+    const stored = localStorage.getItem(CLEARED_AT_KEY);
+    return stored ? Number(stored) || 0 : 0;
   });
+
+  const showToast = useCallback(
+    (payload: AppNotification & { withSound?: boolean }) => {
+      setToast(payload);
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => {
+        setToast((t) => (t?.id === payload.id ? null : t));
+      }, 7000);
+    },
+    []
+  );
 
   const dismissNotification = useCallback((id: string) => {
     dismissedIds.current.add(id);
@@ -74,25 +215,202 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     const now = Date.now();
     setClearedTimestamp(now);
     if (typeof window !== "undefined") {
-      localStorage.setItem("studymind_notifications_cleared_at", now.toString());
+      try {
+        localStorage.setItem(CLEARED_AT_KEY, now.toString());
+      } catch {
+        // ignore storage errors
+      }
     }
     setNotifications((prev) => {
       for (const n of prev) dismissedIds.current.add(n.id);
       return [];
     });
     setToast(null);
+    void notificationsApi.clearAll().catch(() => {});
   }, []);
 
-  const showToast = useCallback(
-    (payload: AppNotification & { withSound?: boolean }) => {
-      setToast(payload);
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => {
-        setToast((t) => (t?.id === payload.id ? null : t));
-      }, 6500);
+  const syncBrowserPushSubscription = useCallback(
+    async (requestIfDefault: boolean): Promise<ActionResult> => {
+      if (typeof window === "undefined" || !("Notification" in window)) {
+        return {
+          ok: false,
+          message: "This browser does not support desktop or push notifications.",
+        };
+      }
+
+      let permission = Notification.permission;
+      if (permission === "default" && requestIfDefault) {
+        permission = await Notification.requestPermission();
+      }
+      setPermissionStatus(permission);
+
+      if (permission !== "granted") {
+        setPushSubscribed(false);
+        return {
+          ok: false,
+          message:
+            permission === "denied"
+              ? "Notifications are blocked in your browser site settings. Allow notifications for StudyWeb to receive alerts when the browser is closed."
+              : "Notification permission was not granted.",
+        };
+      }
+
+      const registration = await registerStudyWebSw();
+      if (!registration || !("pushManager" in registration)) {
+        return {
+          ok: true,
+          message:
+            "Browser notifications enabled. Background push requires Service Worker PushManager support.",
+        };
+      }
+
+      try {
+        const readyReg =
+          (await navigator.serviceWorker.ready.catch(() => registration)) ||
+          registration;
+        let sub = await readyReg.pushManager.getSubscription();
+
+        if (!sub) {
+          const { publicKey } = await notificationsApi.getVapidPublicKey();
+          if (!publicKey) {
+            return {
+              ok: false,
+              message: "Push server key is unavailable right now.",
+            };
+          }
+          sub = await readyReg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          });
+        }
+
+        const payload = toPushPayload(sub);
+        if (!payload) {
+          return {
+            ok: false,
+            message: "Browser returned an incomplete push subscription.",
+          };
+        }
+
+        await notificationsApi.subscribe(payload);
+        setPushSubscribed(true);
+        return {
+          ok: true,
+          message:
+            "Background notifications enabled! You will receive StudyWeb alerts when open and even after closing your browser.",
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message:
+            err instanceof Error
+              ? err.message
+              : "Could not register background push subscription in this browser.",
+        };
+      }
     },
     []
   );
+
+  const enableBrowserNotifications = useCallback(async (): Promise<ActionResult> => {
+    setPushBusy(true);
+    try {
+      const result = await syncBrowserPushSubscription(true);
+      if (result.ok) {
+        try {
+          const raw = localStorage.getItem(NOTIF_PREFS_KEY);
+          const current = normalizeNotificationPrefs(
+            raw ? JSON.parse(raw) : undefined
+          );
+          localStorage.setItem(
+            NOTIF_PREFS_KEY,
+            JSON.stringify({ ...current, browserPushEnabled: true })
+          );
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return result;
+    } finally {
+      setPushBusy(false);
+    }
+  }, [syncBrowserPushSubscription]);
+
+  const disableBrowserNotifications = useCallback(async () => {
+    setPushBusy(true);
+    try {
+      if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker
+          .getRegistration("/")
+          .catch(() => null);
+        const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+        const endpoint = sub?.endpoint;
+        if (sub) {
+          await sub.unsubscribe().catch(() => {});
+        }
+        await notificationsApi.unsubscribe(endpoint).catch(() => {});
+      } else {
+        await notificationsApi.unsubscribe().catch(() => {});
+      }
+      setPushSubscribed(false);
+    } finally {
+      setPushBusy(false);
+    }
+  }, []);
+
+  const sendTestPushNotification = useCallback(async (): Promise<ActionResult> => {
+    setPushBusy(true);
+    try {
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "default"
+      ) {
+        await syncBrowserPushSubscription(true);
+      }
+
+      const res = await notificationsApi.testPush();
+      const item: AppNotification = {
+        id: res.notification.id,
+        action: res.notification.action,
+        subject: res.notification.subject,
+        time: res.notification.time,
+        href: res.notification.href,
+        kind: res.notification.kind,
+        ctaLabel: res.notification.ctaLabel,
+      };
+      setNotifications((prev) =>
+        mergeUniqueNotifications(
+          prev as StoredNotificationRecord[],
+          [res.notification],
+          0,
+          dismissedIds.current
+        )
+      );
+      showToast({ ...item, withSound: true });
+      void playCompletionChime();
+
+      if (res.sentPushCount === 0 && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        await showSystemNotificationViaSw(item);
+      }
+
+      return {
+        ok: true,
+        message:
+          res.sentPushCount > 0
+            ? `Test push notification sent to ${res.sentPushCount} subscribed browser${res.sentPushCount > 1 ? "s" : ""}.`
+            : "Test notification delivered in-app (enable browser permission above for closed-browser push).",
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message:
+          err instanceof Error ? err.message : "Failed to send test notification.",
+      };
+    } finally {
+      setPushBusy(false);
+    }
+  }, [showToast, syncBrowserPushSubscription]);
 
   const notify = useCallback(
     (options: NotifyOptions) => {
@@ -106,49 +424,137 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         kind: options.kind ?? "default",
         ctaLabel: options.ctaLabel,
       };
-      setNotifications((prev) => [item, ...prev].slice(0, 20));
+      setNotifications((prev) => [item, ...prev].slice(0, 25));
       showToast({ ...item, withSound: Boolean(options.playSound) });
       if (options.playSound) {
         void playCompletionChime();
+      }
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden" &&
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        void showSystemNotificationViaSw(item);
       }
     },
     [showToast]
   );
 
-  const refreshFromProgress = useCallback(async () => {
-    const { progressApi } = await import("@/lib/api");
-    try {
-      const data = await progressApi.get();
-      const clearedAt = clearedTimestamp;
-      const mapped = (data.recentActivity || [])
-        .filter((n) => {
-          const t = new Date(n.time).getTime();
-          return !clearedAt || t > clearedAt;
-        })
-        .slice(0, 8)
-        .map((n, i) => ({
-          id: n.id ? `progress-${n.id}` : `progress-${i}-${n.time}`,
-          action: n.action,
-          subject: n.subject,
-          time: n.time,
-          href: "/activity",
-          kind: "default" as const,
-        }));
-      setNotifications((prev) => {
-        const byId = new Map<string, AppNotification>();
-        for (const item of [...mapped, ...prev]) {
-          const t = new Date(item.time).getTime();
-          if (clearedAt && t <= clearedAt) continue;
-          if (!dismissedIds.current.has(item.id)) {
-            byId.set(item.id, item);
+  const syncAllNotifications = useCallback(
+    async (triggerOnOpenAlert: boolean) => {
+      if (!getToken()) return;
+      const { progressApi } = await import("@/lib/api");
+      const [syncRes, progressRes] = await Promise.allSettled([
+        notificationsApi.sync(),
+        progressApi.get(),
+      ]);
+
+      const serverItems: StoredNotificationRecord[] =
+        syncRes.status === "fulfilled" ? syncRes.value.notifications || [] : [];
+      const todayTasks =
+        syncRes.status === "fulfilled" ? syncRes.value.todayTasks || [] : [];
+      const newlyTriggeredCount =
+        syncRes.status === "fulfilled" ? syncRes.value.newlyTriggeredCount : 0;
+
+      if (
+        syncRes.status === "fulfilled" &&
+        syncRes.value.pushSubscriptionCount > 0
+      ) {
+        setPushSubscribed(true);
+      }
+
+      const progressItems: StoredNotificationRecord[] =
+        progressRes.status === "fulfilled"
+          ? (progressRes.value.recentActivity || [])
+              .slice(0, 8)
+              .map((n, i) => ({
+                id: n.id ? `progress-${n.id}` : `progress-${i}-${n.time}`,
+                action: n.action,
+                subject: n.subject,
+                time: n.time,
+                href: "/activity",
+                kind: "default" as const,
+              }))
+          : [];
+
+      const combined = [...serverItems, ...progressItems];
+      setNotifications((prev) =>
+        mergeUniqueNotifications(
+          prev as StoredNotificationRecord[],
+          combined,
+          clearedTimestamp,
+          dismissedIds.current
+        )
+      );
+
+      if (triggerOnOpenAlert || newlyTriggeredCount > 0) {
+        const todayKey = getLocalTodayKey();
+        let alreadySurfaced = false;
+        try {
+          alreadySurfaced =
+            localStorage.getItem(ON_OPEN_DIGEST_KEY) === todayKey;
+        } catch {
+          alreadySurfaced = false;
+        }
+
+        const summary = buildOnOpenNotificationSummary({
+          serverNotifications: serverItems,
+          todayPendingTasks: todayTasks,
+          clearedAtMs: clearedTimestamp,
+          todayKey,
+          alreadySurfacedTodayDigest: triggerOnOpenAlert ? alreadySurfaced : true,
+          nowIso: new Date().toISOString(),
+        });
+
+        if (summary && !dismissedIds.current.has(summary.id)) {
+          if (summary.id.startsWith("on-open-plan-")) {
+            try {
+              localStorage.setItem(ON_OPEN_DIGEST_KEY, todayKey);
+            } catch {
+              // ignore storage errors
+            }
+          }
+          setNotifications((prev) =>
+            mergeUniqueNotifications(
+              prev as StoredNotificationRecord[],
+              [summary],
+              clearedTimestamp,
+              dismissedIds.current
+            )
+          );
+          showToast(summary);
+          if (
+            newlyTriggeredCount > 0 &&
+            typeof document !== "undefined" &&
+            document.visibilityState === "hidden"
+          ) {
+            void showSystemNotificationViaSw(summary);
           }
         }
-        return [...byId.values()].slice(0, 20);
-      });
+      }
+    },
+    [clearedTimestamp, showToast]
+  );
+
+  const refreshFromProgress = useCallback(async () => {
+    try {
+      await syncAllNotifications(false);
     } catch {
-      /* ignore */
+      // Fault-isolated
     }
-  }, [clearedTimestamp]);
+  }, [syncAllNotifications]);
+
+  useEffect(() => {
+    const supported = checkPushSupport();
+    setPushSupported(supported);
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setPermissionStatus(Notification.permission);
+    } else {
+      setPermissionStatus("unsupported");
+    }
+  }, []);
 
   const userId = user?.id;
 
@@ -156,16 +562,91 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (!userId) {
       setNotifications([]);
       setToast(null);
+      setPushSubscribed(false);
       dismissedIds.current.clear();
+      onOpenHandledRef.current = null;
       return;
     }
 
     let cancelled = false;
-    const progressTimer = setTimeout(() => {
-      if (!cancelled) {
-        void refreshFromProgress();
+
+    const initPushAndSync = async () => {
+      try {
+        await registerStudyWebSw();
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          await syncBrowserPushSubscription(false);
+        }
+      } catch {
+        // Keep core app running if SW registration fails
       }
-    }, 250);
+
+      if (cancelled) return;
+      const shouldShowOpenAlert = onOpenHandledRef.current !== userId;
+      onOpenHandledRef.current = userId;
+      await syncAllNotifications(shouldShowOpenAlert);
+    };
+
+    const initTimer = setTimeout(() => {
+      if (!cancelled) {
+        void initPushAndSync();
+      }
+    }, 200);
+
+    const pollTimer = setInterval(() => {
+      if (!cancelled) {
+        void syncAllNotifications(false);
+      }
+    }, 60_000);
+
+    const handleVisibilityOrFocus = () => {
+      if (cancelled) return;
+      if (document.visibilityState === "visible") {
+        if (typeof window !== "undefined" && "Notification" in window) {
+          const nextPerm = Notification.permission;
+          setPermissionStatus(nextPerm);
+          if (nextPerm === "granted") {
+            void syncBrowserPushSubscription(false);
+          }
+        }
+        void syncAllNotifications(false);
+      }
+    };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        type?: string;
+        notification?: StoredNotificationRecord;
+      };
+      if (
+        !data ||
+        (data.type !== "STUDYWEB_PUSH_RECEIVED" &&
+          data.type !== "STUDYWEB_NOTIFICATION_OPENED") ||
+        !data.notification
+      ) {
+        return;
+      }
+      const incoming = data.notification;
+      if (dismissedIds.current.has(incoming.id)) return;
+      setNotifications((prev) =>
+        mergeUniqueNotifications(
+          prev as StoredNotificationRecord[],
+          [incoming],
+          0,
+          dismissedIds.current
+        )
+      );
+      showToast(incoming);
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", handleSwMessage);
+    }
 
     const token = getToken();
     const socketUrl = socketBaseUrl();
@@ -185,9 +666,12 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
             if (dismissedIds.current.has(payload.id)) return;
             setNotifications((prev) => {
               const next = [payload, ...prev.filter((p) => p.id !== payload.id)];
-              return next.slice(0, 20);
+              return next.slice(0, 25);
             });
-            if (payload.kind === "reminder" || /reminder/i.test(payload.action || "")) {
+            if (
+              payload.kind === "reminder" ||
+              /reminder/i.test(payload.action || "")
+            ) {
               showToast(payload);
             }
           });
@@ -199,11 +683,17 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     return () => {
       cancelled = true;
-      clearTimeout(progressTimer);
+      clearTimeout(initTimer);
+      clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", handleSwMessage);
+      }
       activeSocket?.disconnect();
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
-  }, [userId, refreshFromProgress, showToast]);
+  }, [userId, showToast, syncAllNotifications, syncBrowserPushSubscription]);
 
   const unreadCount = notifications.length;
 
@@ -215,8 +705,29 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       markAllAsRead,
       refreshFromProgress,
       notify,
+      pushSupported,
+      permissionStatus,
+      pushSubscribed,
+      pushBusy,
+      enableBrowserNotifications,
+      disableBrowserNotifications,
+      sendTestPushNotification,
     }),
-    [notifications, unreadCount, dismissNotification, markAllAsRead, refreshFromProgress, notify]
+    [
+      notifications,
+      unreadCount,
+      dismissNotification,
+      markAllAsRead,
+      refreshFromProgress,
+      notify,
+      pushSupported,
+      permissionStatus,
+      pushSubscribed,
+      pushBusy,
+      enableBrowserNotifications,
+      disableBrowserNotifications,
+      sendTestPushNotification,
+    ]
   );
 
   const isAiToast = toast?.kind === "ai";
@@ -287,7 +798,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 export function useNotifications() {
   const ctx = useContext(NotificationContext);
   if (!ctx) {
-    throw new Error("useNotifications must be used within NotificationProvider");
+    throw new Error(
+      "useNotifications must be used within NotificationProvider"
+    );
   }
   return ctx;
 }

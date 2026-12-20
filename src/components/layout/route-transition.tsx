@@ -1,19 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "@/components/providers/auth-provider";
 import {
-  DEFAULT_MOBILE_CUSTOMIZATION,
-  getMobileTabSlideDirection,
-  getTabAnimationDuration,
-  MOBILE_CUSTOMIZATION_STORAGE_KEY,
-  MOBILE_CUSTOMIZATION_UPDATED_EVENT,
-  normalizeMobileCustomization,
-  readStoredMobileCustomization,
-  resolveMobileDockTabs,
-  type MobileNavCustomization,
+  DEFAULT_MOBILE_NAV_ROUTES,
+  getMobileBarSlideDirection,
+  MOBILE_NAV_STORAGE_KEY,
+  MOBILE_NAV_UPDATED_EVENT,
+  normalizeMobileNavRoutes,
+  readStoredMobileNavRoutes,
 } from "@/lib/mobile-nav";
 import { mainNav } from "@/lib/navigation";
 import { getRouteSlideDirection } from "@/lib/route-transition";
@@ -39,54 +36,47 @@ export function AmbientGlassCanvas() {
 
 /**
  * Fast, non-blocking GPU-accelerated directional sliding route viewport.
- * Respects mobile dock tab order so moving between tabs in mobile mode slides
- * cleanly left/right according to user customization settings.
+ * Aligns slide direction with the 5-tab mobile bottom navigation bar order.
  */
 export function RouteSlideViewport({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const prefersReduced = useReducedMotion();
   const { user } = useAuth();
-  const [customization, setCustomization] = useState<MobileNavCustomization>(
-    DEFAULT_MOBILE_CUSTOMIZATION
-  );
+  const [customRoutes, setCustomRoutes] = useState<string[]>([
+    ...DEFAULT_MOBILE_NAV_ROUTES,
+  ]);
 
-  const userMobileCustomization = user?.preferences?.mobileCustomization;
+  const userMobileNavRoutes = user?.preferences?.mobileNavRoutes;
 
   useEffect(() => {
     const hasLocal = Boolean(
       typeof window !== "undefined" &&
-        localStorage.getItem(MOBILE_CUSTOMIZATION_STORAGE_KEY)
+        localStorage.getItem(MOBILE_NAV_STORAGE_KEY)
     );
-    if (!hasLocal && userMobileCustomization) {
-      setCustomization(
-        normalizeMobileCustomization(userMobileCustomization, ALLOWED_ROUTES)
+    if (!hasLocal && userMobileNavRoutes?.length) {
+      setCustomRoutes(
+        normalizeMobileNavRoutes(userMobileNavRoutes, ALLOWED_ROUTES)
       );
     } else {
-      setCustomization(readStoredMobileCustomization(ALLOWED_ROUTES));
+      const stored = readStoredMobileNavRoutes(ALLOWED_ROUTES);
+      if (stored) setCustomRoutes(stored);
     }
 
     const handleUpdate = (event: Event) => {
-      const detail = (event as CustomEvent<MobileNavCustomization>).detail;
-      if (detail) {
-        setCustomization(normalizeMobileCustomization(detail, ALLOWED_ROUTES));
+      const detail = (event as CustomEvent<string[]>).detail;
+      if (Array.isArray(detail) && detail.length > 0) {
+        setCustomRoutes(normalizeMobileNavRoutes(detail, ALLOWED_ROUTES));
       } else {
-        setCustomization(readStoredMobileCustomization(ALLOWED_ROUTES));
+        const stored = readStoredMobileNavRoutes(ALLOWED_ROUTES);
+        if (stored) setCustomRoutes(stored);
       }
     };
 
-    window.addEventListener(MOBILE_CUSTOMIZATION_UPDATED_EVENT, handleUpdate);
+    window.addEventListener(MOBILE_NAV_UPDATED_EVENT, handleUpdate);
     return () => {
-      window.removeEventListener(
-        MOBILE_CUSTOMIZATION_UPDATED_EVENT,
-        handleUpdate
-      );
+      window.removeEventListener(MOBILE_NAV_UPDATED_EVENT, handleUpdate);
     };
-  }, [userMobileCustomization]);
-
-  const dockTabs = useMemo(
-    () => resolveMobileDockTabs(mainNav, customization.dockRoutes),
-    [customization.dockRoutes]
-  );
+  }, [userMobileNavRoutes]);
 
   const lastPathRef = useRef<string>(pathname);
   const directionRef = useRef<1 | -1>(1);
@@ -95,45 +85,31 @@ export function RouteSlideViewport({ children }: { children: React.ReactNode }) 
   if (lastPathRef.current !== pathname) {
     hasNavigatedRef.current = true;
     const prev = lastPathRef.current;
-    const dockDirection = getMobileTabSlideDirection(prev, pathname, dockTabs);
+    const barDirection = getMobileBarSlideDirection(
+      prev,
+      pathname,
+      mainNav,
+      customRoutes
+    );
     directionRef.current =
-      dockDirection ?? getRouteSlideDirection(prev, pathname);
+      barDirection ?? getRouteSlideDirection(prev, pathname);
     lastPathRef.current = pathname;
   }
 
   const hasNavigated = hasNavigatedRef.current;
   const direction = directionRef.current;
-  const style = prefersReduced ? "none" : customization.tabAnimationStyle;
-  const duration = getTabAnimationDuration(customization.tabAnimationSpeed);
 
-  if (style === "none" || !hasNavigated) {
+  if (prefersReduced || !hasNavigated) {
     return (
       <div
         key={pathname}
         data-testid="route-slide-viewport"
-        data-slide-style={style}
+        data-slide-style={prefersReduced ? "none" : "initial"}
         data-slide-direction={direction}
         className="h-full min-h-0 w-full"
       >
         {children}
       </div>
-    );
-  }
-
-  if (style === "fade") {
-    return (
-      <motion.div
-        key={pathname}
-        data-testid="route-slide-viewport"
-        data-slide-style="fade"
-        data-slide-direction={direction}
-        initial={{ opacity: 0.35 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration, ease: [0.22, 1, 0.36, 1] }}
-        className="h-full min-h-0 w-full"
-      >
-        {children}
-      </motion.div>
     );
   }
 
@@ -145,7 +121,7 @@ export function RouteSlideViewport({ children }: { children: React.ReactNode }) 
       data-slide-direction={direction}
       initial={{ opacity: 0.3, x: direction * 44 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={{ duration, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       style={{ willChange: "transform, opacity" }}
       className="h-full min-h-0 w-full"
     >

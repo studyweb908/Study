@@ -4496,6 +4496,8 @@ export function stripPrivatePreferences(
   }
   const clean = { ...(prefs as Record<string, unknown>) };
   delete clean._workspaceStore;
+  delete clean._pushSubscriptions;
+  delete clean._notifications;
   return clean as DbUser["preferences"];
 }
 

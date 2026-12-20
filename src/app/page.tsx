@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PublicShell } from "@/components/public/public-shell";
+import { HomeAuthRedirect } from "@/components/public/home-auth-redirect";
 import { HomeHero } from "@/components/public/home-hero";
 import {
   FeatureShowcaseSection,
@@ -72,47 +73,49 @@ export default function HomePage() {
   };
 
   return (
-    <PublicShell>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
+    <HomeAuthRedirect>
+      <PublicShell>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+        />
 
-      <HomeHero />
-      <FeatureShowcaseSection />
-      <ProductPreviewSection />
-      <HomeHowItWorksSection />
-      <PricingAndPoliciesSection />
+        <HomeHero />
+        <FeatureShowcaseSection />
+        <ProductPreviewSection />
+        <HomeHowItWorksSection />
+        <PricingAndPoliciesSection />
 
-      <section
-        id="faq"
-        className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
-      >
-        <div className="mx-auto max-w-4xl">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-sm font-semibold text-[var(--primary)]">FAQ</p>
-              <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
-                Frequently asked questions.
-              </h2>
+        <section
+          id="faq"
+          className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+        >
+          <div className="mx-auto max-w-4xl">
+            <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-sm font-semibold text-[var(--primary)]">FAQ</p>
+                <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+                  Frequently asked questions.
+                </h2>
+              </div>
+              <Link
+                href="/faq"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+              >
+                View all questions
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
-            <Link
-              href="/faq"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
-            >
-              View all questions
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <FaqAccordion />
           </div>
-          <FaqAccordion />
-        </div>
-      </section>
+        </section>
 
-      <FinalCtaSection />
-    </PublicShell>
+        <FinalCtaSection />
+      </PublicShell>
+    </HomeAuthRedirect>
   );
 }

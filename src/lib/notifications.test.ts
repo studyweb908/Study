@@ -1,0 +1,236 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildOnOpenNotificationSummary,
+  buildReminderNotificationPayload,
+  DEFAULT_NOTIFICATION_PREFS,
+  findDuePlannerReminders,
+  mergeUniqueNotifications,
+  normalizeNotificationPrefs,
+  parseScheduledTaskTimestamp,
+  shouldDeliverNotificationKind,
+  type StoredNotificationRecord,
+} from "./notifications";
+
+test("normalizeNotificationPrefs sanitizes partial objects and falls back safely", () => {
+  assert.deepEqual(normalizeNotificationPrefs(null), DEFAULT_NOTIFICATION_PREFS);
+  assert.deepEqual(
+    normalizeNotificationPrefs({
+      studyReminders: false,
+      groupMessages: false,
+      weeklyReport: "invalid",
+    }),
+    {
+      studyReminders: false,
+      quizResults: true,
+      groupMessages: false,
+      weeklyReport: true,
+      browserPushEnabled: true,
+    }
+  );
+});
+
+test("shouldDeliverNotificationKind respects user toggles", () => {
+  const prefs = {
+    ...DEFAULT_NOTIFICATION_PREFS,
+    studyReminders: false,
+    groupMessages: true,
+    weeklyReport: false,
+  };
+  assert.equal(shouldDeliverNotificationKind("reminder", prefs), false);
+  assert.equal(shouldDeliverNotificationKind("group", prefs), true);
+  assert.equal(shouldDeliverNotificationKind("digest", prefs), false);
+  assert.equal(shouldDeliverNotificationKind("ai", prefs), true);
+});
+
+test("parseScheduledTaskTimestamp parses dueDate + 12h/24h scheduledTime accurately", () => {
+  const morning = parseScheduledTaskTimestamp("2026-12-20T00:00:00.000Z", "9:30 AM");
+  const evening = parseScheduledTaskTimestamp("2026-12-20T00:00:00.000Z", "6:15 PM");
+  assert.ok(morning !== null && evening !== null);
+  assert.equal(evening - morning, (8 * 60 + 45) * 60_000);
+
+  assert.equal(parseScheduledTaskTimestamp(undefined, "10:00 AM"), null);
+  assert.equal(parseScheduledTaskTimestamp("not-a-date", "10:00 AM"), null);
+});
+
+test("findDuePlannerReminders finds upcoming and overdue unsent tasks while ignoring Done/sent tasks", () => {
+  const now = new Date(2026, 11, 20, 10, 0, 0, 0).getTime();
+  const tasks = [
+    {
+      _id: "t-due-soon",
+      title: "Biology Chapter 4 Review",
+      status: "Pending" as const,
+      scheduledTime: "10:10 AM",
+      dueDate: "2026-12-20",
+      reminderSent: false,
+    },
+    {
+      _id: "t-overdue",
+      title: "Calculus Practice Set",
+      status: "In Progress" as const,
+      scheduledTime: "09:30 AM",
+      dueDate: "2026-12-20",
+      reminderSent: false,
+    },
+    {
+      _id: "t-done",
+      title: "Completed Flashcards",
+      status: "Done" as const,
+      scheduledTime: "09:45 AM",
+      dueDate: "2026-12-20",
+      reminderSent: false,
+    },
+    {
+      _id: "t-already-sent",
+      title: "History Essay Outline",
+      status: "Pending" as const,
+      scheduledTime: "10:05 AM",
+      dueDate: "2026-12-20",
+      reminderSent: true,
+    },
+    {
+      _id: "t-later",
+      title: "Physics Mock Exam",
+      status: "Pending" as const,
+      scheduledTime: "03:00 PM",
+      dueDate: "2026-12-20",
+      reminderSent: false,
+    },
+  ];
+
+  const due = findDuePlannerReminders(tasks, now, {
+    leadMinutes: 15,
+    lookbackHours: 24,
+  });
+  assert.deepEqual(
+    due.map((m) => ({ id: m.task._id, isOverdue: m.isOverdue })),
+    [
+      { id: "t-overdue", isOverdue: true },
+      { id: "t-due-soon", isOverdue: false },
+    ]
+  );
+
+  const payload = buildReminderNotificationPayload(
+    due[1].task,
+    due[1].isOverdue,
+    "2026-12-20T10:00:00.000Z"
+  );
+  assert.equal(payload.id, "reminder-t-due-soon");
+  assert.equal(payload.href, "/planner");
+  assert.equal(payload.kind, "reminder");
+  assert.match(payload.subject, /Biology Chapter 4 Review/);
+});
+
+test("buildOnOpenNotificationSummary surfaces queued notifications or today's pending tasks on open", () => {
+  const serverItem: StoredNotificationRecord = {
+    id: "group-msg-1",
+    action: "New message in Biology 101",
+    subject: "Alex shared lecture summary notes",
+    href: "/groups",
+    kind: "group",
+    time: "2026-12-20T12:00:00.000Z",
+  };
+
+  const single = buildOnOpenNotificationSummary({
+    serverNotifications: [serverItem],
+    todayPendingTasks: [],
+    clearedAtMs: 0,
+    todayKey: "2026-12-20",
+    alreadySurfacedTodayDigest: false,
+    nowIso: "2026-12-20T12:05:00.000Z",
+  });
+  assert.equal(single?.id, "group-msg-1");
+
+  const multi = buildOnOpenNotificationSummary({
+    serverNotifications: [
+      serverItem,
+      { ...serverItem, id: "reminder-2", action: "Study task due now" },
+    ],
+    todayPendingTasks: [],
+    clearedAtMs: 0,
+    todayKey: "2026-12-20",
+    alreadySurfacedTodayDigest: false,
+    nowIso: "2026-12-20T12:05:00.000Z",
+  });
+  assert.equal(multi?.action, "2 new notifications");
+
+  const dailyFallback = buildOnOpenNotificationSummary({
+    serverNotifications: [],
+    todayPendingTasks: [
+      {
+        _id: "t1",
+        title: "Revise Organic Chemistry",
+        status: "Pending",
+        scheduledTime: "04:00 PM",
+      },
+      {
+        _id: "t2",
+        title: "Practice Quiz",
+        status: "In Progress",
+        scheduledTime: "06:00 PM",
+      },
+    ],
+    clearedAtMs: 0,
+    todayKey: "2026-12-20",
+    alreadySurfacedTodayDigest: false,
+    nowIso: "2026-12-20T12:05:00.000Z",
+  });
+  assert.equal(dailyFallback?.id, "on-open-plan-2026-12-20");
+  assert.match(dailyFallback?.subject || "", /Revise Organic Chemistry/);
+
+  const suppressed = buildOnOpenNotificationSummary({
+    serverNotifications: [],
+    todayPendingTasks: [
+      {
+        _id: "t1",
+        title: "Revise Organic Chemistry",
+        status: "Pending",
+        scheduledTime: "04:00 PM",
+      },
+    ],
+    clearedAtMs: 0,
+    todayKey: "2026-12-20",
+    alreadySurfacedTodayDigest: true,
+    nowIso: "2026-12-20T12:05:00.000Z",
+  });
+  assert.equal(suppressed, null);
+});
+
+test("mergeUniqueNotifications deduplicates, filters dismissed/cleared items, and sorts newest first", () => {
+  const older: StoredNotificationRecord = {
+    id: "n-1",
+    action: "Older",
+    subject: "One",
+    href: "/planner",
+    kind: "reminder",
+    time: "2026-12-20T09:00:00.000Z",
+  };
+  const newer: StoredNotificationRecord = {
+    id: "n-2",
+    action: "Newer",
+    subject: "Two",
+    href: "/assistant",
+    kind: "ai",
+    time: "2026-12-20T11:00:00.000Z",
+  };
+  const dismissed: StoredNotificationRecord = {
+    id: "n-3",
+    action: "Dismissed",
+    subject: "Three",
+    href: "/groups",
+    kind: "group",
+    time: "2026-12-20T12:00:00.000Z",
+  };
+
+  const merged = mergeUniqueNotifications(
+    [older],
+    [newer, older, dismissed],
+    new Date("2026-12-20T08:00:00.000Z").getTime(),
+    new Set(["n-3"])
+  );
+
+  assert.deepEqual(
+    merged.map((m) => m.id),
+    ["n-2", "n-1"]
+  );
+});

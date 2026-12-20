@@ -28,11 +28,24 @@ export type { GlobalSearchHit, GlobalSearchHitKind };
 
 import type { MobileNavCustomization } from "@/lib/mobile-nav";
 import type {
+  NotificationKind,
+  NotificationPreferences,
+  PushSubscriptionPayload,
+  StoredNotificationRecord,
+} from "@/lib/notifications";
+import type {
   DueFlashcardQueueItem,
   UnifiedStudyQueue,
 } from "@/lib/spaced-repetition";
 
-export type { DueFlashcardQueueItem, UnifiedStudyQueue };
+export type {
+  DueFlashcardQueueItem,
+  UnifiedStudyQueue,
+  NotificationKind,
+  NotificationPreferences,
+  PushSubscriptionPayload,
+  StoredNotificationRecord,
+};
 export type StudyQueueResponse = UnifiedStudyQueue;
 
 export type WorkspaceStudyPackResult = {
@@ -60,6 +73,7 @@ export type ApiUser = {
     aiResponseLength?: string;
     mobileNavRoutes?: string[];
     mobileCustomization?: Partial<MobileNavCustomization>;
+    notificationPrefs?: Partial<NotificationPreferences>;
   };
 };
 
@@ -575,6 +589,52 @@ export const plannerApi = {
     }),
   delete: (id: string) =>
     api<{ success: boolean }>(`/planner/${id}`, { method: "DELETE" }),
+};
+
+export const notificationsApi = {
+  getVapidPublicKey: () =>
+    api<{ publicKey: string }>("/notifications/vapid-public-key"),
+  subscribe: (subscription: PushSubscriptionPayload) =>
+    api<{ subscribed: boolean; count: number }>("/notifications/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ subscription }),
+    }),
+  unsubscribe: (endpoint?: string) =>
+    api<{ subscribed: boolean; count: number }>("/notifications/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
+  sync: () =>
+    api<{
+      notifications: StoredNotificationRecord[];
+      todayTasks: PlannerTaskRecord[];
+      newlyTriggeredCount: number;
+      pushSubscriptionCount: number;
+    }>("/notifications/sync", { method: "POST" }),
+  send: (body: {
+    action: string;
+    subject: string;
+    href?: string;
+    kind?: NotificationKind;
+    ctaLabel?: string;
+  }) =>
+    api<{
+      notification: StoredNotificationRecord;
+      sentPushCount: number;
+      totalSubscriptions: number;
+    }>("/notifications/send", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  testPush: () =>
+    api<{
+      ok: boolean;
+      notification: StoredNotificationRecord;
+      sentPushCount: number;
+      totalSubscriptions: number;
+    }>("/notifications/test", { method: "POST" }),
+  clearAll: () =>
+    api<{ success: boolean }>("/notifications", { method: "DELETE" }),
 };
 
 export const mindMapsApi = {

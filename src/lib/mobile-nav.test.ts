@@ -20,6 +20,7 @@ import {
   getActiveDockTabIndex,
   getActiveFloatingDockTab,
   getCustomizableMobileNavItems,
+  getMobileBarSlideDirection,
   getMobileOverflowItems,
   getMobilePrimaryItems,
   getMobileTabSlideDirection,
@@ -309,4 +310,16 @@ test("resolveMobileDockTabBlueTones assigns a unique pure-blue shade to every ta
   }
 });
 
+test("getMobileBarSlideDirection computes slide direction from classic 5-tab bar order", () => {
+  const routes = [
+    "/dashboard",
+    "/workspace",
+    "/assistant",
+    "/planner",
+    "/settings",
+  ];
+  assert.equal(getMobileBarSlideDirection("/dashboard", "/planner", sampleNav, routes), 1);
+  assert.equal(getMobileBarSlideDirection("/planner", "/workspace", sampleNav, routes), -1);
+  assert.equal(getMobileBarSlideDirection("/assistant", "/assistant", sampleNav, routes), null);
+});
 

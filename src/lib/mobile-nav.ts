@@ -206,6 +206,22 @@ export function saveStoredMobileNavRoutes(routes: readonly string[]): void {
   }
 }
 
+export function getMobileBarSlideDirection(
+  prevPath: string | null | undefined,
+  nextPath: string,
+  navItems: NavItem[],
+  customRoutes?: readonly string[] | null
+): 1 | -1 | null {
+  if (!prevPath) return null;
+  const items = getCustomizableMobileNavItems(navItems, customRoutes);
+  const prevIdx = items.findIndex((item) => isRouteActive(prevPath, item.href));
+  const nextIdx = items.findIndex((item) => isRouteActive(nextPath, item.href));
+  if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+    return nextIdx > prevIdx ? 1 : -1;
+  }
+  return null;
+}
+
 export type FloatingDockTabId = "home" | "study" | "progress" | "profile";
 
 export type FloatingDockTab = {

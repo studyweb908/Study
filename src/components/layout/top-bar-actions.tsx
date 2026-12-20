@@ -39,6 +39,11 @@ export function TopBarActions() {
     dismissNotification,
     markAllAsRead,
     refreshFromProgress,
+    pushSupported,
+    permissionStatus,
+    pushSubscribed,
+    pushBusy,
+    enableBrowserNotifications,
   } = useNotifications();
 
   useEffect(() => {
@@ -119,6 +124,21 @@ export function TopBarActions() {
                 </button>
               ) : null}
             </div>
+            {pushSupported && permissionStatus !== "denied" && !pushSubscribed ? (
+              <div className="mx-2 mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-2">
+                <span className="text-[11px] leading-snug text-muted">
+                  Get alerts even when Chrome is closed
+                </span>
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void enableBrowserNotifications()}
+                  className="shrink-0 rounded-lg bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-fg)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                >
+                  {pushBusy ? "Enabling..." : "Enable"}
+                </button>
+              </div>
+            ) : null}
             {notifications.length === 0 ? (
               <p className="px-3 pb-3 text-sm text-muted">No notifications yet.</p>
             ) : (

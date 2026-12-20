@@ -66,12 +66,24 @@ import type {
   GroupDetail,
   MindMapRecord,
   NoteRecord,
+  NotificationKind,
   PlannerTaskRecord,
   ProgressPayload,
+  PushSubscriptionPayload,
   QuizRecord,
   StudyGroupRecord,
   StudySummary,
 } from "@/lib/api";
+import {
+  clearUserStoredNotifications,
+  dispatchNotificationToUser,
+  ensureBackgroundReminderScheduler,
+  getOrCreateVapidKeys,
+  notifyGroupMembersOnEvent,
+  removePushSubscriptionForUser,
+  savePushSubscriptionForUser,
+  syncUserDueRemindersAndNotifications,
+} from "@/lib/push-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -341,6 +353,7 @@ const memoryDb: DbAdapter = {
       ...(patch.status !== undefined ? { status: patch.status } : {}),
       ...(patch.scheduledTime !== undefined ? { scheduledTime: patch.scheduledTime } : {}),
       ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
+      ...(patch.reminderSent !== undefined ? { reminderSent: patch.reminderSent } : {}),
     };
     getMemStore().plannerTasks.set(id, updated);
     return updated;
@@ -575,6 +588,7 @@ async function handleRequest(
     const { path: segments = [] } = await context.params;
     const method = req.method;
     const db = getDb();
+    ensureBackgroundReminderScheduler(db);
     const [resource, id, sub, subId] = segments;
 
     // ------------------------------------------------------------------
@@ -1327,12 +1341,117 @@ Rules:
       }
       if (id && method === "PATCH") {
         const body = (await req.json().catch(() => ({}))) as Partial<PlannerTaskRecord>;
-        const task = await db.updatePlannerTask(id, user.id, body);
+        const shouldResetReminder =
+          body.dueDate !== undefined || body.scheduledTime !== undefined;
+        const task = await db.updatePlannerTask(id, user.id, {
+          ...body,
+          ...(shouldResetReminder ? { reminderSent: false } : {}),
+        });
         if (!task) return NextResponse.json({ message: "Task not found" }, { status: 404 });
         return NextResponse.json({ task });
       }
       if (id && method === "DELETE") {
         await db.deletePlannerTask(id, user.id);
+        return NextResponse.json({ success: true });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // NOTIFICATIONS & WEB PUSH ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "notifications") {
+      if (id === "vapid-public-key" && method === "GET") {
+        const { publicKey } = getOrCreateVapidKeys();
+        return NextResponse.json({ publicKey });
+      }
+
+      if (id === "subscribe" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          subscription?: PushSubscriptionPayload;
+        };
+        const subPayload = body.subscription;
+        if (
+          !subPayload ||
+          typeof subPayload.endpoint !== "string" ||
+          !subPayload.keys?.p256dh ||
+          !subPayload.keys?.auth
+        ) {
+          return NextResponse.json(
+            { message: "Valid Web Push subscription object is required." },
+            { status: 400 }
+          );
+        }
+        const count = await savePushSubscriptionForUser(
+          db,
+          user,
+          subPayload,
+          req.headers.get("user-agent") || undefined
+        );
+        return NextResponse.json({ subscribed: true, count });
+      }
+
+      if (id === "unsubscribe" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          endpoint?: string;
+        };
+        const count = await removePushSubscriptionForUser(
+          db,
+          user,
+          typeof body.endpoint === "string" ? body.endpoint : undefined
+        );
+        return NextResponse.json({ subscribed: count > 0, count });
+      }
+
+      if (id === "sync" && (method === "POST" || method === "GET")) {
+        const result = await syncUserDueRemindersAndNotifications(db, user);
+        return NextResponse.json(result);
+      }
+
+      if (id === "send" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          action?: string;
+          subject?: string;
+          href?: string;
+          kind?: NotificationKind;
+          ctaLabel?: string;
+        };
+        const action = String(body.action || "StudyWeb Notification").trim();
+        const subject = String(body.subject || "").trim();
+        if (!subject) {
+          return NextResponse.json(
+            { message: "Notification message is required." },
+            { status: 400 }
+          );
+        }
+        const result = await dispatchNotificationToUser(db, user, {
+          action,
+          subject,
+          href: typeof body.href === "string" ? body.href : "/dashboard",
+          kind: body.kind || "default",
+          ctaLabel: typeof body.ctaLabel === "string" ? body.ctaLabel : undefined,
+        });
+        return NextResponse.json(result);
+      }
+
+      if (id === "test" && method === "POST") {
+        const result = await dispatchNotificationToUser(db, user, {
+          id: `test-${Date.now()}`,
+          action: "StudyWeb Notifications Active",
+          subject:
+            "Push alerts are connected and will notify you even when the browser is closed.",
+          href: "/settings",
+          kind: "reminder",
+          ctaLabel: "Notification settings",
+          bypassPrefs: true,
+        });
+        return NextResponse.json({
+          ok: true,
+          ...result,
+        });
+      }
+
+      if (!id && method === "DELETE") {
+        await clearUserStoredNotifications(db, user);
         return NextResponse.json({ success: true });
       }
     }
@@ -2367,21 +2486,37 @@ Rules:
             },
           ];
           await db.updateGroup(row._id, { messages });
+          if (text) {
+            void notifyGroupMembersOnEvent(db, row, user.id, {
+              action: `New message in ${row.name}`,
+              subject: `${user.name}: ${text.slice(0, 100)}`,
+              href: "/groups",
+            }).catch(() => {});
+          }
           return NextResponse.json({ messages });
         }
 
         if (sub === "announcements" && method === "POST") {
           const body = (await req.json().catch(() => ({}))) as { title?: string; body?: string };
+          const title = String(body.title || "").trim();
+          const announcementBody = String(body.body || "").trim();
           const announcements = [
             {
-              title: String(body.title || "").trim(),
-              body: String(body.body || "").trim(),
+              title,
+              body: announcementBody,
               authorName: user.name,
               createdAt: new Date().toISOString(),
             },
             ...row.announcements,
           ];
           await db.updateGroup(row._id, { announcements });
+          if (title || announcementBody) {
+            void notifyGroupMembersOnEvent(db, row, user.id, {
+              action: `Announcement in ${row.name}`,
+              subject: title ? `${title}: ${announcementBody.slice(0, 80)}` : announcementBody.slice(0, 100),
+              href: "/groups",
+            }).catch(() => {});
+          }
           return NextResponse.json({ announcements });
         }
 

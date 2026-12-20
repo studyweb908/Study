@@ -882,13 +882,14 @@ export const supabaseDb = {
   async updatePlannerTask(
     id: string,
     userId: string,
-    patch: Partial<PlannerTaskRecord>
+    patch: Partial<PlannerTaskRecord> & { reminderSent?: boolean }
   ): Promise<DbPlannerTask | null> {
     const row: Record<string, unknown> = {};
     if (patch.title !== undefined) row.title = patch.title;
     if (patch.status !== undefined) row.status = patch.status;
     if (patch.scheduledTime !== undefined) row.scheduled_time = patch.scheduledTime;
     if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
+    if (patch.reminderSent !== undefined) row.reminder_sent = patch.reminderSent;
     const { data, error } = await getSupabaseClient()
       .from("planner_tasks")
       .update(row)
