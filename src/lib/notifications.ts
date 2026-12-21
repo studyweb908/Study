@@ -302,3 +302,206 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuf
   }
   return outputArray;
 }
+
+export type CreatedStudyResourceKind =
+  | "quiz"
+  | "focus_drill"
+  | "flashcards"
+  | "mind_map"
+  | "summary"
+  | "note"
+  | "workspace"
+  | "study_pack";
+
+export function buildCreationNotificationPayload(params: {
+  kind: CreatedStudyResourceKind;
+  title: string;
+  workspaceName?: string;
+  workspaceId?: string;
+  resourceId?: string;
+  nowIso: string;
+}): StoredNotificationRecord {
+  const cleanTitle = (params.title || "Untitled").trim().slice(0, 120);
+  const wsPrefix = params.workspaceName?.trim()
+    ? `${params.workspaceName.trim()}: `
+    : "";
+  const wsHref = params.workspaceId
+    ? `/workspace/${params.workspaceId}`
+    : undefined;
+
+  switch (params.kind) {
+    case "quiz":
+      return {
+        id: `created-quiz-${params.resourceId || Date.now()}`,
+        action: "New quiz ready",
+        subject: `${wsPrefix}${cleanTitle} is ready to practice.`,
+        href: wsHref || (params.resourceId ? `/quizzes/${params.resourceId}` : "/quizzes"),
+        kind: "ai",
+        ctaLabel: "Take quiz",
+        time: params.nowIso,
+      };
+    case "focus_drill":
+      return {
+        id: `created-drill-${params.resourceId || Date.now()}`,
+        action: "Focus drill ready",
+        subject: `${wsPrefix}${cleanTitle} is ready for targeted practice.`,
+        href: wsHref || (params.resourceId ? `/quizzes/${params.resourceId}` : "/quizzes"),
+        kind: "ai",
+        ctaLabel: "Start drill",
+        time: params.nowIso,
+      };
+    case "flashcards":
+      return {
+        id: `created-flashcards-${params.resourceId || Date.now()}`,
+        action: "Flashcard deck created",
+        subject: `${wsPrefix}${cleanTitle} is ready for active recall.`,
+        href: wsHref || "/flashcards",
+        kind: "ai",
+        ctaLabel: "Study cards",
+        time: params.nowIso,
+      };
+    case "mind_map":
+      return {
+        id: `created-mindmap-${params.resourceId || Date.now()}`,
+        action: "Mind map created",
+        subject: `${wsPrefix}${cleanTitle} is mapped and ready to explore.`,
+        href: wsHref || "/mind-maps",
+        kind: "ai",
+        ctaLabel: "View mind map",
+        time: params.nowIso,
+      };
+    case "summary":
+      return {
+        id: `created-summary-${params.resourceId || Date.now()}`,
+        action: "Summary ready",
+        subject: `${wsPrefix}${cleanTitle} has been distilled for review.`,
+        href: wsHref || "/summariser",
+        kind: "ai",
+        ctaLabel: "Read summary",
+        time: params.nowIso,
+      };
+    case "note":
+      return {
+        id: `created-note-${params.resourceId || Date.now()}`,
+        action: "Study material added",
+        subject: `${wsPrefix}${cleanTitle} is saved in your library.`,
+        href: wsHref || "/notes",
+        kind: "default",
+        ctaLabel: "Open notes",
+        time: params.nowIso,
+      };
+    case "workspace":
+      return {
+        id: `created-workspace-${params.resourceId || Date.now()}`,
+        action: "Workspace created",
+        subject: `${cleanTitle} is set up and ready for studying.`,
+        href: wsHref || "/workspace",
+        kind: "default",
+        ctaLabel: "Open workspace",
+        time: params.nowIso,
+      };
+    case "study_pack":
+      return {
+        id: `created-pack-${params.resourceId || Date.now()}`,
+        action: "Study pack created",
+        subject: `${wsPrefix}${cleanTitle} (summary, quiz & flashcards) is ready.`,
+        href: wsHref || "/workspace",
+        kind: "ai",
+        ctaLabel: "Open study pack",
+        time: params.nowIso,
+      };
+  }
+}
+
+/**
+ * Formats an epoch timestamp into YYYY-MM-DD in the user's stored timezone offset
+ * (where offsetMinutes matches Date.prototype.getTimezoneOffset(), i.e. UTC - local).
+ */
+export function getCalendarDateKeyForOffset(
+  epochMs: number,
+  tzOffsetMinutes = 0
+): string {
+  const safeOffset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 0;
+  const shifted = new Date(epochMs - safeOffset * 60_000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getLocalHourForOffset(
+  epochMs: number,
+  tzOffsetMinutes = 0
+): number {
+  const safeOffset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 0;
+  const shifted = new Date(epochMs - safeOffset * 60_000);
+  return shifted.getUTCHours();
+}
+
+export const STREAK_RISK_NOTIFICATION_ACTION = "You are losing today's streak!";
+export const STREAK_RISK_NOTIFICATION_BODY =
+  "You are losing today's streak. Start studying to revive your streak.";
+
+export function evaluateDailyStreakReminder(params: {
+  nowMs: number;
+  lastLoginDateKey?: string | null;
+  lastActivityDateKey?: string | null;
+  sentDateKeys?: readonly string[];
+  studyRemindersEnabled: boolean;
+  timezoneOffsetMinutes?: number;
+  minHourLocal?: number;
+}): {
+  shouldSend: boolean;
+  todayKey: string;
+  localHour: number;
+  reason:
+    | "reminders_disabled"
+    | "before_reminder_hour"
+    | "logged_in_today"
+    | "studied_today"
+    | "already_sent_today"
+    | "due";
+} {
+  const tzOffset = params.timezoneOffsetMinutes ?? 0;
+  const todayKey = getCalendarDateKeyForOffset(params.nowMs, tzOffset);
+  const localHour = getLocalHourForOffset(params.nowMs, tzOffset);
+  const minHour = params.minHourLocal ?? 17;
+
+  if (!params.studyRemindersEnabled) {
+    return { shouldSend: false, todayKey, localHour, reason: "reminders_disabled" };
+  }
+
+  if (localHour < minHour) {
+    return { shouldSend: false, todayKey, localHour, reason: "before_reminder_hour" };
+  }
+
+  if (params.lastLoginDateKey === todayKey) {
+    return { shouldSend: false, todayKey, localHour, reason: "logged_in_today" };
+  }
+
+  if (params.lastActivityDateKey === todayKey) {
+    return { shouldSend: false, todayKey, localHour, reason: "studied_today" };
+  }
+
+  if ((params.sentDateKeys || []).includes(todayKey)) {
+    return { shouldSend: false, todayKey, localHour, reason: "already_sent_today" };
+  }
+
+  return { shouldSend: true, todayKey, localHour, reason: "due" };
+}
+
+export function buildStreakRiskNotificationPayload(
+  todayKey: string,
+  nowIso: string
+): StoredNotificationRecord {
+  return {
+    id: `streak-risk-${todayKey}`,
+    action: STREAK_RISK_NOTIFICATION_ACTION,
+    subject: STREAK_RISK_NOTIFICATION_BODY,
+    href: "/dashboard",
+    kind: "reminder",
+    ctaLabel: "Revive streak",
+    time: nowIso,
+  };
+}
+

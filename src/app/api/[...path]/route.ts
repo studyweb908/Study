@@ -76,12 +76,16 @@ import type {
   StudySummary,
 } from "@/lib/api";
 import {
+  checkAndSendDailyStreakReminderForUser,
   clearUserStoredNotifications,
   dispatchNotificationToUser,
   ensureBackgroundReminderScheduler,
   getOrCreateVapidKeys,
   notifyGroupMembersOnEvent,
+  notifyUserContentCreated,
+  recordUserPresence,
   removePushSubscriptionForUser,
+  runScheduledNotificationSweep,
   savePushSubscriptionForUser,
   syncUserDueRemindersAndNotifications,
 } from "@/lib/push-server";
@@ -135,6 +139,16 @@ const memoryDb: DbAdapter = {
   async findUsersByIds(ids: string[]): Promise<DbUser[]> {
     const store = getMemStore();
     return ids.map((id) => store.users.get(id)).filter((u): u is DbUser => Boolean(u));
+  },
+  async listUsersWithPushSubscriptions(): Promise<DbUser[]> {
+    const results: DbUser[] = [];
+    for (const u of getMemStore().users.values()) {
+      const prefs = (u.preferences || {}) as Record<string, unknown>;
+      if (Array.isArray(prefs._pushSubscriptions) && prefs._pushSubscriptions.length > 0) {
+        results.push(u);
+      }
+    }
+    return results;
   },
   async createUser(input: {
     name: string;
@@ -543,6 +557,7 @@ async function safeAddActivity(
 ): Promise<void> {
   try {
     await db.addActivity(userId, action, subject);
+    void recordUserPresence(db, { id: userId } as DbUser, { activity: true });
   } catch (err) {
     console.warn(
       "[StudyWeb activity log skipped]",
@@ -660,6 +675,7 @@ async function handleRequest(
     if (resource === "auth") {
       if (id === "demo" && method === "POST") {
         const user = await getOrCreateDemoUser(db);
+        await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user), demo: true });
       }
@@ -697,6 +713,7 @@ async function handleRequest(
             onboardingCompleted: false,
           },
         });
+        await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user) }, { status: 201 });
       }
@@ -712,6 +729,7 @@ async function handleRequest(
         if (!user || !user.password || !verifyPasswordScrypt(password, user.password)) {
           return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
         }
+        await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user) });
       }
@@ -879,6 +897,7 @@ async function handleRequest(
               (await db.updateUser(user.id, { avatar: info.picture })) || user;
           }
         }
+        await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user) });
       }
@@ -924,6 +943,7 @@ async function handleRequest(
         if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
         if (!sub && method === "GET") {
+          void recordUserPresence(db, user, { login: true });
           return NextResponse.json({ user: toPublicUser(user) });
         }
 
@@ -1241,6 +1261,19 @@ async function handleRequest(
       );
     }
 
+    // Scheduled cron reminder sweep (daily streak check + due planner tasks)
+    if (resource === "cron" && id === "reminders" && (method === "GET" || method === "POST")) {
+      const cronSecret = process.env.CRON_SECRET?.trim();
+      if (cronSecret) {
+        const authHeader = req.headers.get("authorization") || "";
+        if (authHeader !== `Bearer ${cronSecret}`) {
+          return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+        }
+      }
+      const summary = await runScheduledNotificationSweep(db);
+      return NextResponse.json({ ok: true, ...summary });
+    }
+
     // All remaining routes require a resolved user
     const user = await resolveUser(req, db);
     if (!user) {
@@ -1282,6 +1315,11 @@ async function handleRequest(
           extractedText: parsed.text,
         });
         await safeAddActivity(db, user.id, "Uploaded note", note.title);
+        void notifyUserContentCreated(db, user, {
+          kind: "note",
+          title: note.title,
+          resourceId: note._id,
+        });
         return NextResponse.json({ note }, { status: 201 });
       }
       if (id && method === "DELETE") {
@@ -1525,6 +1563,7 @@ Rules:
       if (id === "subscribe" && method === "POST") {
         const body = (await req.json().catch(() => ({}))) as {
           subscription?: PushSubscriptionPayload;
+          timezoneOffsetMinutes?: number;
         };
         const subPayload = body.subscription;
         if (
@@ -1542,7 +1581,8 @@ Rules:
           db,
           user,
           subPayload,
-          req.headers.get("user-agent") || undefined
+          req.headers.get("user-agent") || undefined,
+          body.timezoneOffsetMinutes
         );
         return NextResponse.json({ subscribed: true, count });
       }
@@ -1560,7 +1600,39 @@ Rules:
       }
 
       if (id === "sync" && (method === "POST" || method === "GET")) {
-        const result = await syncUserDueRemindersAndNotifications(db, user);
+        const body =
+          method === "POST"
+            ? ((await req.json().catch(() => ({}))) as {
+                timezoneOffsetMinutes?: number;
+              })
+            : {};
+        const tzParam = req.nextUrl.searchParams.get("tz");
+        const tzOffsetMinutes =
+          typeof body.timezoneOffsetMinutes === "number"
+            ? body.timezoneOffsetMinutes
+            : tzParam !== null && tzParam.trim() !== ""
+              ? Number(tzParam)
+              : undefined;
+        const result = await syncUserDueRemindersAndNotifications(db, user, {
+          tzOffsetMinutes,
+        });
+        return NextResponse.json(result);
+      }
+
+      if (id === "streak-check" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          minHourLocal?: number;
+          timezoneOffsetMinutes?: number;
+        };
+        if (typeof body.timezoneOffsetMinutes === "number") {
+          await recordUserPresence(db, user, {
+            tzOffsetMinutes: body.timezoneOffsetMinutes,
+          });
+        }
+        const result = await checkAndSendDailyStreakReminderForUser(db, user, {
+          minHourLocal:
+            typeof body.minHourLocal === "number" ? body.minHourLocal : undefined,
+        });
         return NextResponse.json(result);
       }
 
@@ -1903,6 +1975,11 @@ Return ONLY valid JSON:
           rememberThis: aiSummary.rememberThis?.trim() || "",
         };
         await safeAddActivity(db, user.id, "Generated summary", summary.title || "Summary");
+        void notifyUserContentCreated(db, user, {
+          kind: "summary",
+          title: summary.title || "Study Summary",
+          workspaceId: body.workspaceId,
+        });
         return NextResponse.json({ summary, format: "structured" });
       }
 
@@ -2065,6 +2142,13 @@ Strict Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated quiz", quiz.title);
+        void notifyUserContentCreated(db, user, {
+          kind: "quiz",
+          title: quiz.title,
+          workspaceName: wsCtx?.workspace.name,
+          workspaceId: wsCtx?.workspace.id,
+          resourceId: quiz._id,
+        });
         return NextResponse.json({ quiz }, { status: 201 });
       }
 
@@ -2190,6 +2274,13 @@ Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated flashcards", set.name);
+        void notifyUserContentCreated(db, user, {
+          kind: "flashcards",
+          title: set.name,
+          workspaceName: wsCtx?.workspace.name,
+          workspaceId: wsCtx?.workspace.id,
+          resourceId: set._id,
+        });
         return NextResponse.json({ set }, { status: 201 });
       }
 
@@ -2330,6 +2421,13 @@ Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated mind map", map.title);
+        void notifyUserContentCreated(db, user, {
+          kind: "mind_map",
+          title: map.title,
+          workspaceName: wsCtx?.workspace.name,
+          workspaceId: wsCtx?.workspace.id,
+          resourceId: map._id,
+        });
         return NextResponse.json({ map }, { status: 201 });
       }
 
@@ -2529,6 +2627,13 @@ Rules:
         }
 
         await safeAddActivity(db, user.id, "Started focus drill", quiz.title);
+        void notifyUserContentCreated(db, user, {
+          kind: "focus_drill",
+          title: quiz.title,
+          workspaceName: wsCtx?.workspace.name,
+          workspaceId: wsCtx?.workspace.id,
+          resourceId: quiz._id,
+        });
         return NextResponse.json(
           { quiz: wsCtx ? { ...quiz, workspaceId: wsCtx.workspace.id } : quiz },
           { status: 201 }

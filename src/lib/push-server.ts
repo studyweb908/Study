@@ -8,10 +8,15 @@ import {
   setVapidDetails,
 } from "web-push";
 import {
+  buildCreationNotificationPayload,
   buildReminderNotificationPayload,
+  buildStreakRiskNotificationPayload,
+  evaluateDailyStreakReminder,
   findDuePlannerReminders,
+  getCalendarDateKeyForOffset,
   normalizeNotificationPrefs,
   shouldDeliverNotificationKind,
+  type CreatedStudyResourceKind,
   type NotificationKind,
   type PushSubscriptionPayload,
   type StoredNotificationRecord,
@@ -40,6 +45,7 @@ type GlobalPushState = typeof globalThis & {
     vapidKeys: VapidKeys | null;
     schedulerStarted: boolean;
     schedulerTimer: ReturnType<typeof setInterval> | null;
+    lastBootstrapMs: number;
     activeUserIds: Set<string>;
     dbRef: DbAdapter | null;
   };
@@ -52,6 +58,7 @@ function getPushState() {
       vapidKeys: null,
       schedulerStarted: false,
       schedulerTimer: null,
+      lastBootstrapMs: 0,
       activeUserIds: new Set<string>(),
       dbRef: null,
     };
@@ -137,8 +144,25 @@ function readPrivateNotifications(user: DbUser): StoredNotificationRecord[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
     (item): item is StoredNotificationRecord =>
-      Boolean(item && typeof item === "object" && typeof (item as StoredNotificationRecord).id === "string")
+      Boolean(
+        item &&
+          typeof item === "object" &&
+          typeof (item as StoredNotificationRecord).id === "string"
+      )
   );
+}
+
+function readTimezoneOffsetMinutes(user: DbUser): number {
+  const prefs = (user.preferences || {}) as Record<string, unknown>;
+  const raw = prefs._clientTimezoneOffsetMinutes;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+}
+
+function readStreakReminderDates(user: DbUser): string[] {
+  const prefs = (user.preferences || {}) as Record<string, unknown>;
+  const raw = prefs._streakReminderDates;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is string => typeof v === "string");
 }
 
 export function registerUserForReminderScheduler(userId: string): void {
@@ -146,11 +170,73 @@ export function registerUserForReminderScheduler(userId: string): void {
   getPushState().activeUserIds.add(userId);
 }
 
+export async function recordUserPresence(
+  db: DbAdapter,
+  user: DbUser,
+  options?: {
+    login?: boolean;
+    activity?: boolean;
+    tzOffsetMinutes?: number;
+  }
+): Promise<void> {
+  try {
+    registerUserForReminderScheduler(user.id);
+    const latestUser = (await db.findUserById(user.id)) || user;
+    const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+    const tzOffset =
+      typeof options?.tzOffsetMinutes === "number" &&
+      Number.isFinite(options.tzOffsetMinutes)
+        ? Math.max(-840, Math.min(840, Math.round(options.tzOffsetMinutes)))
+        : readTimezoneOffsetMinutes(latestUser);
+
+    const nowMs = Date.now();
+    const todayKey = getCalendarDateKeyForOffset(nowMs, tzOffset);
+    const prevTz = currentPrefs._clientTimezoneOffsetMinutes;
+    const prevLoginKey = currentPrefs._lastLoginDateKey;
+    const prevActivityKey = currentPrefs._lastActivityDateKey;
+
+    const needsTzUpdate =
+      typeof options?.tzOffsetMinutes === "number" && prevTz !== tzOffset;
+    const needsLoginUpdate = Boolean(options?.login && prevLoginKey !== todayKey);
+    const needsActivityUpdate = Boolean(
+      options?.activity && prevActivityKey !== todayKey
+    );
+
+    if (!needsTzUpdate && !needsLoginUpdate && !needsActivityUpdate) {
+      return;
+    }
+
+    const nextPrefs: Record<string, unknown> = {
+      ...currentPrefs,
+      _clientTimezoneOffsetMinutes: tzOffset,
+      ...(needsLoginUpdate
+        ? {
+            _lastLoginDateKey: todayKey,
+            _lastLoginAt: new Date(nowMs).toISOString(),
+          }
+        : {}),
+      ...(needsActivityUpdate
+        ? {
+            _lastActivityDateKey: todayKey,
+          }
+        : {}),
+    };
+
+    await db.updateUser(user.id, {
+      preferences: nextPrefs as DbUser["preferences"],
+    });
+    user.preferences = nextPrefs as DbUser["preferences"];
+  } catch {
+    // Presence tracking is strictly fault-isolated
+  }
+}
+
 export async function savePushSubscriptionForUser(
   db: DbAdapter,
   user: DbUser,
   subscription: PushSubscriptionPayload,
-  userAgent?: string
+  userAgent?: string,
+  tzOffsetMinutes?: number
 ): Promise<number> {
   const latestUser = (await db.findUserById(user.id)) || user;
   const currentSubs = readPrivateSubs(latestUser);
@@ -167,9 +253,17 @@ export async function savePushSubscriptionForUser(
   ].slice(0, 8);
 
   const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+  const resolvedTz =
+    typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes)
+      ? Math.max(-840, Math.min(840, Math.round(tzOffsetMinutes)))
+      : readTimezoneOffsetMinutes(latestUser);
+  const todayKey = getCalendarDateKeyForOffset(Date.now(), resolvedTz);
+
   const nextPrefs = {
     ...currentPrefs,
     _pushSubscriptions: nextSubs,
+    _clientTimezoneOffsetMinutes: resolvedTz,
+    ...(currentPrefs._lastLoginDateKey ? {} : { _lastLoginDateKey: todayKey }),
   };
   await db.updateUser(user.id, {
     preferences: nextPrefs as DbUser["preferences"],
@@ -332,19 +426,129 @@ export async function dispatchNotificationToUser(
   };
 }
 
+export async function notifyUserContentCreated(
+  db: DbAdapter,
+  user: DbUser,
+  input: {
+    kind: CreatedStudyResourceKind;
+    title: string;
+    workspaceName?: string;
+    workspaceId?: string;
+    resourceId?: string;
+  }
+): Promise<void> {
+  try {
+    const payload = buildCreationNotificationPayload({
+      ...input,
+      nowIso: new Date().toISOString(),
+    });
+    await dispatchNotificationToUser(db, user, payload);
+  } catch (err) {
+    console.warn(
+      "[StudyWeb creation notification skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+}
+
+export async function checkAndSendDailyStreakReminderForUser(
+  db: DbAdapter,
+  user: DbUser,
+  options?: { minHourLocal?: number }
+): Promise<{
+  sent: boolean;
+  reason: string;
+  sentPushCount: number;
+}> {
+  try {
+    const latestUser = (await db.findUserById(user.id)) || user;
+    const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+    const notifPrefs = normalizeNotificationPrefs(currentPrefs.notificationPrefs);
+    const tzOffset = readTimezoneOffsetMinutes(latestUser);
+    const sentDateKeys = readStreakReminderDates(latestUser);
+    const envMinHour = process.env.STREAK_REMINDER_HOUR
+      ? Number(process.env.STREAK_REMINDER_HOUR)
+      : undefined;
+    const minHourLocal =
+      options?.minHourLocal ??
+      (envMinHour !== undefined && Number.isFinite(envMinHour)
+        ? envMinHour
+        : 17);
+
+    const evaluation = evaluateDailyStreakReminder({
+      nowMs: Date.now(),
+      lastLoginDateKey:
+        typeof currentPrefs._lastLoginDateKey === "string"
+          ? currentPrefs._lastLoginDateKey
+          : null,
+      lastActivityDateKey:
+        typeof currentPrefs._lastActivityDateKey === "string"
+          ? currentPrefs._lastActivityDateKey
+          : null,
+      sentDateKeys,
+      studyRemindersEnabled: notifPrefs.studyReminders,
+      timezoneOffsetMinutes: tzOffset,
+      minHourLocal,
+    });
+
+    if (!evaluation.shouldSend) {
+      return { sent: false, reason: evaluation.reason, sentPushCount: 0 };
+    }
+
+    const nextSentDates = [
+      evaluation.todayKey,
+      ...sentDateKeys.filter((d) => d !== evaluation.todayKey),
+    ].slice(0, 14);
+
+    const updatedPrefs = {
+      ...currentPrefs,
+      _streakReminderDates: nextSentDates,
+    };
+    await db.updateUser(latestUser.id, {
+      preferences: updatedPrefs as DbUser["preferences"],
+    });
+    latestUser.preferences = updatedPrefs as DbUser["preferences"];
+
+    const payload = buildStreakRiskNotificationPayload(
+      evaluation.todayKey,
+      new Date().toISOString()
+    );
+    const res = await dispatchNotificationToUser(db, latestUser, payload);
+    return {
+      sent: true,
+      reason: "sent",
+      sentPushCount: res.sentPushCount,
+    };
+  } catch (err) {
+    console.warn(
+      "[StudyWeb streak reminder skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+    return { sent: false, reason: "error", sentPushCount: 0 };
+  }
+}
+
 export async function syncUserDueRemindersAndNotifications(
   db: DbAdapter,
-  user: DbUser
+  user: DbUser,
+  options?: { tzOffsetMinutes?: number }
 ): Promise<{
   notifications: StoredNotificationRecord[];
   todayTasks: PlannerTaskRecord[];
   newlyTriggeredCount: number;
   pushSubscriptionCount: number;
 }> {
-  registerUserForReminderScheduler(user.id);
+  await recordUserPresence(db, user, {
+    login: true,
+    tzOffsetMinutes: options?.tzOffsetMinutes,
+  });
+
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const todayKey = nowIso.slice(0, 10);
+  const todayKey = getCalendarDateKeyForOffset(
+    nowMs,
+    readTimezoneOffsetMinutes(user)
+  );
 
   const tasks = await db.listPlannerTasks(user.id);
   const todayTasks = tasks.filter(
@@ -418,25 +622,95 @@ export async function notifyGroupMembersOnEvent(
   );
 }
 
+async function bootstrapSubscribedUsers(db: DbAdapter): Promise<void> {
+  const state = getPushState();
+  const now = Date.now();
+  if (now - state.lastBootstrapMs < 5 * 60_000) return;
+  state.lastBootstrapMs = now;
+  try {
+    const subscribedUsers = await db.listUsersWithPushSubscriptions();
+    for (const u of subscribedUsers) {
+      state.activeUserIds.add(u.id);
+    }
+  } catch {
+    // Keep scheduler running even if DB bootstrap query fails
+  }
+}
+
+export async function runScheduledNotificationSweep(
+  db: DbAdapter,
+  options?: { minHourLocal?: number }
+): Promise<{
+  checkedUsers: number;
+  streakRemindersSent: number;
+  plannerRemindersTriggered: number;
+}> {
+  await bootstrapSubscribedUsers(db);
+  const state = getPushState();
+  const ids = Array.from(state.activeUserIds);
+
+  let streakRemindersSent = 0;
+  let plannerRemindersTriggered = 0;
+
+  await Promise.allSettled(
+    ids.map(async (uid) => {
+      const user = await db.findUserById(uid);
+      if (!user) return;
+      const subs = readPrivateSubs(user);
+      if (subs.length === 0) return;
+
+      const tasks = await db.listPlannerTasks(user.id);
+      const dueReminders = findDuePlannerReminders(tasks, Date.now(), {
+        leadMinutes: 15,
+        lookbackHours: 24,
+      });
+      const nowIso = new Date().toISOString();
+      for (const match of dueReminders) {
+        try {
+          await db.updatePlannerTask(match.task._id, user.id, {
+            reminderSent: true,
+          });
+          await dispatchNotificationToUser(
+            db,
+            user,
+            buildReminderNotificationPayload(match.task, match.isOverdue, nowIso)
+          );
+          plannerRemindersTriggered += 1;
+        } catch {
+          // Isolate per-task reminder errors
+        }
+      }
+
+      const streakRes = await checkAndSendDailyStreakReminderForUser(
+        db,
+        user,
+        options
+      );
+      if (streakRes.sent) {
+        streakRemindersSent += 1;
+      }
+    })
+  );
+
+  return {
+    checkedUsers: ids.length,
+    streakRemindersSent,
+    plannerRemindersTriggered,
+  };
+}
+
 export function ensureBackgroundReminderScheduler(db: DbAdapter): void {
   const state = getPushState();
   state.dbRef = db;
   if (state.schedulerStarted) return;
   state.schedulerStarted = true;
 
+  void bootstrapSubscribedUsers(db);
+
   state.schedulerTimer = setInterval(() => {
     const adapter = state.dbRef;
-    if (!adapter || state.activeUserIds.size === 0) return;
-    const ids = Array.from(state.activeUserIds);
-    void Promise.allSettled(
-      ids.map(async (uid) => {
-        const user = await adapter.findUserById(uid);
-        if (!user) return;
-        const subs = readPrivateSubs(user);
-        if (subs.length === 0) return;
-        await syncUserDueRemindersAndNotifications(adapter, user);
-      })
-    );
+    if (!adapter) return;
+    void runScheduledNotificationSweep(adapter);
   }, 30_000);
 
   if (state.schedulerTimer && typeof state.schedulerTimer.unref === "function") {

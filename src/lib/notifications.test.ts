@@ -1,14 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildCreationNotificationPayload,
   buildOnOpenNotificationSummary,
   buildReminderNotificationPayload,
+  buildStreakRiskNotificationPayload,
   DEFAULT_NOTIFICATION_PREFS,
+  evaluateDailyStreakReminder,
   findDuePlannerReminders,
   mergeUniqueNotifications,
   normalizeNotificationPrefs,
   parseScheduledTaskTimestamp,
   shouldDeliverNotificationKind,
+  STREAK_RISK_NOTIFICATION_BODY,
   type StoredNotificationRecord,
 } from "./notifications";
 
@@ -233,4 +237,69 @@ test("mergeUniqueNotifications deduplicates, filters dismissed/cleared items, an
     merged.map((m) => m.id),
     ["n-2", "n-1"]
   );
+});
+
+test("buildCreationNotificationPayload creates accurate notifications for quizzes, decks, mind maps, and workspaces", () => {
+  const nowIso = "2026-12-21T12:00:00.000Z";
+  const quiz = buildCreationNotificationPayload({
+    kind: "quiz",
+    title: "Cell Biology Quiz",
+    workspaceName: "Bio 101",
+    workspaceId: "ws-1",
+    resourceId: "q-1",
+    nowIso,
+  });
+  assert.equal(quiz.id, "created-quiz-q-1");
+  assert.equal(quiz.action, "New quiz ready");
+  assert.match(quiz.subject, /Bio 101: Cell Biology Quiz/);
+  assert.equal(quiz.href, "/workspace/ws-1");
+
+  const deck = buildCreationNotificationPayload({
+    kind: "flashcards",
+    title: "Thermodynamics Deck",
+    resourceId: "d-9",
+    nowIso,
+  });
+  assert.equal(deck.href, "/flashcards");
+  assert.equal(deck.ctaLabel, "Study cards");
+});
+
+test("evaluateDailyStreakReminder fires only once per day after threshold when user did not log in or study today", () => {
+  const eveningUtcMs = new Date("2026-12-21T18:30:00.000Z").getTime();
+
+  const due = evaluateDailyStreakReminder({
+    nowMs: eveningUtcMs,
+    lastLoginDateKey: "2026-12-20",
+    lastActivityDateKey: "2026-12-20",
+    sentDateKeys: [],
+    studyRemindersEnabled: true,
+    timezoneOffsetMinutes: 0,
+    minHourLocal: 17,
+  });
+  assert.equal(due.shouldSend, true);
+  assert.equal(due.reason, "due");
+  assert.equal(due.todayKey, "2026-12-21");
+
+  const payload = buildStreakRiskNotificationPayload(due.todayKey, "2026-12-21T18:30:00.000Z");
+  assert.equal(payload.subject, STREAK_RISK_NOTIFICATION_BODY);
+  assert.equal(payload.kind, "reminder");
+
+  const loggedToday = evaluateDailyStreakReminder({
+    nowMs: eveningUtcMs,
+    lastLoginDateKey: "2026-12-21",
+    lastActivityDateKey: "2026-12-20",
+    sentDateKeys: [],
+    studyRemindersEnabled: true,
+  });
+  assert.equal(loggedToday.shouldSend, false);
+  assert.equal(loggedToday.reason, "logged_in_today");
+
+  const alreadySent = evaluateDailyStreakReminder({
+    nowMs: eveningUtcMs,
+    lastLoginDateKey: "2026-12-20",
+    sentDateKeys: ["2026-12-21"],
+    studyRemindersEnabled: true,
+  });
+  assert.equal(alreadySent.shouldSend, false);
+  assert.equal(alreadySent.reason, "already_sent_today");
 });

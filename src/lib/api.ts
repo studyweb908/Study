@@ -254,6 +254,7 @@ export type ProgressPayload = {
 
 const TOKEN_KEY = "studymind_token";
 export const AUTH_UNAUTHORIZED_EVENT = "studyweb:unauthorized";
+export const STUDYWEB_CONTENT_CREATED_EVENT = "studyweb:created";
 
 export class ApiError extends Error {
   status: number;
@@ -332,6 +333,23 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
         window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
       }
       throw new ApiError(res.status, data.message || "Request failed");
+    }
+
+    if (
+      method === "POST" &&
+      typeof window !== "undefined" &&
+      (path.startsWith("/notes/upload") ||
+        path.startsWith("/ai/summarise") ||
+        path.startsWith("/ai/generate-") ||
+        path.startsWith("/ai/practice-weak-topic") ||
+        path === "/workspaces" ||
+        /^\/workspaces\/[^/]+\/(study-pack|notes|summaries\/generate|quizzes|flashcards|mind-maps)/.test(
+          path
+        ))
+    ) {
+      window.dispatchEvent(
+        new CustomEvent(STUDYWEB_CONTENT_CREATED_EVENT, { detail: { path } })
+      );
     }
 
     if (
@@ -614,7 +632,11 @@ export const notificationsApi = {
   subscribe: (subscription: PushSubscriptionPayload) =>
     api<{ subscribed: boolean; count: number }>("/notifications/subscribe", {
       method: "POST",
-      body: JSON.stringify({ subscription }),
+      body: JSON.stringify({
+        subscription,
+        timezoneOffsetMinutes:
+          typeof window !== "undefined" ? new Date().getTimezoneOffset() : 0,
+      }),
     }),
   unsubscribe: (endpoint?: string) =>
     api<{ subscribed: boolean; count: number }>("/notifications/unsubscribe", {
@@ -627,7 +649,13 @@ export const notificationsApi = {
       todayTasks: PlannerTaskRecord[];
       newlyTriggeredCount: number;
       pushSubscriptionCount: number;
-    }>("/notifications/sync", { method: "POST" }),
+    }>("/notifications/sync", {
+      method: "POST",
+      body: JSON.stringify({
+        timezoneOffsetMinutes:
+          typeof window !== "undefined" ? new Date().getTimezoneOffset() : 0,
+      }),
+    }),
   send: (body: {
     action: string;
     subject: string;

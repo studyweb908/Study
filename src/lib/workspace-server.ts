@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseDb, type DbUser } from "@/lib/supabase-server";
+import { notifyUserContentCreated, recordUserPresence } from "@/lib/push-server";
 import { computeNextFlashcardReview, computeWorkspaceProgress } from "@/lib/workspace-progress";
 import { buildStudyQueue, type UnifiedStudyQueue } from "@/lib/spaced-repetition";
 import { computeWeakTopics } from "@/lib/weak-topics";
@@ -696,6 +697,7 @@ async function safeAddActivity(
 ): Promise<void> {
   try {
     await db.addActivity(userId, action, subject);
+    void recordUserPresence(db, { id: userId } as DbUser, { activity: true });
   } catch (err) {
     console.warn(
       "[StudyWeb workspace activity log skipped]",
@@ -1900,6 +1902,12 @@ export async function handleWorkspaceRequest(
 
       await saveEnvelope(db, user, envelope);
       await safeAddActivity(db, user.id, "Created workspace", workspace.name);
+      void notifyUserContentCreated(db, user, {
+        kind: "workspace",
+        title: workspace.name,
+        workspaceId: workspace.id,
+        resourceId: workspace.id,
+      });
 
       if (createdWorkspaceNotes.length > 0) {
         await autoSummarizeAndAnalyzeMaterial(
@@ -2278,6 +2286,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         "Generated study pack",
         `${workspace.name}: ${sourceTitle}`
       );
+      void notifyUserContentCreated(db, user, {
+        kind: "study_pack",
+        title: sourceTitle,
+        workspaceName: workspace.name,
+        workspaceId: workspace.id,
+        resourceId: summary?.id || quiz?.id || deck?.id,
+      });
 
       return NextResponse.json(
         {
@@ -3058,6 +3073,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Analyzed web link", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "note",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -3140,6 +3162,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Uploaded material", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "note",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -3217,6 +3246,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Created note", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "note",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const note: WorkspaceNoteRecord = {
           id: created._id,
@@ -3468,6 +3504,13 @@ Return JSON with keys:
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Generated summary", `${workspace.name}: ${summary.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "summary",
+          title: summary.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: summary.id,
+        });
         return NextResponse.json({ success: true, summary }, { status: 201 });
       }
 
@@ -3632,6 +3675,13 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Generated quiz", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "quiz",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const quiz: WorkspaceQuizRecord = {
           id: created._id,
@@ -3712,7 +3762,14 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Created quiz", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Created quiz", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "quiz",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const quiz: WorkspaceQuizRecord = {
           id: created._id,
@@ -3927,6 +3984,13 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "ans
         });
         await saveEnvelope(db, user, envelope);
         await safeAddActivity(db, user.id, "Created retest quiz", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "focus_drill",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const quiz: WorkspaceQuizRecord = {
           id: created._id,
@@ -4050,7 +4114,14 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Generated flashcards", `${workspace.name}: ${created.name}`);
+        await safeAddActivity(db, user.id, "Generated flashcards", `${workspace.name}: ${created.name}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "flashcards",
+          title: created.name,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const deck: WorkspaceFlashcardDeck = {
           id: created._id,
@@ -4118,6 +4189,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
+        void notifyUserContentCreated(db, user, {
+          kind: "flashcards",
+          title: created.name,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
         const deck: WorkspaceFlashcardDeck = {
           id: created._id,
           workspaceId: workspace.id,
@@ -4502,7 +4580,14 @@ Return JSON: {"title": string, "nodes": [{"id": string, "label": string, "parent
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
-        await db.addActivity(user.id, "Created mind map", `${workspace.name}: ${created.title}`);
+        await safeAddActivity(db, user.id, "Created mind map", `${workspace.name}: ${created.title}`);
+        void notifyUserContentCreated(db, user, {
+          kind: "mind_map",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const map: WorkspaceMindMapRecord = {
           id: created._id,
@@ -4572,6 +4657,13 @@ Return JSON: {"title": string, "nodes": [{"id": string, "label": string, "parent
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
+        void notifyUserContentCreated(db, user, {
+          kind: "mind_map",
+          title: created.title,
+          workspaceName: workspace.name,
+          workspaceId: workspace.id,
+          resourceId: created._id,
+        });
 
         const map: WorkspaceMindMapRecord = {
           id: created._id,
@@ -4658,6 +4750,11 @@ export function stripPrivatePreferences(
   delete clean._workspaceStore;
   delete clean._pushSubscriptions;
   delete clean._notifications;
+  delete clean._streakReminderDates;
+  delete clean._clientTimezoneOffsetMinutes;
+  delete clean._lastLoginAt;
+  delete clean._lastLoginDateKey;
+  delete clean._lastActivityDateKey;
   return clean as DbUser["preferences"];
 }
 

@@ -11,7 +11,11 @@ import {
   useState,
 } from "react";
 import { BellRing, Sparkles, Volume2, X } from "lucide-react";
-import { getToken, notificationsApi } from "@/lib/api";
+import {
+  getToken,
+  notificationsApi,
+  STUDYWEB_CONTENT_CREATED_EVENT,
+} from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { playCompletionChime } from "@/lib/notification-sound";
 import {
@@ -60,6 +64,7 @@ type NotificationContextValue = {
   pushSubscribed: boolean;
   pushBusy: boolean;
   enableBrowserNotifications: () => Promise<ActionResult>;
+  enablePushOnGestureIfDefault: () => Promise<void>;
   disableBrowserNotifications: () => Promise<void>;
   sendTestPushNotification: () => Promise<ActionResult>;
 };
@@ -178,6 +183,8 @@ export function NotificationProvider({
     (AppNotification & { withSound?: boolean }) | null
   >(null);
   const dismissedIds = useRef<Set<string>>(new Set());
+  const knownServerIdsRef = useRef<Set<string>>(new Set());
+  const initializedServerSyncRef = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onOpenHandledRef = useRef<string | null>(null);
 
@@ -336,6 +343,24 @@ export function NotificationProvider({
     }
   }, [syncBrowserPushSubscription]);
 
+  const enablePushOnGestureIfDefault = useCallback(async () => {
+    try {
+      if (typeof window === "undefined" || !("Notification" in window)) return;
+      const raw = localStorage.getItem(NOTIF_PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { browserPushEnabled?: boolean };
+        if (parsed?.browserPushEnabled === false) return;
+      }
+      if (Notification.permission === "default") {
+        await syncBrowserPushSubscription(true);
+      } else if (Notification.permission === "granted" && !pushSubscribed) {
+        await syncBrowserPushSubscription(false);
+      }
+    } catch {
+      // Never block CTA interactions if push permission check fails
+    }
+  }, [pushSubscribed, syncBrowserPushSubscription]);
+
   const disableBrowserNotifications = useCallback(async () => {
     setPushBusy(true);
     try {
@@ -489,6 +514,38 @@ export function NotificationProvider({
         )
       );
 
+      const freshServerItems = initializedServerSyncRef.current
+        ? serverItems.filter((item) => {
+            if (!item?.id || dismissedIds.current.has(item.id)) return false;
+            if (knownServerIdsRef.current.has(item.id)) return false;
+            const ts = new Date(item.time).getTime();
+            if (clearedTimestamp > 0 && Number.isFinite(ts) && ts <= clearedTimestamp) {
+              return false;
+            }
+            return true;
+          })
+        : [];
+
+      for (const item of serverItems) {
+        if (item?.id) knownServerIdsRef.current.add(item.id);
+      }
+      initializedServerSyncRef.current = true;
+
+      if (freshServerItems.length > 0 && !triggerOnOpenAlert) {
+        const newest = [...freshServerItems].sort(
+          (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
+        )[0];
+        if (newest) {
+          showToast({ ...newest, withSound: newest.kind === "reminder" });
+          if (
+            typeof document !== "undefined" &&
+            document.visibilityState === "hidden"
+          ) {
+            void showSystemNotificationViaSw(newest);
+          }
+        }
+      }
+
       if (triggerOnOpenAlert || newlyTriggeredCount > 0) {
         const todayKey = getLocalTodayKey();
         let alreadySurfaced = false;
@@ -564,6 +621,8 @@ export function NotificationProvider({
       setToast(null);
       setPushSubscribed(false);
       dismissedIds.current.clear();
+      knownServerIdsRef.current.clear();
+      initializedServerSyncRef.current = false;
       onOpenHandledRef.current = null;
       return;
     }
@@ -642,8 +701,20 @@ export function NotificationProvider({
       showToast(incoming);
     };
 
+    let createdSyncTimer: ReturnType<typeof setTimeout> | null = null;
+    const handleContentCreated = () => {
+      if (cancelled) return;
+      if (createdSyncTimer) clearTimeout(createdSyncTimer);
+      createdSyncTimer = setTimeout(() => {
+        if (!cancelled) {
+          void syncAllNotifications(false);
+        }
+      }, 350);
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     window.addEventListener("focus", handleVisibilityOrFocus);
+    window.addEventListener(STUDYWEB_CONTENT_CREATED_EVENT, handleContentCreated);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
     }
@@ -684,9 +755,14 @@ export function NotificationProvider({
     return () => {
       cancelled = true;
       clearTimeout(initTimer);
+      if (createdSyncTimer) clearTimeout(createdSyncTimer);
       clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       window.removeEventListener("focus", handleVisibilityOrFocus);
+      window.removeEventListener(
+        STUDYWEB_CONTENT_CREATED_EVENT,
+        handleContentCreated
+      );
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
@@ -710,6 +786,7 @@ export function NotificationProvider({
       pushSubscribed,
       pushBusy,
       enableBrowserNotifications,
+      enablePushOnGestureIfDefault,
       disableBrowserNotifications,
       sendTestPushNotification,
     }),
@@ -725,6 +802,7 @@ export function NotificationProvider({
       pushSubscribed,
       pushBusy,
       enableBrowserNotifications,
+      enablePushOnGestureIfDefault,
       disableBrowserNotifications,
       sendTestPushNotification,
     ]

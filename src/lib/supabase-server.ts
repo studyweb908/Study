@@ -519,6 +519,25 @@ export const supabaseDb = {
       .filter((u): u is DbUser => Boolean(u));
   },
 
+  async listUsersWithPushSubscriptions(): Promise<DbUser[]> {
+    const { data, error } = await getSupabaseClient()
+      .from("users")
+      .select("id, name, email, avatar, bio, google_id, preferences")
+      .not("preferences->_pushSubscriptions", "is", null)
+      .limit(500);
+    if (error) throwSupabaseError(error);
+    return (data || [])
+      .map((r) => mapUser(r as Record<string, unknown>))
+      .filter((u): u is DbUser => {
+        if (!u) return false;
+        const prefs = (u.preferences || {}) as Record<string, unknown>;
+        return (
+          Array.isArray(prefs._pushSubscriptions) &&
+          prefs._pushSubscriptions.length > 0
+        );
+      });
+  },
+
   async createUser(input: {
     name: string;
     email: string;
