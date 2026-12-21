@@ -550,7 +550,7 @@ export function WorkspaceOverviewSection({
                 <h3 className="text-sm font-semibold text-foreground">Import &amp; Analyze Any Link</h3>
               </div>
               <p className="text-xs text-muted">
-                Paste a YouTube video link, direct image/video link, PDF link, or article URL — StudyWeb inspects the content, names it automatically, and generates a grounded workspace summary.
+                Paste a YouTube video link, article URL, PDF link, or image/video URL — StudyWeb extracts a NotebookLM-style Source Guide plus the full timestamped transcript or clean article content.
               </p>
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Input

@@ -462,6 +462,33 @@ export type AnalyzedMediaResult = {
   content: string;
 };
 
+function recoverPartialJsonStringField(raw: string, fieldName: string): string {
+  const keyRe = new RegExp(`"${fieldName}"\\s*:\\s*"`, "i");
+  const m = keyRe.exec(raw);
+  if (!m) return "";
+  let i = m.index + m[0].length;
+  let out = "";
+  let escaped = false;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (escaped) {
+      if (ch === "n") out += "\n";
+      else if (ch === "t") out += "\t";
+      else if (ch === "r") out += "";
+      else out += ch;
+      escaped = false;
+    } else if (ch === "\\") {
+      escaped = true;
+    } else if (ch === '"') {
+      break;
+    } else {
+      out += ch;
+    }
+    i += 1;
+  }
+  return out.trim();
+}
+
 function parseTitleAndAnalysis(rawText: string, fallbackTitle: string): AnalyzedMediaResult | null {
   const trimmed = rawText.trim();
   if (!trimmed || trimmed.length < 20 || looksLikeAiRefusal(trimmed)) {
@@ -473,10 +500,11 @@ function parseTitleAndAnalysis(rawText: string, fallbackTitle: string): Analyzed
     title?: string;
     analysis?: string;
     content?: string;
+    sourceGuide?: string;
   }>(trimmed);
 
   if (parsed && typeof parsed === "object") {
-    const body = (parsed.analysis || parsed.content || "").trim();
+    const body = (parsed.analysis || parsed.content || parsed.sourceGuide || "").trim();
     if (body.length >= 20 && !looksLikeAiRefusal(body)) {
       return {
         suggestedTitle: sanitizeGeneratedMaterialTitle(
@@ -486,6 +514,27 @@ function parseTitleAndAnalysis(rawText: string, fallbackTitle: string): Analyzed
         content: body.slice(0, 45_000),
       };
     }
+  }
+
+  // Recover cleanly if a model returned truncated JSON wrapped in ```json fences
+  if (
+    /^```(?:json)?\s*\{/i.test(trimmed) ||
+    /^\{[\s\S]*"(?:analysis|content|sourceGuide)"/i.test(trimmed)
+  ) {
+    const recoveredBody =
+      recoverPartialJsonStringField(trimmed, "sourceGuide") ||
+      recoverPartialJsonStringField(trimmed, "analysis") ||
+      recoverPartialJsonStringField(trimmed, "content");
+    const recoveredTitle =
+      recoverPartialJsonStringField(trimmed, "suggestedTitle") ||
+      recoverPartialJsonStringField(trimmed, "title");
+    if (recoveredBody.length >= 20 && !looksLikeAiRefusal(recoveredBody)) {
+      return {
+        suggestedTitle: sanitizeGeneratedMaterialTitle(recoveredTitle, fallbackTitle),
+        content: recoveredBody.slice(0, 45_000),
+      };
+    }
+    return null;
   }
 
   // Fallback if model returned clean Markdown/text rather than JSON
@@ -737,6 +786,153 @@ Return ONLY valid JSON:
   return null;
 }
 
+export type AnalyzedYouTubeResult = {
+  suggestedTitle: string;
+  content: string;
+  sourceGuide: string;
+  generatedTranscript?: string;
+};
+
+function parseSectionDelimitedNotebookOutput(
+  rawText: string,
+  fallbackTitle: string
+): {
+  suggestedTitle: string;
+  sourceGuide: string;
+  transcriptOrContent: string;
+} | null {
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed.length < 20 || looksLikeAiRefusal(trimmed)) {
+    return null;
+  }
+
+  const guideMarker = "===SOURCE_GUIDE===";
+  const transcriptMarker = "===TRANSCRIPT===";
+  const contentMarker = "===EXTRACTED_CONTENT===";
+
+  const hasGuideMarker = trimmed.includes(guideMarker);
+  const hasSecondMarker = trimmed.includes(transcriptMarker) || trimmed.includes(contentMarker);
+
+  if (hasGuideMarker || hasSecondMarker) {
+    const titleMatch = trimmed.match(/^(?:TITLE|SUGGESTED_TITLE)\s*:\s*(.+)$/im);
+    const title = sanitizeGeneratedMaterialTitle(titleMatch?.[1], fallbackTitle);
+
+    const guideStart = hasGuideMarker ? trimmed.indexOf(guideMarker) + guideMarker.length : 0;
+    const secondIdx = trimmed.includes(transcriptMarker)
+      ? trimmed.indexOf(transcriptMarker)
+      : trimmed.includes(contentMarker)
+        ? trimmed.indexOf(contentMarker)
+        : -1;
+    const secondMarkerLen = trimmed.includes(transcriptMarker)
+      ? transcriptMarker.length
+      : contentMarker.length;
+
+    const sourceGuide = (
+      secondIdx >= 0 ? trimmed.slice(guideStart, secondIdx) : trimmed.slice(guideStart)
+    )
+      .replace(/^(?:TITLE|SUGGESTED_TITLE)\s*:\s*.+$/im, "")
+      .trim();
+
+    const transcriptOrContent =
+      secondIdx >= 0 ? trimmed.slice(secondIdx + secondMarkerLen).trim() : "";
+
+    if (
+      (sourceGuide.length >= 20 || transcriptOrContent.length >= 20) &&
+      !looksLikeAiRefusal(sourceGuide || transcriptOrContent)
+    ) {
+      return {
+        suggestedTitle: title,
+        sourceGuide: sourceGuide.slice(0, 45_000),
+        transcriptOrContent: transcriptOrContent.slice(0, 45_000),
+      };
+    }
+  }
+
+  return null;
+}
+
+function parseYouTubeNotebookResponse(
+  rawText: string,
+  fallbackTitle: string
+): AnalyzedYouTubeResult | null {
+  const sectioned = parseSectionDelimitedNotebookOutput(rawText, fallbackTitle);
+  if (sectioned) {
+    const guide = sectioned.sourceGuide || sectioned.transcriptOrContent;
+    return {
+      suggestedTitle: sectioned.suggestedTitle,
+      content: guide,
+      sourceGuide: guide,
+      generatedTranscript:
+        sectioned.transcriptOrContent.length >= 30 ? sectioned.transcriptOrContent : undefined,
+    };
+  }
+
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed.length < 20 || looksLikeAiRefusal(trimmed)) {
+    return null;
+  }
+
+  const parsed = extractJsonFromAiText<{
+    suggestedTitle?: string;
+    title?: string;
+    sourceGuide?: string;
+    analysis?: string;
+    content?: string;
+    transcript?: string;
+    generatedTranscript?: string;
+  }>(trimmed);
+
+  if (parsed && typeof parsed === "object") {
+    const guide = (parsed.sourceGuide || parsed.analysis || parsed.content || "").trim();
+    const genTranscript = (parsed.generatedTranscript || parsed.transcript || "").trim();
+    if (guide.length >= 20 && !looksLikeAiRefusal(guide)) {
+      return {
+        suggestedTitle: sanitizeGeneratedMaterialTitle(
+          parsed.suggestedTitle || parsed.title,
+          fallbackTitle
+        ),
+        content: guide.slice(0, 45_000),
+        sourceGuide: guide.slice(0, 45_000),
+        generatedTranscript:
+          genTranscript.length >= 30 && !looksLikeAiRefusal(genTranscript)
+            ? genTranscript.slice(0, 45_000)
+            : undefined,
+      };
+    }
+  }
+
+  // Recover cleanly from partial/truncated JSON if needed
+  const recoveredGuide =
+    recoverPartialJsonStringField(trimmed, "sourceGuide") ||
+    recoverPartialJsonStringField(trimmed, "analysis") ||
+    recoverPartialJsonStringField(trimmed, "content");
+  const recoveredTranscript =
+    recoverPartialJsonStringField(trimmed, "generatedTranscript") ||
+    recoverPartialJsonStringField(trimmed, "transcript");
+  const recoveredTitle =
+    recoverPartialJsonStringField(trimmed, "suggestedTitle") ||
+    recoverPartialJsonStringField(trimmed, "title");
+  if (recoveredGuide.length >= 20 && !looksLikeAiRefusal(recoveredGuide)) {
+    return {
+      suggestedTitle: sanitizeGeneratedMaterialTitle(recoveredTitle, fallbackTitle),
+      content: recoveredGuide.slice(0, 45_000),
+      sourceGuide: recoveredGuide.slice(0, 45_000),
+      generatedTranscript:
+        recoveredTranscript.length >= 30 && !looksLikeAiRefusal(recoveredTranscript)
+          ? recoveredTranscript.slice(0, 45_000)
+          : undefined,
+    };
+  }
+
+  const fallbackParsed = parseTitleAndAnalysis(trimmed, fallbackTitle);
+  if (!fallbackParsed) return null;
+  return {
+    suggestedTitle: fallbackParsed.suggestedTitle,
+    content: fallbackParsed.content,
+    sourceGuide: fallbackParsed.content,
+  };
+}
+
 export async function analyzeYouTubeVideoWithAi(params: {
   videoUrl: string;
   videoId: string;
@@ -746,35 +942,53 @@ export async function analyzeYouTubeVideoWithAi(params: {
   transcript?: string;
   thumbnailBuffer?: Buffer | null;
   thumbnailMime?: string;
-}): Promise<AnalyzedMediaResult | null> {
+}): Promise<AnalyzedYouTubeResult | null> {
   lastStudyAiError = "";
   const errors: string[] = [];
   const fallbackTitle = params.oembedTitle?.trim() || `YouTube Lesson (${params.videoId})`;
+  const hasRealTranscript = Boolean(params.transcript && params.transcript.trim().length >= 40);
 
   const contextLines = [
     `YouTube URL: ${params.videoUrl}`,
     params.oembedTitle ? `Video Title: ${params.oembedTitle}` : "",
     params.author ? `Channel / Creator: ${params.author}` : "",
     params.shortDescription
-      ? `Video Description:\n${params.shortDescription.slice(0, 2500)}`
+      ? `Video Description:\n${params.shortDescription.slice(0, 3500)}`
       : "",
-    params.transcript
-      ? `Captions / Transcript:\n${params.transcript.slice(0, 12000)}`
+    hasRealTranscript
+      ? `Timestamped Captions / Transcript:\n${params.transcript!.slice(0, 24000)}`
       : "",
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  const promptText = `Analyze the educational content of this YouTube video and create structured study notes for a student workspace.
+  const promptText = `You are acting like Google NotebookLM's YouTube source importer. Analyze this YouTube video completely and output clean Markdown using the exact section markers below (do NOT wrap the output in JSON or code fences).
+
 ${contextLines}
 
-Return ONLY valid JSON:
-{
-  "suggestedTitle": "Clear, descriptive 4 to 10 word study material title based on the video topic",
-  "analysis": "Thorough, accurate Markdown study guide covering:\\n1. Video Overview & Core Thesis: what the video teaches.\\n2. Section / Topic Breakdown: key mechanisms, definitions, examples, and step-by-step explanations covered in the video.\\n3. Key Takeaways & Exam Review Points: high-yield facts and concepts to remember."
-}
+Output format (follow these exact headings/markers):
+TITLE: <Clear 4 to 10 word study title>
+
+===SOURCE_GUIDE===
+### Overview & Core Thesis
+Concise 2-4 sentence summary of what this video teaches.
+
+### Key Topics & Timestamped Breakdown
+Detailed topic-by-topic breakdown with mechanisms, definitions, examples, and [MM:SS] timestamps when available.
+
+### Key Takeaways & Concepts
+High-yield bullet points and terms to remember.${
+    hasRealTranscript
+      ? ""
+      : `
+
+===TRANSCRIPT===
+Provide a comprehensive chronological timestamped transcript / spoken-and-visual walkthrough of the video from start to finish formatted as [MM:SS] paragraphs covering every major explanation, example, and concept taught in the video.`
+  }
+
 CRITICAL RULES:
-- Ground your notes in the actual video content, transcript/captions, web search context, and visual thumbnail.
+- Ground every claim in the actual video content, captions/transcript, URL context, search context, and visual thumbnail.
+- Do NOT wrap the entire response in JSON or \`\`\`markdown fences.
 - NEVER refuse with "I cannot watch videos" or return generic filler.`;
 
   const gemini = getGeminiClient();
@@ -799,13 +1013,13 @@ CRITICAL RULES:
         model: GEMINI_STUDY_MODEL,
         store: false,
         input: inputParts,
-        tools: [{ type: "url_context" }],
+        tools: [{ type: "url_context" }, { type: "google_search" }],
         generation_config: {
           thinking_level: "low",
         },
       });
       const raw = extractInteractionText(interaction).trim();
-      const parsed = parseTitleAndAnalysis(raw, fallbackTitle);
+      const parsed = parseYouTubeNotebookResponse(raw, fallbackTitle);
       if (parsed) return parsed;
       errors.push("Gemini returned empty YouTube analysis");
     } catch (err) {
@@ -829,7 +1043,15 @@ CRITICAL RULES:
     online: true,
     errors,
   });
-  if (onlineResult) return onlineResult;
+  if (onlineResult) {
+    const parsed = parseYouTubeNotebookResponse(onlineResult.content, fallbackTitle);
+    if (parsed) return parsed;
+    return {
+      suggestedTitle: onlineResult.suggestedTitle,
+      content: onlineResult.content,
+      sourceGuide: onlineResult.content,
+    };
+  }
 
   // Fallback to standard OpenRouter multimodal when transcript/oEmbed context is already rich
   if (params.transcript || params.oembedTitle) {
@@ -840,11 +1062,166 @@ CRITICAL RULES:
       online: false,
       errors,
     });
-    if (standardResult) return standardResult;
+    if (standardResult) {
+      const parsed = parseYouTubeNotebookResponse(standardResult.content, fallbackTitle);
+      if (parsed) return parsed;
+      return {
+        suggestedTitle: standardResult.suggestedTitle,
+        content: standardResult.content,
+        sourceGuide: standardResult.content,
+      };
+    }
   }
 
   lastStudyAiError = errors.join(" | ").slice(0, 260);
   return null;
+}
+
+export type ExtractedWebUrlAiResult = {
+  suggestedTitle: string;
+  sourceGuide: string;
+  extractedContent: string;
+};
+
+/**
+ * Uses Gemini `url_context` + `google_search` (and OpenRouter `:online` fallback) to extract
+ * NotebookLM-style source content when a webpage is JS-rendered or blocks direct HTML fetching.
+ */
+export async function extractWebUrlWithGemini(params: {
+  url: string;
+  fallbackTitle: string;
+}): Promise<ExtractedWebUrlAiResult | null> {
+  lastStudyAiError = "";
+  const errors: string[] = [];
+
+  const promptText = `You are acting like Google NotebookLM's web source importer. Read the full content of this public web URL:
+${params.url}
+
+Output clean Markdown using these exact section markers (do NOT wrap in JSON or code fences):
+
+TITLE: <Accurate 4 to 10 word title of the page/article>
+
+===SOURCE_GUIDE===
+### Overview
+2-4 sentence summary of what this source covers.
+
+### Key Takeaways & Concepts
+Bullet list of the core ideas, facts, and definitions from the page.
+
+===EXTRACTED_CONTENT===
+Comprehensive, structured Markdown extraction of the page's full body content, sections, headings, explanations, formulas, and examples.
+
+CRITICAL RULES:
+- Base everything strictly on what is actually at ${params.url}.
+- NEVER invent facts or return generic filler.
+- NEVER refuse if you can read the URL or search context.`;
+
+  const gemini = getGeminiClient();
+  if (gemini) {
+    try {
+      const interaction = await gemini.interactions.create({
+        model: GEMINI_STUDY_MODEL,
+        store: false,
+        input: promptText,
+        tools: [{ type: "url_context" }, { type: "google_search" }],
+        generation_config: {
+          thinking_level: "low",
+        },
+      });
+      const raw = extractInteractionText(interaction).trim();
+      const sectioned = parseSectionDelimitedNotebookOutput(raw, params.fallbackTitle);
+      if (sectioned) {
+        return {
+          suggestedTitle: sectioned.suggestedTitle,
+          sourceGuide: sectioned.sourceGuide,
+          extractedContent: sectioned.transcriptOrContent || sectioned.sourceGuide,
+        };
+      }
+
+      const fallbackParsed = parseTitleAndAnalysis(raw, params.fallbackTitle);
+      if (fallbackParsed) {
+        return {
+          suggestedTitle: fallbackParsed.suggestedTitle,
+          sourceGuide: "",
+          extractedContent: fallbackParsed.content,
+        };
+      }
+      errors.push("Gemini returned empty URL extraction");
+    } catch (err) {
+      errors.push(`Gemini URL extraction failed: ${sanitizeAiError(err)}`);
+    }
+  }
+
+  const onlineFallback = await callOpenRouterMultimodalAnalysis({
+    promptText,
+    fallbackTitle: params.fallbackTitle,
+    online: true,
+    errors,
+  });
+  if (onlineFallback) {
+    const sectioned = parseSectionDelimitedNotebookOutput(
+      onlineFallback.content,
+      params.fallbackTitle
+    );
+    if (sectioned) {
+      return {
+        suggestedTitle: sectioned.suggestedTitle,
+        sourceGuide: sectioned.sourceGuide,
+        extractedContent: sectioned.transcriptOrContent || sectioned.sourceGuide,
+      };
+    }
+    return {
+      suggestedTitle: onlineFallback.suggestedTitle,
+      sourceGuide: "",
+      extractedContent: onlineFallback.content,
+    };
+  }
+
+  lastStudyAiError = errors.join(" | ").slice(0, 260);
+  return null;
+}
+
+/**
+ * Builds a concise NotebookLM-style Source Guide grounded strictly in already-extracted article text.
+ */
+export async function generateWebSourceGuideWithAi(params: {
+  url: string;
+  title: string;
+  extractedContent: string;
+}): Promise<{ suggestedTitle: string; sourceGuide: string } | null> {
+  const sample = (params.extractedContent || "").trim().slice(0, 18_000);
+  if (sample.length < 120 || !isStudyAiConfigured()) {
+    return null;
+  }
+
+  try {
+    const res = await callStudyAiJson<{
+      suggestedTitle?: string;
+      sourceGuide?: string;
+    }>(
+      `You build Google NotebookLM-style Source Guides strictly grounded in the provided web source text.
+Return ONLY valid JSON:
+{
+  "suggestedTitle": "Clean 3 to 10 word descriptive academic/article title",
+  "sourceGuide": "Markdown Source Guide with:\\n### Overview\\n2-3 sentence summary of the source.\\n\\n### Key Takeaways & Concepts\\n4-7 crisp bullets summarizing the main arguments, facts, and terms in the source."
+}`,
+      `Source URL: ${params.url}\nPage Title: ${params.title}\n\nExtracted Source Text:\n${sample}`,
+      900,
+      { thinkingLevel: "low" }
+    );
+
+    const guide = res?.sourceGuide?.trim() || "";
+    if (!guide || guide.length < 30 || looksLikeAiRefusal(guide)) {
+      return null;
+    }
+
+    return {
+      suggestedTitle: sanitizeGeneratedMaterialTitle(res?.suggestedTitle, params.title),
+      sourceGuide: guide.slice(0, 12_000),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function generateMaterialTitleFromText(

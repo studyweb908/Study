@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {
   buildVideoKeyframeTimestamps,
   detectUploadedMediaKind,
+  extractYouTubeChaptersFromDescription,
   inferVideoMimeType,
   isPdfTextReadable,
   looksLikeAiRefusal,
+  parseYouTubeInnertubePlayerJson,
   parseYouTubePlayerPayload,
+  parseYouTubeTimestampedTranscript,
   parseYouTubeTranscriptPayload,
   parseYouTubeUrl,
   sanitizeGeneratedMaterialTitle,
@@ -113,3 +116,63 @@ test("buildVideoKeyframeTimestamps spans short and longer videos cleanly", () =>
   assert.deepEqual(buildVideoKeyframeTimestamps(0.8, 6), [0.2]);
   assert.equal(buildVideoKeyframeTimestamps(60, 5).length, 5);
 });
+
+test("parseYouTubeTimestampedTranscript preserves [MM:SS] timestamps across XML and JSON3", () => {
+  const xml = `
+    <transcript>
+      <text start="0.5" dur="4.0">Welcome to the lecture on cellular respiration.</text>
+      <text start="22.4" dur="3.8">First, glycolysis splits glucose into pyruvate.</text>
+      <text start="65.0" dur="3.5">Next, the Krebs cycle produces NADH and FADH2.</text>
+    </transcript>
+  `;
+  const formattedXml = parseYouTubeTimestampedTranscript(xml);
+  assert.match(formattedXml, /^\[00:00\] Welcome to the lecture on cellular respiration\./);
+  assert.match(formattedXml, /\[00:22\] First, glycolysis splits glucose into pyruvate\./);
+  assert.match(formattedXml, /\[01:05\] Next, the Krebs cycle produces NADH and FADH2\./);
+
+  const json3 = JSON.stringify({
+    events: [
+      { tStartMs: 12000, segs: [{ utf8: "Momentum equals mass times velocity." }] },
+      { tStartMs: 75000, segs: [{ utf8: "Impulse equals change in momentum." }] },
+    ],
+  });
+  const formattedJson3 = parseYouTubeTimestampedTranscript(json3);
+  assert.match(formattedJson3, /\[00:12\] Momentum equals mass times velocity\./);
+  assert.match(formattedJson3, /\[01:15\] Impulse equals change in momentum\./);
+});
+
+test("parseYouTubeInnertubePlayerJson and extractYouTubeChaptersFromDescription extract full metadata", () => {
+  const innertubeJson = {
+    videoDetails: {
+      title: "Calculus 1 Complete Review",
+      author: "Prof. Calculus",
+      lengthSeconds: "3665",
+      shortDescription: "0:00 Limits & Continuity\n15:30 Derivatives\n1:01:05 Integrals",
+    },
+    captions: {
+      playerCaptionsTracklistRenderer: {
+        captionTracks: [
+          {
+            baseUrl: "https://www.youtube.com/api/timedtext?v=abc12345678&lang=en",
+            languageCode: "en",
+            name: { runs: [{ text: "English" }] },
+          },
+        ],
+      },
+    },
+  };
+
+  const parsed = parseYouTubeInnertubePlayerJson(innertubeJson);
+  assert.equal(parsed?.title, "Calculus 1 Complete Review");
+  assert.equal(parsed?.author, "Prof. Calculus");
+  assert.equal(parsed?.lengthSeconds, 3665);
+  assert.equal(parsed?.captionTracks[0].name, "English");
+
+  const chapters = extractYouTubeChaptersFromDescription(parsed?.shortDescription || "");
+  assert.deepEqual(chapters, [
+    "[0:00] Limits & Continuity",
+    "[15:30] Derivatives",
+    "[1:01:05] Integrals",
+  ]);
+});
+

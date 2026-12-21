@@ -16,7 +16,9 @@ import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
   callStudyAiJson,
+  extractWebUrlWithGemini,
   generateMaterialTitleFromText,
+  generateWebSourceGuideWithAi,
   getLastStudyAiError,
   isStudyAiConfigured,
   normalizeAiQuizQuestions,
@@ -24,16 +26,26 @@ import {
 } from "@/lib/server-ai";
 import {
   buildVideoKeyframeTimestamps,
+  buildYouTubeInnertubePayloads,
   detectUploadedMediaKind,
+  extractYouTubeChaptersFromDescription,
   inferVideoMimeType,
   isPdfTextReadable,
   looksLikeAiRefusal,
+  parseYouTubeInnertubePlayerJson,
   parseYouTubePlayerPayload,
+  parseYouTubeTimestampedTranscript,
   parseYouTubeTranscriptPayload,
   parseYouTubeUrl,
   sanitizeGeneratedMaterialTitle,
   type UploadedMediaKind,
+  type YouTubePlayerMetadata,
 } from "@/lib/material-analysis";
+import {
+  extractReadableArticleFromHtml,
+  formatNotebookWebSource,
+  formatNotebookYouTubeSource,
+} from "@/lib/notebook-source";
 import {
   classifyRemoteMedia,
   inferImageMimeType,
@@ -2464,15 +2476,17 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           );
         }
 
-        // Dedicated YouTube pipeline (supports watch, youtu.be, shorts, live, embed links)
+        // Dedicated NotebookLM-style YouTube pipeline (supports watch, youtu.be, shorts, live, embed links)
         const yt = parseYouTubeUrl(urlCheck.url.toString());
         if (yt) {
           let oembedTitle = "";
           let author = "";
           let shortDescription = "";
+          let lengthSeconds: number | undefined;
           let transcript = "";
           let thumbnailBuffer: Buffer | null = null;
           let thumbnailMime = "image/jpeg";
+          let player: YouTubePlayerMetadata | null = null;
 
           try {
             const oembedRes = await fetch(yt.oembedUrl, {
@@ -2488,44 +2502,124 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
               if (typeof oj?.author_name === "string") author = oj.author_name.trim();
             }
           } catch {
-            // Continue with watch page / online analysis
+            // Continue with watch page / Innertube / Gemini analysis
           }
 
           try {
             const watchRes = await fetch(yt.canonicalUrl, {
               headers: {
                 "User-Agent":
-                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
                 "Accept-Language": "en-US,en;q=0.9",
               },
               signal: AbortSignal.timeout(12_000),
             });
             if (watchRes.ok) {
               const watchHtml = await watchRes.text();
-              const player = parseYouTubePlayerPayload(watchHtml);
-              if (player) {
-                if (!oembedTitle && player.title) oembedTitle = player.title;
-                if (!author && player.author) author = player.author;
-                if (player.shortDescription) shortDescription = player.shortDescription;
-                const track =
-                  player.captionTracks.find((t) => t.languageCode.startsWith("en")) ||
-                  player.captionTracks[0];
-                if (track && validateSafePublicUrl(track.baseUrl).ok) {
-                  try {
-                    const capRes = await fetch(track.baseUrl, {
-                      signal: AbortSignal.timeout(10_000),
-                    });
-                    if (capRes.ok) {
-                      transcript = parseYouTubeTranscriptPayload(await capRes.text());
+              player = parseYouTubePlayerPayload(watchHtml);
+            }
+          } catch {
+            // Continue to Innertube fallback
+          }
+
+          // Fallback to YouTube Innertube player API when watch HTML is blocked or lacks caption tracks
+          if (!player || player.captionTracks.length === 0) {
+            for (const clientCfg of buildYouTubeInnertubePayloads(yt.videoId)) {
+              try {
+                const itRes = await fetch(
+                  "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "User-Agent": clientCfg.userAgent,
+                      "Accept-Language": "en-US,en;q=0.9",
+                    },
+                    body: JSON.stringify(clientCfg.body),
+                    signal: AbortSignal.timeout(10_000),
+                  }
+                );
+                if (itRes.ok) {
+                  const itJson = await itRes.json().catch(() => null);
+                  const parsedIt = parseYouTubeInnertubePlayerJson(itJson);
+                  if (parsedIt) {
+                    if (!player) {
+                      player = parsedIt;
+                    } else {
+                      player = {
+                        title: player.title || parsedIt.title,
+                        author: player.author || parsedIt.author,
+                        shortDescription: player.shortDescription || parsedIt.shortDescription,
+                        keywords: player.keywords || parsedIt.keywords,
+                        lengthSeconds: player.lengthSeconds || parsedIt.lengthSeconds,
+                        captionTracks:
+                          player.captionTracks.length > 0
+                            ? player.captionTracks
+                            : parsedIt.captionTracks,
+                      };
                     }
-                  } catch {
-                    // Continue without timedtext captions
+                    if (player.captionTracks.length > 0) break;
+                  }
+                }
+              } catch {
+                // Try next Innertube client profile
+              }
+            }
+          }
+
+          // Optional YouTube Data API v3 enrichment if configured
+          const ytApiKey = process.env.YOUTUBE_API_KEY?.trim();
+          if (ytApiKey && (!shortDescription || !oembedTitle)) {
+            try {
+              const ytApiUrl = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${encodeURIComponent(yt.videoId)}&key=${encodeURIComponent(ytApiKey)}`;
+              const apiRes = await fetch(ytApiUrl, { signal: AbortSignal.timeout(8_000) });
+              if (apiRes.ok) {
+                const apiJson = (await apiRes.json().catch(() => null)) as {
+                  items?: Array<{
+                    snippet?: { title?: string; channelTitle?: string; description?: string };
+                  }>;
+                } | null;
+                const snippet = apiJson?.items?.[0]?.snippet;
+                if (snippet) {
+                  if (!oembedTitle && snippet.title) oembedTitle = snippet.title.trim();
+                  if (!author && snippet.channelTitle) author = snippet.channelTitle.trim();
+                  if (!shortDescription && snippet.description) {
+                    shortDescription = snippet.description.trim();
                   }
                 }
               }
+            } catch {
+              // Non-fatal optional YouTube Data API lookup
             }
-          } catch {
-            // Ignore blocked watch pages
+          }
+
+          if (player) {
+            if (!oembedTitle && player.title) oembedTitle = player.title;
+            if (!author && player.author) author = player.author;
+            if (!shortDescription && player.shortDescription) {
+              shortDescription = player.shortDescription;
+            }
+            if (player.lengthSeconds) lengthSeconds = player.lengthSeconds;
+
+            const track =
+              player.captionTracks.find((t) => t.languageCode === "en" && t.kind !== "asr") ||
+              player.captionTracks.find((t) => t.languageCode.startsWith("en")) ||
+              player.captionTracks[0];
+            if (track && validateSafePublicUrl(track.baseUrl).ok) {
+              try {
+                const capRes = await fetch(track.baseUrl, {
+                  signal: AbortSignal.timeout(10_000),
+                });
+                if (capRes.ok) {
+                  const rawCap = await capRes.text();
+                  transcript =
+                    parseYouTubeTimestampedTranscript(rawCap) ||
+                    parseYouTubeTranscriptPayload(rawCap);
+                }
+              } catch {
+                // Continue without timedtext captions
+              }
+            }
           }
 
           for (const thumbUrl of yt.thumbnailUrls) {
@@ -2571,15 +2665,19 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
             );
           }
 
+          const chapters = extractYouTubeChaptersFromDescription(shortDescription);
+          const fullTranscript = transcript || ytAnalysis.generatedTranscript || "";
           const noteTitle = body.title?.trim() || ytAnalysis.suggestedTitle;
-          const headerLines = [
-            `Source YouTube URL: ${yt.canonicalUrl}`,
-            oembedTitle ? `Original Video Title: ${oembedTitle}` : "",
-            author ? `Channel: ${author}` : "",
-          ]
-            .filter(Boolean)
-            .join("\n");
-          const extractedText = `${headerLines}\n\n${ytAnalysis.content}`;
+          const extractedText = formatNotebookYouTubeSource({
+            canonicalUrl: yt.canonicalUrl,
+            originalTitle: oembedTitle || undefined,
+            author: author || undefined,
+            lengthSeconds,
+            chapters,
+            sourceGuide: ytAnalysis.sourceGuide,
+            shortDescription: shortDescription || undefined,
+            timestampedTranscript: fullTranscript || undefined,
+          });
           const tags = ["YouTube", "Video", "Web Link"];
 
           const created = await db.createNote({
@@ -2643,27 +2741,24 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           return NextResponse.json({ success: true, note, analysis, summary }, { status: 201 });
         }
 
-        let resp: Response;
+        let resp: Response | null = null;
+        let fetchErrorMsg = "";
         try {
           resp = await fetch(urlCheck.url.toString(), {
             headers: {
-              "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0; +https://studyweb.app)",
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
               Accept: "image/*,video/*,application/pdf,text/html,text/plain,*/*;q=0.8",
+              "Accept-Language": "en-US,en;q=0.9",
             },
             redirect: "follow",
             signal: AbortSignal.timeout(25_000),
           });
         } catch (err) {
-          return NextResponse.json(
-            {
-              success: false,
-              message: `Could not reach that link (${err instanceof Error ? err.message : "network error"}). Please check the URL and try again.`,
-            },
-            { status: 502 }
-          );
+          fetchErrorMsg = err instanceof Error ? err.message : "network error";
         }
 
-        const finalUrlStr = resp.url || urlCheck.url.toString();
+        const finalUrlStr = resp?.url || urlCheck.url.toString();
         const finalCheck = validateSafePublicUrl(finalUrlStr);
         if (!finalCheck.ok) {
           return NextResponse.json(
@@ -2672,198 +2767,263 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           );
         }
 
-        if (!resp.ok) {
-          return NextResponse.json(
-            {
-              success: false,
-              message: `Could not fetch that link (HTTP ${resp.status}). Make sure the link is publicly accessible.`,
-            },
-            { status: 502 }
-          );
-        }
-
-        const contentLengthHeader = Number(resp.headers.get("content-length") || "0");
-        if (contentLengthHeader > MAX_UPLOAD_BYTES) {
-          return NextResponse.json(
-            { success: false, message: "Linked file exceeds the 15 MB limit." },
-            { status: 400 }
-          );
-        }
-
-        const contentType = resp.headers.get("content-type") || "";
-        const mediaKind = classifyRemoteMedia(contentType, finalCheck.url.pathname);
         let siteTitle = body.title?.trim() || deriveTitleFromUrl(finalCheck.url);
         let extractedText = "";
         let pageCount = 1;
         let fileType = "Document";
         let tags: string[] = ["Web Link"];
 
-        if (mediaKind === "image") {
-          const buf = Buffer.from(await resp.arrayBuffer());
-          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
-            return NextResponse.json(
-              { success: false, message: "Linked image is empty or exceeds the 15 MB limit." },
-              { status: 400 }
-            );
-          }
-          const mime = inferImageMimeType(contentType, finalUrlStr);
-          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-image.png";
-          const analyzed = await analyzeMediaMaterialWithAi({
-            buffer: buf,
-            mimeType: mime,
-            fileName,
-            mediaKind: "image",
-          });
-          if (!analyzed) {
-            const detail = getLastStudyAiError();
-            throw new WorkspaceAiError(
-              502,
-              detail
-                ? `Could not visually analyze linked image (${detail}). Please retry.`
-                : "Could not visually analyze the linked image. Please ensure the URL points directly to a clear image."
-            );
-          }
-          if (!body.title?.trim()) {
-            siteTitle = analyzed.suggestedTitle;
-          }
-          extractedText = `Source Image URL: ${finalUrlStr}\n\n${analyzed.content}`;
-          fileType = "Image";
-          tags = ["Image", "Image Link", "Web Link"];
-        } else if (mediaKind === "video") {
-          const buf = Buffer.from(await resp.arrayBuffer());
-          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
-            return NextResponse.json(
-              { success: false, message: "Linked video is empty or exceeds the 15 MB limit." },
-              { status: 400 }
-            );
-          }
-          const mime = inferVideoMimeType(contentType, finalUrlStr);
-          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-video.mp4";
-          const videoFile = new File([buf], fileName, { type: mime });
-          const parsed = await extractAndAnalyzeUpload(videoFile);
-          if (!body.title?.trim()) {
-            siteTitle = parsed.suggestedTitle;
-          }
-          extractedText = `Source Video URL: ${finalUrlStr}\n\n${parsed.text}`;
-          pageCount = parsed.pageCount;
-          fileType = "Document";
-          tags = ["Video", "Web Link"];
-        } else if (mediaKind === "pdf") {
-          const buf = Buffer.from(await resp.arrayBuffer());
-          if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
-            return NextResponse.json(
-              { success: false, message: "Linked PDF is empty or exceeds the 15 MB limit." },
-              { status: 400 }
-            );
-          }
-          const fileName = finalCheck.url.pathname.split("/").pop() || "linked-document.pdf";
-          const pdfFile = new File([buf], fileName, { type: "application/pdf" });
-          const parsed = await extractAndAnalyzeUpload(pdfFile);
-          if (!body.title?.trim()) {
-            siteTitle = parsed.suggestedTitle;
-          }
-          extractedText = `Source PDF URL: ${finalUrlStr}\n\n${parsed.text}`;
-          pageCount = parsed.pageCount;
-          fileType = "PDF";
-          tags = ["PDF", "PDF Link", "Web Link"];
-        } else if (mediaKind === "text") {
-          const rawText = (await resp.text()).trim();
-          if (rawText.length < 20) {
-            return NextResponse.json(
-              { success: false, message: "That link returned too little readable text to analyze." },
-              { status: 422 }
-            );
-          }
-          extractedText = rawText.slice(0, 40_000);
-          pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
-          if (!body.title?.trim()) {
-            siteTitle = await generateMaterialTitleFromText(extractedText, siteTitle);
-          }
-        } else if (mediaKind === "html") {
-          const html = await resp.text();
-          const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-          if (!body.title?.trim() && titleMatch?.[1]) {
-            const cleanTitle = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 160);
-            if (cleanTitle) siteTitle = cleanTitle;
-          }
-          const bodyText = html
-            .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
-            .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
-            .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ")
-            .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, " ")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/&nbsp;/gi, " ")
-            .replace(/&amp;/gi, "&")
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/&quot;/gi, '"')
-            .replace(/&#39;/gi, "'")
-            .replace(/\s+/g, " ")
-            .trim();
-
-          const ogImage = extractMetaImageFromHtml(html, finalCheck.url);
-          let ogImageAnalysis = "";
-          if (ogImage && bodyText.length < 400) {
-            try {
-              const imgResp = await fetch(ogImage, {
-                headers: { "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0)" },
-                redirect: "follow",
-                signal: AbortSignal.timeout(20_000),
-              });
-              if (imgResp.ok && validateSafePublicUrl(imgResp.url || ogImage).ok) {
-                const imgMime = inferImageMimeType(imgResp.headers.get("content-type") || "", ogImage);
-                const imgBuf = Buffer.from(await imgResp.arrayBuffer());
-                if (imgBuf.length > 0 && imgBuf.length <= MAX_UPLOAD_BYTES) {
-                  const analyzed = await analyzeMediaMaterialWithAi({
-                    buffer: imgBuf,
-                    mimeType: imgMime,
-                    fileName: `${siteTitle}.png`,
-                    mediaKind: "image",
-                  });
-                  if (analyzed) {
-                    ogImageAnalysis = analyzed.content;
-                    if (!body.title?.trim() && (!titleMatch?.[1] || siteTitle === finalCheck.url.hostname)) {
-                      siteTitle = analyzed.suggestedTitle;
-                    }
-                    fileType = "Image";
-                    tags = ["Image", "Image Link", "Web Link"];
-                  }
-                }
+        // NotebookLM-style Gemini url_context fallback if direct HTTP fetch failed or was blocked
+        if (!resp || !resp.ok) {
+          if (isStudyAiConfigured()) {
+            const aiExtracted = await extractWebUrlWithGemini({
+              url: finalUrlStr,
+              fallbackTitle: siteTitle,
+            });
+            if (aiExtracted) {
+              if (!body.title?.trim()) {
+                siteTitle = aiExtracted.suggestedTitle;
               }
-            } catch {
-              // Keep page text fallback if image fetch fails
+              extractedText = formatNotebookWebSource({
+                finalUrl: finalUrlStr,
+                title: siteTitle,
+                sourceGuide: aiExtracted.sourceGuide,
+                extractedContent: aiExtracted.extractedContent,
+              });
+              pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
             }
           }
 
-          if (ogImageAnalysis && bodyText.length >= 60) {
-            extractedText = `Source URL: ${finalUrlStr}\n\nVisual Image Analysis:\n${ogImageAnalysis}\n\nPage Text:\n${bodyText.slice(0, 20_000)}`;
-          } else if (ogImageAnalysis) {
-            extractedText = `Source URL: ${finalUrlStr}\n\n${ogImageAnalysis}`;
-          } else if (bodyText.length >= 50) {
-            extractedText = `Source URL: ${finalUrlStr}\n\n${bodyText.slice(0, 40_000)}`;
+          if (!extractedText) {
+            return NextResponse.json(
+              {
+                success: false,
+                message: resp
+                  ? `Could not fetch that link (HTTP ${resp.status}). Make sure the link is publicly accessible.`
+                  : `Could not reach that link (${fetchErrorMsg || "network error"}). Please check the URL and try again.`,
+              },
+              { status: 502 }
+            );
+          }
+        } else {
+          const contentLengthHeader = Number(resp.headers.get("content-length") || "0");
+          if (contentLengthHeader > MAX_UPLOAD_BYTES) {
+            return NextResponse.json(
+              { success: false, message: "Linked file exceeds the 15 MB limit." },
+              { status: 400 }
+            );
+          }
+
+          const contentType = resp.headers.get("content-type") || "";
+          const mediaKind = classifyRemoteMedia(contentType, finalCheck.url.pathname);
+
+          if (mediaKind === "image") {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+              return NextResponse.json(
+                { success: false, message: "Linked image is empty or exceeds the 15 MB limit." },
+                { status: 400 }
+              );
+            }
+            const mime = inferImageMimeType(contentType, finalUrlStr);
+            const fileName = finalCheck.url.pathname.split("/").pop() || "linked-image.png";
+            const analyzed = await analyzeMediaMaterialWithAi({
+              buffer: buf,
+              mimeType: mime,
+              fileName,
+              mediaKind: "image",
+            });
+            if (!analyzed) {
+              const detail = getLastStudyAiError();
+              throw new WorkspaceAiError(
+                502,
+                detail
+                  ? `Could not visually analyze linked image (${detail}). Please retry.`
+                  : "Could not visually analyze the linked image. Please ensure the URL points directly to a clear image."
+              );
+            }
+            if (!body.title?.trim()) {
+              siteTitle = analyzed.suggestedTitle;
+            }
+            extractedText = `Source Image URL: ${finalUrlStr}\n\n${analyzed.content}`;
+            fileType = "Image";
+            tags = ["Image", "Image Link", "Web Link"];
+          } else if (mediaKind === "video") {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+              return NextResponse.json(
+                { success: false, message: "Linked video is empty or exceeds the 15 MB limit." },
+                { status: 400 }
+              );
+            }
+            const mime = inferVideoMimeType(contentType, finalUrlStr);
+            const fileName = finalCheck.url.pathname.split("/").pop() || "linked-video.mp4";
+            const videoFile = new File([buf], fileName, { type: mime });
+            const parsed = await extractAndAnalyzeUpload(videoFile);
+            if (!body.title?.trim()) {
+              siteTitle = parsed.suggestedTitle;
+            }
+            extractedText = `Source Video URL: ${finalUrlStr}\n\n${parsed.text}`;
+            pageCount = parsed.pageCount;
+            fileType = "Document";
+            tags = ["Video", "Web Link"];
+          } else if (mediaKind === "pdf") {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
+              return NextResponse.json(
+                { success: false, message: "Linked PDF is empty or exceeds the 15 MB limit." },
+                { status: 400 }
+              );
+            }
+            const fileName = finalCheck.url.pathname.split("/").pop() || "linked-document.pdf";
+            const pdfFile = new File([buf], fileName, { type: "application/pdf" });
+            const parsed = await extractAndAnalyzeUpload(pdfFile);
+            if (!body.title?.trim()) {
+              siteTitle = parsed.suggestedTitle;
+            }
+            extractedText = `Source PDF URL: ${finalUrlStr}\n\n${parsed.text}`;
+            pageCount = parsed.pageCount;
+            fileType = "PDF";
+            tags = ["PDF", "PDF Link", "Web Link"];
+          } else if (mediaKind === "text") {
+            const rawText = (await resp.text()).trim();
+            if (rawText.length < 20) {
+              return NextResponse.json(
+                { success: false, message: "That link returned too little readable text to analyze." },
+                { status: 422 }
+              );
+            }
+            const cleanText = rawText.slice(0, 45_000);
+            if (!body.title?.trim()) {
+              siteTitle = await generateMaterialTitleFromText(cleanText, siteTitle);
+            }
+            const guideRes = await generateWebSourceGuideWithAi({
+              url: finalUrlStr,
+              title: siteTitle,
+              extractedContent: cleanText,
+            });
+            if (guideRes && !body.title?.trim()) {
+              siteTitle = guideRes.suggestedTitle;
+            }
+            extractedText = formatNotebookWebSource({
+              finalUrl: finalUrlStr,
+              title: siteTitle,
+              sourceGuide: guideRes?.sourceGuide,
+              extractedContent: cleanText,
+            });
             pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
-            if (!body.title?.trim() && (!titleMatch?.[1] || siteTitle.length < 4)) {
-              siteTitle = await generateMaterialTitleFromText(extractedText, siteTitle);
+          } else if (mediaKind === "html") {
+            const html = await resp.text();
+            const article = extractReadableArticleFromHtml(html, finalUrlStr);
+            if (!body.title?.trim() && article.title) {
+              siteTitle = article.title;
+            }
+
+            const ogImage = extractMetaImageFromHtml(html, finalCheck.url);
+            let ogImageAnalysis = "";
+            if (ogImage && article.contentText.length < 400) {
+              try {
+                const imgResp = await fetch(ogImage, {
+                  headers: { "User-Agent": "Mozilla/5.0 (compatible; StudyWeb/1.0)" },
+                  redirect: "follow",
+                  signal: AbortSignal.timeout(20_000),
+                });
+                if (imgResp.ok && validateSafePublicUrl(imgResp.url || ogImage).ok) {
+                  const imgMime = inferImageMimeType(imgResp.headers.get("content-type") || "", ogImage);
+                  const imgBuf = Buffer.from(await imgResp.arrayBuffer());
+                  if (imgBuf.length > 0 && imgBuf.length <= MAX_UPLOAD_BYTES) {
+                    const analyzed = await analyzeMediaMaterialWithAi({
+                      buffer: imgBuf,
+                      mimeType: imgMime,
+                      fileName: `${siteTitle}.png`,
+                      mediaKind: "image",
+                    });
+                    if (analyzed) {
+                      ogImageAnalysis = analyzed.content;
+                      if (!body.title?.trim() && siteTitle === finalCheck.url.hostname) {
+                        siteTitle = analyzed.suggestedTitle;
+                      }
+                      fileType = "Image";
+                      tags = ["Image", "Image Link", "Web Link"];
+                    }
+                  }
+                }
+              } catch {
+                // Keep page text fallback if image fetch fails
+              }
+            }
+
+            // If HTML was a JS-rendered SPA shell or nearly empty, let Gemini url_context read the URL like NotebookLM
+            if ((article.isLikelySpaShell || article.contentText.length < 180) && !ogImageAnalysis && isStudyAiConfigured()) {
+              const aiExtracted = await extractWebUrlWithGemini({
+                url: finalUrlStr,
+                fallbackTitle: siteTitle,
+              });
+              if (aiExtracted) {
+                if (!body.title?.trim()) {
+                  siteTitle = aiExtracted.suggestedTitle;
+                }
+                extractedText = formatNotebookWebSource({
+                  finalUrl: finalUrlStr,
+                  title: siteTitle,
+                  siteName: article.siteName,
+                  byline: article.byline,
+                  publishedTime: article.publishedTime,
+                  sourceGuide: aiExtracted.sourceGuide,
+                  extractedContent: aiExtracted.extractedContent,
+                });
+                pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+              }
+            }
+
+            if (!extractedText) {
+              if (article.contentText.length >= 80 || ogImageAnalysis) {
+                const guideRes =
+                  article.contentText.length >= 160
+                    ? await generateWebSourceGuideWithAi({
+                        url: finalUrlStr,
+                        title: siteTitle,
+                        extractedContent: article.contentText,
+                      })
+                    : null;
+                if (guideRes && !body.title?.trim() && siteTitle === finalCheck.url.hostname) {
+                  siteTitle = guideRes.suggestedTitle;
+                } else if (!body.title?.trim() && siteTitle === finalCheck.url.hostname && article.contentText.length >= 80) {
+                  siteTitle = await generateMaterialTitleFromText(article.contentText, siteTitle);
+                }
+
+                extractedText = formatNotebookWebSource({
+                  finalUrl: finalUrlStr,
+                  title: siteTitle,
+                  siteName: article.siteName,
+                  byline: article.byline,
+                  publishedTime: article.publishedTime,
+                  sourceGuide: guideRes?.sourceGuide,
+                  visualAnalysis: ogImageAnalysis || undefined,
+                  extractedContent: article.contentText || undefined,
+                });
+                pageCount = Math.max(1, Math.ceil(extractedText.length / 2500));
+              } else {
+                return NextResponse.json(
+                  {
+                    success: false,
+                    message:
+                      "This web link did not expose readable text or an analyzable image (it may require login or block automated access). Try pasting the direct image URL or uploading the file directly.",
+                  },
+                  { status: 422 }
+                );
+              }
             }
           } else {
             return NextResponse.json(
               {
                 success: false,
                 message:
-                  "This web link did not expose readable text or an analyzable image (it may require login or block automated access). Try pasting the direct image URL or uploading the file directly.",
+                  "Unsupported link content type. Paste a YouTube link, direct image/video link, PDF link, or public article URL.",
               },
-              { status: 422 }
+              { status: 400 }
             );
           }
-        } else {
-          return NextResponse.json(
-            {
-              success: false,
-              message:
-                "Unsupported link content type. Paste a YouTube link, direct image/video link, PDF link, or public article URL.",
-            },
-            { status: 400 }
-          );
         }
 
         const created = await db.createNote({

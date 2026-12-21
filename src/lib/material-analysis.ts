@@ -203,6 +203,153 @@ export function parseYouTubePlayerPayload(html: string): YouTubePlayerMetadata |
   }
 }
 
+/**
+ * Builds YouTube Innertube `/youtubei/v1/player` request bodies for reliable metadata & caption lookup
+ * when the standard watch HTML page is consent-walled or omits `ytInitialPlayerResponse`.
+ */
+export function buildYouTubeInnertubePayloads(videoId: string): Array<{
+  label: string;
+  userAgent: string;
+  body: Record<string, unknown>;
+}> {
+  return [
+    {
+      label: "ANDROID",
+      userAgent: "com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip",
+      body: {
+        videoId,
+        context: {
+          client: {
+            clientName: "ANDROID",
+            clientVersion: "19.29.37",
+            androidSdkVersion: 34,
+            hl: "en",
+            gl: "US",
+          },
+        },
+      },
+    },
+    {
+      label: "WEB_EMBEDDED",
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      body: {
+        videoId,
+        context: {
+          client: {
+            clientName: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientVersion: "2.0",
+            hl: "en",
+            gl: "US",
+          },
+          thirdParty: {
+            embedUrl: `https://www.youtube.com/embed/${videoId}`,
+          },
+        },
+      },
+    },
+  ];
+}
+
+/**
+ * Parses a JSON response from YouTube's Innertube `/youtubei/v1/player` endpoint.
+ */
+export function parseYouTubeInnertubePlayerJson(json: unknown): YouTubePlayerMetadata | null {
+  if (!json || typeof json !== "object") return null;
+  const payload = json as {
+    videoDetails?: {
+      title?: unknown;
+      author?: unknown;
+      shortDescription?: unknown;
+      keywords?: unknown;
+      lengthSeconds?: unknown;
+    };
+    captions?: {
+      playerCaptionsTracklistRenderer?: {
+        captionTracks?: Array<{
+          baseUrl?: unknown;
+          languageCode?: unknown;
+          name?: { simpleText?: unknown; runs?: Array<{ text?: unknown }> };
+          kind?: unknown;
+        }>;
+      };
+    };
+  };
+
+  const details = payload.videoDetails;
+  const rawTracks = payload.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+  const captionTracks: YouTubeCaptionTrack[] = Array.isArray(rawTracks)
+    ? rawTracks
+        .filter(
+          (t): t is {
+            baseUrl: string;
+            languageCode?: string;
+            name?: { simpleText?: string; runs?: Array<{ text?: unknown }> };
+            kind?: string;
+          } => Boolean(t) && typeof t.baseUrl === "string" && t.baseUrl.startsWith("https://")
+        )
+        .map((t) => ({
+          baseUrl: t.baseUrl,
+          languageCode: typeof t.languageCode === "string" ? t.languageCode : "en",
+          name:
+            typeof t.name?.simpleText === "string"
+              ? t.name.simpleText
+              : typeof t.name?.runs?.[0]?.text === "string"
+                ? String(t.name.runs[0].text)
+                : undefined,
+          kind: typeof t.kind === "string" ? t.kind : undefined,
+        }))
+    : [];
+
+  if (!details && captionTracks.length === 0) return null;
+
+  const len = Number(details?.lengthSeconds);
+  return {
+    title: typeof details?.title === "string" ? details.title.trim() : undefined,
+    author: typeof details?.author === "string" ? details.author.trim() : undefined,
+    shortDescription:
+      typeof details?.shortDescription === "string" ? details.shortDescription.trim() : undefined,
+    keywords: Array.isArray(details?.keywords)
+      ? details.keywords.map((k) => String(k).trim()).filter(Boolean)
+      : undefined,
+    lengthSeconds: Number.isFinite(len) && len > 0 ? len : undefined,
+    captionTracks,
+  };
+}
+
+/**
+ * Formats seconds as `[MM:SS]` or `[H:MM:SS]`.
+ */
+export function formatTranscriptTimestamp(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
+  const total = Math.floor(seconds);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+/**
+ * Extracts timestamped chapter lines from a YouTube video description when present.
+ */
+export function extractYouTubeChaptersFromDescription(description: string): string[] {
+  if (!description) return [];
+  const chapters: string[] = [];
+  const lines = description.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const match = line.match(/^((?:\d{1,2}:)?\d{1,2}:\d{2})\s*[-–—|•:]?\s+(.{2,100})$/);
+    if (match) {
+      chapters.push(`[${match[1]}] ${match[2].trim()}`);
+      if (chapters.length >= 40) break;
+    }
+  }
+  return chapters;
+}
+
 function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&amp;/gi, "&")
@@ -220,38 +367,133 @@ function decodeHtmlEntities(input: string): string {
     });
 }
 
-/**
- * Converts YouTube timedtext XML or JSON3 payload into clean readable transcript lines.
- */
-export function parseYouTubeTranscriptPayload(raw: string): string {
+function extractYouTubeTranscriptSegments(
+  raw: string
+): Array<{ startSeconds: number | null; text: string }> {
   const trimmed = (raw || "").trim();
-  if (!trimmed) return "";
+  if (!trimmed) return [];
 
   if (trimmed.startsWith("{")) {
     try {
       const parsed = JSON.parse(trimmed) as {
-        events?: Array<{ segs?: Array<{ utf8?: string }> }>;
+        events?: Array<{ tStartMs?: number; segs?: Array<{ utf8?: string }> }>;
       };
-      const lines = (parsed.events || [])
-        .map((ev) => (ev.segs || []).map((s) => s.utf8 || "").join(""))
-        .map((s) => s.replace(/\s+/g, " ").trim())
-        .filter((s) => s && s !== "\n");
-      return lines.join(" ").replace(/\s+/g, " ").trim();
+      return (parsed.events || [])
+        .map((ev) => ({
+          startSeconds:
+            typeof ev.tStartMs === "number" && Number.isFinite(ev.tStartMs)
+              ? ev.tStartMs / 1000
+              : null,
+          text: (ev.segs || [])
+            .map((s) => s.utf8 || "")
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim(),
+        }))
+        .filter((seg) => seg.text && seg.text !== "\n");
     } catch {
-      return "";
+      return [];
     }
   }
 
-  const lines: string[] = [];
-  const textRegex = /<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/gi;
+  const segments: Array<{ startSeconds: number | null; text: string }> = [];
+  const tagRegex = /<(text|p)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
   let match: RegExpExecArray | null;
-  while ((match = textRegex.exec(trimmed)) !== null) {
-    const inner = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, " "))
+  while ((match = tagRegex.exec(trimmed)) !== null) {
+    const attrs = match[2] || "";
+    const inner = decodeHtmlEntities(match[3].replace(/<[^>]+>/g, " "))
       .replace(/\s+/g, " ")
       .trim();
-    if (inner) lines.push(inner);
+    if (!inner) continue;
+
+    let startSeconds: number | null = null;
+    const startAttr = attrs.match(/\bstart=["']?([0-9.]+)["']?/i);
+    const tAttr = attrs.match(/\bt=["']?([0-9]+)["']?/i);
+    if (startAttr?.[1]) {
+      const val = Number.parseFloat(startAttr[1]);
+      if (Number.isFinite(val)) startSeconds = val;
+    } else if (tAttr?.[1]) {
+      const val = Number.parseFloat(tAttr[1]);
+      if (Number.isFinite(val)) startSeconds = val / 1000;
+    }
+    segments.push({ startSeconds, text: inner });
   }
-  return lines.join(" ").replace(/\s+/g, " ").trim();
+  return segments;
+}
+
+/**
+ * Converts YouTube timedtext XML or JSON3 payload into clean readable transcript lines.
+ */
+export function parseYouTubeTranscriptPayload(raw: string): string {
+  const segments = extractYouTubeTranscriptSegments(raw);
+  return segments
+    .map((s) => s.text)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Converts YouTube timedtext XML or JSON3 payload into NotebookLM-style `[MM:SS]` timestamped paragraphs.
+ */
+export function parseYouTubeTimestampedTranscript(raw: string): string {
+  const segments = extractYouTubeTranscriptSegments(raw);
+  if (segments.length === 0) return "";
+
+  const hasTimestamps = segments.some((s) => s.startSeconds !== null);
+  if (!hasTimestamps) {
+    return segments
+      .map((s) => s.text)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  const paragraphs: string[] = [];
+  let blockStart: number | null = null;
+  let buffer: string[] = [];
+  let charCount = 0;
+
+  const flush = () => {
+    if (buffer.length === 0) return;
+    const text = buffer.join(" ").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (blockStart !== null) {
+      paragraphs.push(`[${formatTranscriptTimestamp(blockStart)}] ${text}`);
+    } else {
+      paragraphs.push(text);
+    }
+    buffer = [];
+    charCount = 0;
+    blockStart = null;
+  };
+
+  for (const seg of segments) {
+    if (
+      buffer.length > 0 &&
+      seg.startSeconds !== null &&
+      blockStart !== null &&
+      seg.startSeconds - blockStart >= 20
+    ) {
+      flush();
+    }
+    if (blockStart === null) {
+      blockStart = seg.startSeconds ?? 0;
+    }
+    buffer.push(seg.text);
+    charCount += seg.text.length + 1;
+
+    const elapsed =
+      seg.startSeconds !== null && blockStart !== null ? seg.startSeconds - blockStart : 0;
+    const endsSentence = /[.!?]$/.test(seg.text);
+
+    if (charCount >= 280 || (elapsed >= 15 && endsSentence) || elapsed >= 28) {
+      flush();
+    }
+  }
+  flush();
+
+  return paragraphs.join("\n\n");
 }
 
 export function inferVideoMimeType(contentType?: string, fileNameOrUrl?: string): string {
