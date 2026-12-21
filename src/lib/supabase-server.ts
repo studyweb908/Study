@@ -567,6 +567,53 @@ export const supabaseDb = {
     return mapUser(data as Record<string, unknown> | null);
   },
 
+  async deleteUser(id: string): Promise<boolean> {
+    const client = getSupabaseClient();
+    const { data: existing, error: findErr } = await client
+      .from("users")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (findErr) throwSupabaseError(findErr);
+    if (!existing) return false;
+
+    const { data: groups, error: groupErr } = await client
+      .from("study_groups")
+      .select("id, created_by, member_roles, quiz_scores");
+    if (groupErr) throwSupabaseError(groupErr);
+
+    for (const rawGroup of groups || []) {
+      const g = rawGroup as Record<string, unknown>;
+      const groupId = String(g.id || "");
+      const createdBy = String(g.created_by || "");
+      if (!groupId || createdBy === id) continue;
+
+      const memberRoles = Array.isArray(g.member_roles)
+        ? (g.member_roles as { userId: string; role: string; joinedAt: string }[])
+        : [];
+      const quizScores = Array.isArray(g.quiz_scores)
+        ? (g.quiz_scores as { userId: string }[])
+        : [];
+
+      const hasMember = memberRoles.some((m) => m.userId === id);
+      const hasScores = quizScores.some((s) => s.userId === id);
+      if (hasMember || hasScores) {
+        const { error: patchErr } = await client
+          .from("study_groups")
+          .update({
+            member_roles: memberRoles.filter((m) => m.userId !== id),
+            quiz_scores: quizScores.filter((s) => s.userId !== id),
+          })
+          .eq("id", groupId);
+        if (patchErr) throwSupabaseError(patchErr);
+      }
+    }
+
+    const { error: deleteErr } = await client.from("users").delete().eq("id", id);
+    if (deleteErr) throwSupabaseError(deleteErr);
+    return true;
+  },
+
   async listNotes(userId: string): Promise<(NoteRecord & { userId: string })[]> {
     const { data, error } = await getSupabaseClient()
       .from("notes")

@@ -18,16 +18,20 @@ import {
 import { useAuth } from "@/components/providers/auth-provider";
 import { authApi } from "@/lib/api";
 import {
-  AI_TOOL_SUGGESTIONS,
+  AGE_OPTIONS,
+  AI_TOOL_OPTIONS,
   BLOCKER_SUGGESTIONS,
   STUDYING_SUGGESTIONS,
   STUDYWEB_HELP_SUGGESTIONS,
+  formatStudyAge,
   hasCommaSeparatedTag,
+  isPresetAgeOption,
   studyProfileToFormValues,
   toggleCommaSeparatedTag,
   validateOnboardingProfile,
   type OnboardingFormValues,
 } from "@/lib/onboarding-profile";
+import { LocationPicker } from "@/components/auth/location-picker";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -40,6 +44,10 @@ export function StudyProfileSection() {
   const [values, setValues] = useState<OnboardingFormValues>(() =>
     studyProfileToFormValues(profile)
   );
+  const [customAgeMode, setCustomAgeMode] = useState(() =>
+    Boolean(values.age && !isPresetAgeOption(values.age))
+  );
+  const [customAiMode, setCustomAiMode] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
@@ -47,7 +55,9 @@ export function StudyProfileSection() {
 
   useEffect(() => {
     if (!editing) {
-      setValues(studyProfileToFormValues(profile));
+      const next = studyProfileToFormValues(profile);
+      setValues(next);
+      setCustomAgeMode(Boolean(next.age && !isPresetAgeOption(next.age)));
     }
   }, [profile, editing]);
 
@@ -67,7 +77,10 @@ export function StudyProfileSection() {
   }
 
   function startEdit() {
-    setValues(studyProfileToFormValues(profile));
+    const next = studyProfileToFormValues(profile);
+    setValues(next);
+    setCustomAgeMode(Boolean(next.age && !isPresetAgeOption(next.age)));
+    setCustomAiMode(false);
     setErrors({});
     setErrorMessage("");
     setStatusMessage("");
@@ -75,7 +88,10 @@ export function StudyProfileSection() {
   }
 
   function cancelEdit() {
-    setValues(studyProfileToFormValues(profile));
+    const next = studyProfileToFormValues(profile);
+    setValues(next);
+    setCustomAgeMode(Boolean(next.age && !isPresetAgeOption(next.age)));
+    setCustomAiMode(false);
     setErrors({});
     setErrorMessage("");
     setEditing(false);
@@ -110,49 +126,55 @@ export function StudyProfileSection() {
     }
   }
 
+  const aiKnownValues = new Set(AI_TOOL_OPTIONS.map((o) => o.value.toLowerCase()));
+  const customAiTags = values.aiToolUsed
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p && !aiKnownValues.has(p.toLowerCase()));
+
   const profileFields = profile
     ? [
         {
           id: "age",
           label: "Age",
-          value: `${profile.age} years old`,
+          value: formatStudyAge(profile.age),
           icon: Calendar,
         },
         {
           id: "location",
           label: "From",
-          value: profile.location,
+          value: profile.location || "",
           icon: MapPin,
         },
         {
           id: "school",
           label: "School / University",
-          value: profile.school,
+          value: profile.school || "",
           icon: GraduationCap,
         },
         {
           id: "studying",
           label: "Currently studying",
-          value: profile.studying,
+          value: profile.studying || "",
           icon: BookOpen,
         },
         {
           id: "aiToolUsed",
           label: "AI tool used for studying",
-          value: profile.aiToolUsed,
+          value: profile.aiToolUsed || "",
           icon: Bot,
         },
         {
           id: "biggestBlocker",
           label: "Biggest thing stopping you from studying",
-          value: profile.biggestBlocker,
+          value: profile.biggestBlocker || "",
           icon: Compass,
           wide: true,
         },
         {
           id: "studyWebHelp",
           label: "How StudyWeb can help you",
-          value: profile.studyWebHelp,
+          value: profile.studyWebHelp || "",
           icon: Sparkles,
           wide: true,
         },
@@ -172,7 +194,7 @@ export function StudyProfileSection() {
               Student Study Profile
             </h3>
             <p className="mt-0.5 text-xs text-muted">
-              Your background, current studies, challenges, and AI preferences.
+              Your background, location, current studies, challenges, and AI preferences.
             </p>
           </div>
         </div>
@@ -215,53 +237,81 @@ export function StudyProfileSection() {
           onSubmit={handleSave}
           noValidate
           data-testid="study-profile-edit-form"
-          className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4 sm:p-5"
+          className="space-y-5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4 sm:p-5"
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="profile-age"
-                className="mb-1.5 block text-xs font-medium text-muted"
-              >
+          {/* Age Option Cards + Optional Exact Age */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted">
                 What&apos;s your age?
-              </label>
-              <Input
-                id="profile-age"
-                type="number"
-                min={5}
-                max={120}
-                value={values.age}
-                onChange={(e) => updateField("age", e.target.value)}
-                placeholder="e.g. 19"
-              />
-              {errors.age ? (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                  {errors.age}
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <label
-                htmlFor="profile-location"
-                className="mb-1.5 block text-xs font-medium text-muted"
+              </span>
+              <button
+                type="button"
+                onClick={() => setCustomAgeMode((prev) => !prev)}
+                className="text-[11px] font-semibold text-[var(--primary)] hover:underline"
               >
-                From where you are?
-              </label>
-              <Input
-                id="profile-location"
-                type="text"
-                value={values.location}
-                onChange={(e) => updateField("location", e.target.value)}
-                placeholder="City, Country"
-              />
-              {errors.location ? (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                  {errors.location}
-                </p>
-              ) : null}
+                {customAgeMode ? "Use age group cards" : "Enter exact age"}
+              </button>
             </div>
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+              {AGE_OPTIONS.map((option) => {
+                const active = values.age === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setCustomAgeMode(false);
+                      updateField("age", option.value);
+                    }}
+                    className={cn(
+                      "rounded-xl border px-2 py-2 text-center text-xs font-semibold transition",
+                      active
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)]"
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            {customAgeMode ? (
+              <div className="mt-2">
+                <Input
+                  id="profile-age"
+                  type="number"
+                  min={5}
+                  max={120}
+                  value={isPresetAgeOption(values.age) ? "" : values.age}
+                  onChange={(e) => updateField("age", e.target.value)}
+                  placeholder="Exact age (e.g. 19)"
+                />
+              </div>
+            ) : null}
+            {errors.age ? (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                {errors.age}
+              </p>
+            ) : null}
+          </div>
 
+          {/* World Location Picker */}
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted">
+              From where you are?
+            </label>
+            <LocationPicker
+              compact
+              value={values.location}
+              onChange={(nextLoc) => updateField("location", nextLoc)}
+              error={errors.location}
+              idPrefix="settings-location"
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="profile-school"
@@ -345,7 +395,7 @@ export function StudyProfileSection() {
                       aria-pressed={active}
                       onClick={() => updateField("biggestBlocker", item)}
                       className={cn(
-                        "rounded-lg border px-2 py-0.5 text-[11px] transition",
+                        "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
@@ -392,62 +442,7 @@ export function StudyProfileSection() {
                         )
                       }
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition",
-                        active
-                          ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
-                          : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
-                      )}
-                    >
-                      {active ? <Check className="h-3 w-3" /> : null}
-                      {item}
-                    </button>
-                  );
-                })}
-              </div>
-              <Textarea
-                id="profile-help"
-                value={values.studyWebHelp}
-                onChange={(e) => updateField("studyWebHelp", e.target.value)}
-                placeholder="How would you like StudyWeb to support your learning?"
-                className="min-h-[72px]"
-              />
-              {errors.studyWebHelp ? (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                  {errors.studyWebHelp}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="profile-ai-tool"
-                className="mb-1.5 block text-xs font-medium text-muted"
-              >
-                Which AI tool you use for studying?
-              </label>
-              <div className="mb-1.5 flex flex-wrap gap-1.5">
-                {AI_TOOL_SUGGESTIONS.map((item) => {
-                  const active = hasCommaSeparatedTag(values.aiToolUsed, item);
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updateField(
-                          "aiToolUsed",
-                          item === "None yet"
-                            ? "None yet"
-                            : toggleCommaSeparatedTag(
-                                values.aiToolUsed === "None yet"
-                                  ? ""
-                                  : values.aiToolUsed,
-                                item
-                              )
-                        )
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition",
+                        "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
@@ -460,12 +455,84 @@ export function StudyProfileSection() {
                 })}
               </div>
               <Input
-                id="profile-ai-tool"
+                id="profile-help"
                 type="text"
-                value={values.aiToolUsed}
-                onChange={(e) => updateField("aiToolUsed", e.target.value)}
-                placeholder="e.g. Gemini, ChatGPT, Claude, or None yet"
+                value={values.studyWebHelp}
+                onChange={(e) => updateField("studyWebHelp", e.target.value)}
+                placeholder="How would you like StudyWeb to support your learning?"
               />
+              {errors.studyWebHelp ? (
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {errors.studyWebHelp}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="sm:col-span-2">
+              <span className="mb-1.5 block text-xs font-medium text-muted">
+                Which AI tool you use for studying?
+              </span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {AI_TOOL_OPTIONS.map((tool) => {
+                  const active = hasCommaSeparatedTag(
+                    values.aiToolUsed,
+                    tool.value
+                  );
+                  return (
+                    <button
+                      key={tool.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        updateField(
+                          "aiToolUsed",
+                          tool.value === "None yet"
+                            ? "None yet"
+                            : toggleCommaSeparatedTag(
+                                values.aiToolUsed === "None yet"
+                                  ? ""
+                                  : values.aiToolUsed,
+                                tool.value
+                              )
+                        )
+                      }
+                      className={cn(
+                        "flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition",
+                        active
+                          ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                          : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)]"
+                      )}
+                    >
+                      <span className="truncate">{tool.label}</span>
+                      {active ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-pressed={customAiMode || customAiTags.length > 0}
+                  onClick={() => setCustomAiMode((prev) => !prev)}
+                  className={cn(
+                    "rounded-xl border border-dashed px-3 py-2 text-left text-xs font-semibold transition",
+                    customAiMode || customAiTags.length > 0
+                      ? "border-[var(--primary)] bg-[var(--section-tint)] text-foreground"
+                      : "border-[var(--panel-border)] bg-[var(--surface-solid)]/60 text-muted hover:text-foreground"
+                  )}
+                >
+                  Other AI tool…
+                </button>
+              </div>
+              {customAiMode || customAiTags.length > 0 ? (
+                <div className="mt-2">
+                  <Input
+                    id="profile-ai-tool"
+                    type="text"
+                    value={values.aiToolUsed}
+                    onChange={(e) => updateField("aiToolUsed", e.target.value)}
+                    placeholder="Type any other AI study tool"
+                  />
+                </div>
+              ) : null}
               {errors.aiToolUsed ? (
                 <p className="mt-1 text-xs text-red-600 dark:text-red-400">
                   {errors.aiToolUsed}
@@ -536,7 +603,7 @@ export function StudyProfileSection() {
         <div className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 p-4 text-xs leading-relaxed text-muted">
           You haven&apos;t added your study profile answers yet. Click{" "}
           <span className="font-semibold text-foreground">Add study profile</span>{" "}
-          above to share your school, study goals, and preferred tools.
+          above to share your school, location, study goals, and preferred tools.
         </div>
       )}
     </section>

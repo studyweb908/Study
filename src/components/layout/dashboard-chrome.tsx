@@ -20,6 +20,7 @@ import {
 } from "@/components/layout/route-transition";
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { OnboardingModal } from "@/components/auth/onboarding-modal";
+import { WelcomeBackOverlay } from "@/components/dashboard/welcome-back-overlay";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { NotificationProvider } from "@/components/providers/notification-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -106,6 +107,15 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 >
                   <Suspense fallback={null}>
                     <OnboardingModal />
+                  </Suspense>
+                </FeatureErrorBoundary>
+                <FeatureErrorBoundary
+                  title="Welcome screen unavailable"
+                  description="Continue directly to your dashboard."
+                  resetLabel="Dismiss"
+                >
+                  <Suspense fallback={null}>
+                    <WelcomeBackOverlay />
                   </Suspense>
                 </FeatureErrorBoundary>
               </div>

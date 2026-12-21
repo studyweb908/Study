@@ -389,6 +389,10 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  deleteAccount: () =>
+    api<{ success: boolean; message?: string }>("/auth/me", {
+      method: "DELETE",
+    }),
   uploadAvatar: (file: File) => {
     const form = new FormData();
     form.append("avatar", file);

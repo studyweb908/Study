@@ -1,7 +1,7 @@
 import { isDemoEmail } from "./demo-seed";
 
 export type StudentStudyProfile = {
-  age: number;
+  age: number | string;
   location: string;
   school: string;
   studying: string;
@@ -23,12 +23,26 @@ export type OnboardingFormValues = {
 };
 
 export type OnboardingUserLike = {
+  id?: string | null;
   email?: string | null;
   preferences?: {
     onboardingCompleted?: boolean;
     studyProfile?: Partial<StudentStudyProfile> | null;
   } | null;
 } | null | undefined;
+
+export const AGE_OPTIONS = [
+  { value: "Under 16", label: "Under 16", detail: "Middle / early high school" },
+  { value: "16–17", label: "16–17", detail: "High school / sixth form" },
+  { value: "18–20", label: "18–20", detail: "Early university / college" },
+  { value: "21–24", label: "21–24", detail: "Upper-year / grad prep" },
+  { value: "25–29", label: "25–29", detail: "Graduate / professional" },
+  { value: "30+", label: "30+", detail: "Lifelong learner" },
+] as const;
+
+export const ALLOWED_AGE_LABELS: readonly string[] = AGE_OPTIONS.map(
+  (o) => o.value
+);
 
 export const STUDYING_SUGGESTIONS = [
   "Computer Science",
@@ -59,15 +73,18 @@ export const STUDYWEB_HELP_SUGGESTIONS = [
   "Create visual mind maps",
 ] as const;
 
-export const AI_TOOL_SUGGESTIONS = [
-  "ChatGPT",
-  "Gemini",
-  "Claude",
-  "Perplexity",
-  "Copilot",
-  "Notion AI",
-  "None yet",
+export const AI_TOOL_OPTIONS = [
+  { value: "ChatGPT", label: "ChatGPT", detail: "Conversational Q&A and explanations" },
+  { value: "Gemini", label: "Gemini", detail: "Multimodal Google study assistant" },
+  { value: "Claude", label: "Claude", detail: "Long-form reading & writing" },
+  { value: "Perplexity", label: "Perplexity", detail: "Cited web & paper research" },
+  { value: "Copilot", label: "Microsoft Copilot", detail: "Docs & coding companion" },
+  { value: "Notion AI", label: "Notion AI", detail: "Notes & workspace summaries" },
+  { value: "DeepSeek", label: "DeepSeek", detail: "STEM & math problem solving" },
+  { value: "None yet", label: "None yet", detail: "Starting fresh inside StudyWeb" },
 ] as const;
+
+export const AI_TOOL_SUGGESTIONS = AI_TOOL_OPTIONS.map((o) => o.value);
 
 export const EMPTY_ONBOARDING_VALUES: OnboardingFormValues = {
   age: "",
@@ -84,15 +101,38 @@ function normalizeText(value: unknown, maxLen: number): string {
   return value.replace(/\s+/g, " ").trim().slice(0, maxLen);
 }
 
+export function isPresetAgeOption(value: string): boolean {
+  const trimmed = value.trim();
+  return ALLOWED_AGE_LABELS.includes(trimmed);
+}
+
+export function formatStudyAge(
+  age: number | string | null | undefined
+): string {
+  if (typeof age === "number" && Number.isFinite(age)) {
+    return `${age} years old`;
+  }
+  if (typeof age === "string" && age.trim()) {
+    const trimmed = age.trim();
+    if (/^\d+$/.test(trimmed)) return `${trimmed} years old`;
+    if (trimmed === "Under 16" || trimmed === "30+") return trimmed;
+    return `${trimmed} years old`;
+  }
+  return "";
+}
+
 export function studyProfileToFormValues(
   profile?: Partial<StudentStudyProfile> | null
 ): OnboardingFormValues {
   if (!profile) return { ...EMPTY_ONBOARDING_VALUES };
+  let ageStr = "";
+  if (typeof profile.age === "number" && Number.isFinite(profile.age)) {
+    ageStr = String(profile.age);
+  } else if (typeof profile.age === "string") {
+    ageStr = profile.age.trim();
+  }
   return {
-    age:
-      typeof profile.age === "number" && Number.isFinite(profile.age)
-        ? String(profile.age)
-        : "",
+    age: ageStr,
     location: typeof profile.location === "string" ? profile.location : "",
     school: typeof profile.school === "string" ? profile.school : "",
     studying: typeof profile.studying === "string" ? profile.studying : "",
@@ -104,6 +144,21 @@ export function studyProfileToFormValues(
   };
 }
 
+function validateAgeString(rawAge: string): string | null {
+  const trimmed = rawAge.trim();
+  if (!trimmed) {
+    return "Please select an age range or enter your age.";
+  }
+  if (isPresetAgeOption(trimmed)) {
+    return null;
+  }
+  const parsedAge = Number(trimmed);
+  if (!Number.isInteger(parsedAge) || parsedAge < 5 || parsedAge > 120) {
+    return "Please choose an age option or enter an age between 5 and 120.";
+  }
+  return null;
+}
+
 export function validateOnboardingStep(
   step: 1 | 2 | 3,
   values: OnboardingFormValues
@@ -111,17 +166,14 @@ export function validateOnboardingStep(
   const errors: Record<string, string> = {};
 
   if (step === 1) {
-    const rawAge = values.age.trim();
-    const parsedAge = Number(rawAge);
-    if (!rawAge) {
-      errors.age = "Please enter your age.";
-    } else if (!Number.isInteger(parsedAge) || parsedAge < 5 || parsedAge > 120) {
-      errors.age = "Please enter a valid age between 5 and 120.";
+    const ageError = validateAgeString(values.age);
+    if (ageError) {
+      errors.age = ageError;
     }
 
     const location = normalizeText(values.location, 120);
     if (location.length < 2) {
-      errors.location = "Please share where you are from (at least 2 characters).";
+      errors.location = "Please choose your country and city/state.";
     }
 
     const school = normalizeText(values.school, 160);
@@ -146,13 +198,13 @@ export function validateOnboardingStep(
   if (step === 3) {
     const studyWebHelp = normalizeText(values.studyWebHelp, 300);
     if (studyWebHelp.length < 2) {
-      errors.studyWebHelp = "Please tell us how StudyWeb can help you.";
+      errors.studyWebHelp = "Please select how StudyWeb can help you.";
     }
 
     const aiToolUsed = normalizeText(values.aiToolUsed, 120);
     if (aiToolUsed.length < 2) {
       errors.aiToolUsed =
-        "Please tell us which AI tool you use for studying (or 'None yet').";
+        "Please choose an AI tool option (or select 'None yet').";
     }
   }
 
@@ -206,10 +258,15 @@ export function sanitizeStudyProfile(
     return { valid: false, errors: validation.errors };
   }
 
+  const trimmedAge = values.age.trim();
+  const normalizedAge: number | string = isPresetAgeOption(trimmedAge)
+    ? trimmedAge
+    : Number(trimmedAge);
+
   return {
     valid: true,
     profile: {
-      age: Number(values.age.trim()),
+      age: normalizedAge,
       location: normalizeText(values.location, 120),
       school: normalizeText(values.school, 160),
       studying: normalizeText(values.studying, 160),
@@ -230,6 +287,26 @@ export function shouldShowOnboarding(
   if (options?.autostart) return false;
   if (isDemoEmail(user.email)) return false;
   return user.preferences?.onboardingCompleted === false;
+}
+
+export function getWelcomeBackStorageKey(userId: string): string {
+  return `studyweb_welcome_seen:${userId}`;
+}
+
+export function shouldShowWelcomeBack(
+  user: OnboardingUserLike,
+  options?: {
+    autostart?: boolean;
+    onboardingVisible?: boolean;
+    alreadySeenInSession?: boolean;
+  }
+): boolean {
+  if (!user) return false;
+  if (options?.autostart) return false;
+  if (options?.onboardingVisible) return false;
+  if (options?.alreadySeenInSession) return false;
+  if (shouldShowOnboarding(user)) return false;
+  return true;
 }
 
 export function toggleCommaSeparatedTag(current: string, tag: string): string {

@@ -69,6 +69,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { useTheme, type ThemeMode } from "@/components/providers/theme-provider";
 import { StudyProfileSection } from "@/components/settings/study-profile-section";
+import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { cn } from "@/lib/utils";
 
@@ -927,6 +928,14 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </GlassCard>
+
+            <FeatureErrorBoundary
+              title="Account deletion section unavailable"
+              description="Your profile and other account settings remain accessible."
+              resetLabel="Reload"
+            >
+              <DeleteAccountSection />
+            </FeatureErrorBoundary>
           </motion.div>
         ) : null}
 

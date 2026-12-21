@@ -51,7 +51,7 @@ import {
 import { gradeQuizAnswer } from "@/lib/study-validation";
 import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
-import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
+import { DEMO_USER_PROFILE, isDemoEmail } from "@/lib/demo-seed";
 import { sanitizeStudyProfile } from "@/lib/onboarding-profile";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -181,6 +181,48 @@ const memoryDb: DbAdapter = {
     };
     getMemStore().users.set(id, updated);
     return updated;
+  },
+  async deleteUser(id: string): Promise<boolean> {
+    const store = getMemStore();
+    if (!store.users.has(id)) return false;
+    store.users.delete(id);
+
+    for (const [noteId, note] of store.notes.entries()) {
+      if (note.userId === id) store.notes.delete(noteId);
+    }
+    for (const [quizId, quiz] of store.quizzes.entries()) {
+      if (quiz.userId === id) store.quizzes.delete(quizId);
+    }
+    for (const [setId, setItem] of store.flashcardSets.entries()) {
+      if (setItem.userId === id) store.flashcardSets.delete(setId);
+    }
+    for (const [mapId, map] of store.mindMaps.entries()) {
+      if (map.userId === id) store.mindMaps.delete(mapId);
+    }
+    for (const [taskId, task] of store.plannerTasks.entries()) {
+      if (task.userId === id) store.plannerTasks.delete(taskId);
+    }
+    store.activities = store.activities.filter((a) => a.userId !== id);
+
+    for (const [groupId, group] of store.groups.entries()) {
+      if (group.createdBy === id) {
+        store.groups.delete(groupId);
+      } else {
+        const nextMembers = group.memberRoles.filter((m) => m.userId !== id);
+        const nextScores = group.quizScores.filter((s) => s.userId !== id);
+        if (
+          nextMembers.length !== group.memberRoles.length ||
+          nextScores.length !== group.quizScores.length
+        ) {
+          store.groups.set(groupId, {
+            ...group,
+            memberRoles: nextMembers,
+            quizScores: nextScores,
+          });
+        }
+      }
+    }
+    return true;
   },
   async listNotes(userId: string) {
     return Array.from(getMemStore().notes.values())
@@ -935,6 +977,29 @@ async function handleRequest(
           const dataUrl = `data:${file.type || "image/png"};base64,${buf.toString("base64")}`;
           const updated = await db.updateUser(user.id, { avatar: dataUrl });
           return NextResponse.json({ user: toPublicUser(updated || user) });
+        }
+
+        if (!sub && method === "DELETE") {
+          if (isDemoEmail(user.email)) {
+            return NextResponse.json(
+              {
+                message:
+                  "The shared demo workspace cannot be permanently deleted. Use Sign out instead.",
+              },
+              { status: 403 }
+            );
+          }
+          const deleted = await db.deleteUser(user.id);
+          if (!deleted) {
+            return NextResponse.json(
+              { message: "Account not found." },
+              { status: 404 }
+            );
+          }
+          return NextResponse.json({
+            success: true,
+            message: "Your StudyWeb account has been permanently deleted.",
+          });
         }
       }
     }

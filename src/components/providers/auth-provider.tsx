@@ -19,9 +19,30 @@ import {
   type ApiUser,
 } from "@/lib/api";
 import { emitAuthToast } from "@/lib/auth-toast";
+import { getWelcomeBackStorageKey } from "@/lib/onboarding-profile";
 import { LogoutConfirmModal } from "@/components/auth/logout-confirm-modal";
 
 const USER_CACHE_KEY = "studyweb_user_cache";
+
+function clearWelcomeBackFlags(userId?: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (userId) {
+      sessionStorage.removeItem(getWelcomeBackStorageKey(userId));
+    } else {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith("studyweb_welcome_seen:")) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
 
 function readCachedUser(): ApiUser | null {
   if (typeof window === "undefined") return null;
@@ -62,6 +83,7 @@ type AuthContextValue = {
   setUser: (user: ApiUser | null) => void;
   logout: () => void;
   requestLogout: () => void;
+  deleteAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -172,6 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.login({ email, password });
+      clearWelcomeBackFlags(nextUser.id);
       setToken(token);
       const normalized = toAuthUser(nextUser);
       setUser(normalized);
@@ -192,6 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email,
         password,
       });
+      clearWelcomeBackFlags(nextUser.id);
       setToken(token);
       const normalized = toAuthUser(nextUser);
       setUser(normalized);
@@ -208,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (credential: string) => {
       setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.google(credential);
+      clearWelcomeBackFlags(nextUser.id);
       setToken(token);
       setUser(toAuthUser({ ...nextUser, authProvider: "google" }));
       void refreshUser();
@@ -223,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setLogoutModalOpen(false);
     setJustLoggedOut(true);
+    clearWelcomeBackFlags(null);
     clearToken();
     writeCachedUser(null);
     setUserState(null);
@@ -232,6 +258,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       message: "You have been signed out of StudyWeb.",
     });
   }, []);
+
+  const deleteAccount = useCallback(async () => {
+    await authApi.deleteAccount();
+    setLogoutModalOpen(false);
+    setJustLoggedOut(true);
+    clearWelcomeBackFlags(null);
+    clearToken();
+    writeCachedUser(null);
+    setUserState(null);
+    emitAuthToast({
+      type: "info",
+      title: "Study account deleted",
+      message: "Your StudyWeb account and study data have been permanently removed.",
+    });
+    router.replace("/");
+  }, [router]);
 
   const requestLogout = useCallback(() => {
     setLogoutModalOpen(true);
@@ -254,6 +296,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser,
       logout,
       requestLogout,
+      deleteAccount,
     }),
     [
       user,
@@ -266,6 +309,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser,
       logout,
       requestLogout,
+      deleteAccount,
     ]
   );
 
