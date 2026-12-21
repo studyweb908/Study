@@ -52,6 +52,7 @@ import { gradeQuizAnswer } from "@/lib/study-validation";
 import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { DEMO_USER_PROFILE } from "@/lib/demo-seed";
+import { sanitizeStudyProfile } from "@/lib/onboarding-profile";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
   buildTutorSystemInstruction,
@@ -135,7 +136,12 @@ const memoryDb: DbAdapter = {
     const store = getMemStore();
     return ids.map((id) => store.users.get(id)).filter((u): u is DbUser => Boolean(u));
   },
-  async createUser(input: { name: string; email: string; password: string }): Promise<DbUser> {
+  async createUser(input: {
+    name: string;
+    email: string;
+    password: string;
+    preferences?: ApiUser["preferences"];
+  }): Promise<DbUser> {
     const user: DbUser = {
       id: crypto.randomUUID(),
       name: input.name.trim(),
@@ -144,7 +150,11 @@ const memoryDb: DbAdapter = {
       avatar: "",
       bio: "",
       authProvider: "local",
-      preferences: { language: "en", theme: "light", aiResponseLength: "balanced" },
+      preferences: input.preferences || {
+        language: "en",
+        theme: "light",
+        aiResponseLength: "balanced",
+      },
     };
     getMemStore().users.set(user.id, user);
     return user;
@@ -463,11 +473,22 @@ async function getOrCreateDemoUser(db: DbAdapter): Promise<DbUser> {
     name: DEMO_USER_PROFILE.name,
     email: DEMO_USER_PROFILE.email,
     password: hashPasswordScrypt("demo-password-studyweb"),
+    preferences: {
+      language: "en",
+      theme: "light",
+      aiResponseLength: "balanced",
+      onboardingCompleted: true,
+    },
   });
   return (
     (await db.updateUser(created.id, {
       bio: DEMO_USER_PROFILE.bio,
-      preferences: { language: "en", theme: "light", aiResponseLength: "balanced" },
+      preferences: {
+        language: "en",
+        theme: "light",
+        aiResponseLength: "balanced",
+        onboardingCompleted: true,
+      },
     })) || created
   );
 }
@@ -627,6 +648,12 @@ async function handleRequest(
           name,
           email,
           password: hashPasswordScrypt(password),
+          preferences: {
+            language: "en",
+            theme: "dark",
+            aiResponseLength: "balanced",
+            onboardingCompleted: false,
+          },
         });
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user) }, { status: 201 });
@@ -798,6 +825,12 @@ async function handleRequest(
             name: info.name?.trim() || email.split("@")[0] || "Student",
             email,
             password: hashPasswordScrypt(crypto.randomBytes(24).toString("hex")),
+            preferences: {
+              language: "en",
+              theme: "dark",
+              aiResponseLength: "balanced",
+              onboardingCompleted: false,
+            },
           });
           if (info.picture) {
             user =
@@ -806,6 +839,42 @@ async function handleRequest(
         }
         const token = signJwt({ id: user.id, email: user.email });
         return NextResponse.json({ token, user: toPublicUser(user) });
+      }
+
+      if (id === "onboarding" && method === "POST") {
+        const user = await resolveUser(req, db);
+        if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+        const sanitized = sanitizeStudyProfile(
+          body,
+          user.preferences?.studyProfile?.completedAt
+        );
+        if (!sanitized.valid) {
+          const firstError =
+            Object.values(sanitized.errors)[0] ||
+            "Please complete all onboarding questions.";
+          return NextResponse.json(
+            { message: firstError, errors: sanitized.errors },
+            { status: 400 }
+          );
+        }
+
+        const nextPrefs = {
+          ...(user.preferences || {}),
+          onboardingCompleted: true,
+          studyProfile: sanitized.profile,
+        };
+        const updated = await db.updateUser(user.id, {
+          preferences: nextPrefs as ApiUser["preferences"],
+        });
+        await safeAddActivity(
+          db,
+          user.id,
+          "Completed study profile",
+          sanitized.profile.studying
+        );
+        return NextResponse.json({ user: toPublicUser(updated || user) });
       }
 
       if (id === "me") {
@@ -818,10 +887,33 @@ async function handleRequest(
 
         if (!sub && method === "PATCH") {
           const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-          const mergedPrefs = body.preferences
+          const incomingPrefs =
+            body.preferences && typeof body.preferences === "object"
+              ? ({ ...(body.preferences as Record<string, unknown>) })
+              : undefined;
+
+          if (incomingPrefs && "studyProfile" in incomingPrefs) {
+            const sanitized = sanitizeStudyProfile(
+              incomingPrefs.studyProfile,
+              user.preferences?.studyProfile?.completedAt
+            );
+            if (!sanitized.valid) {
+              const firstError =
+                Object.values(sanitized.errors)[0] ||
+                "Please fill in all study profile fields properly.";
+              return NextResponse.json(
+                { message: firstError, errors: sanitized.errors },
+                { status: 400 }
+              );
+            }
+            incomingPrefs.studyProfile = sanitized.profile;
+            incomingPrefs.onboardingCompleted = true;
+          }
+
+          const mergedPrefs = incomingPrefs
             ? {
                 ...(user.preferences || {}),
-                ...(body.preferences as Record<string, unknown>),
+                ...incomingPrefs,
               }
             : undefined;
           const updated = await db.updateUser(user.id, {

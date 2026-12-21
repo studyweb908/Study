@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Menu } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
@@ -19,6 +19,8 @@ import {
   RouteSlideViewport,
 } from "@/components/layout/route-transition";
 import { AuthGuard } from "@/components/auth/auth-guard";
+import { OnboardingModal } from "@/components/auth/onboarding-modal";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { NotificationProvider } from "@/components/providers/notification-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { getSectionThemeId } from "@/lib/section-themes";
@@ -97,6 +99,15 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                   isOpen={mobileSidebarOpen}
                   onClose={handleCloseMobileSidebar}
                 />
+                <FeatureErrorBoundary
+                  title="Onboarding wizard unavailable"
+                  description="You can still access your dashboard and complete your study profile in Settings."
+                  resetLabel="Retry onboarding"
+                >
+                  <Suspense fallback={null}>
+                    <OnboardingModal />
+                  </Suspense>
+                </FeatureErrorBoundary>
               </div>
             </PageHeaderProvider>
           </NotificationProvider>

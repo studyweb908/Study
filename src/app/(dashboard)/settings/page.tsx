@@ -68,6 +68,8 @@ import { getSectionTheme } from "@/lib/section-themes";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { useTheme, type ThemeMode } from "@/components/providers/theme-provider";
+import { StudyProfileSection } from "@/components/settings/study-profile-section";
+import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { cn } from "@/lib/utils";
 
 type SettingsTab = "account" | "customization" | "notifications";
@@ -807,6 +809,14 @@ export default function SettingsPage() {
                     </div>
                   </div>
                 </section>
+
+                <FeatureErrorBoundary
+                  title="Study profile section unavailable"
+                  description="Your other account settings remain accessible."
+                  resetLabel="Reload study profile"
+                >
+                  <StudyProfileSection />
+                </FeatureErrorBoundary>
 
                 <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--panel-divider)] pt-5">
                   <div className="flex items-start gap-2.5">

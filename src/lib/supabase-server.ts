@@ -519,7 +519,12 @@ export const supabaseDb = {
       .filter((u): u is DbUser => Boolean(u));
   },
 
-  async createUser(input: { name: string; email: string; password: string }): Promise<DbUser> {
+  async createUser(input: {
+    name: string;
+    email: string;
+    password: string;
+    preferences?: ApiUser["preferences"];
+  }): Promise<DbUser> {
     const { data, error } = await getSupabaseClient()
       .from("users")
       .insert({
@@ -528,6 +533,7 @@ export const supabaseDb = {
         password: input.password,
         avatar: "",
         bio: "",
+        ...(input.preferences ? { preferences: input.preferences } : {}),
       })
       .select("*")
       .single();

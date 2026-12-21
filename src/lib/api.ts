@@ -37,6 +37,10 @@ import type {
   DueFlashcardQueueItem,
   UnifiedStudyQueue,
 } from "@/lib/spaced-repetition";
+import type {
+  OnboardingFormValues,
+  StudentStudyProfile,
+} from "@/lib/onboarding-profile";
 
 export type {
   DueFlashcardQueueItem,
@@ -45,6 +49,8 @@ export type {
   NotificationPreferences,
   PushSubscriptionPayload,
   StoredNotificationRecord,
+  OnboardingFormValues,
+  StudentStudyProfile,
 };
 export type StudyQueueResponse = UnifiedStudyQueue;
 
@@ -74,6 +80,8 @@ export type ApiUser = {
     mobileNavRoutes?: string[];
     mobileCustomization?: Partial<MobileNavCustomization>;
     notificationPrefs?: Partial<NotificationPreferences>;
+    onboardingCompleted?: boolean;
+    studyProfile?: StudentStudyProfile;
   };
 };
 
@@ -374,6 +382,11 @@ export const authApi = {
   updateProfile: (body: Record<string, unknown>) =>
     api<{ user: ApiUser }>("/auth/me", {
       method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  completeOnboarding: (body: OnboardingFormValues) =>
+    api<{ user: ApiUser }>("/auth/onboarding", {
+      method: "POST",
       body: JSON.stringify(body),
     }),
   uploadAvatar: (file: File) => {
