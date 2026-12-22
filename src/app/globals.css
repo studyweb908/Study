@@ -1053,4 +1053,50 @@ html[data-theme="dark"] .glass-floating-menu {
   .flashcard-inner {
     transition-duration: 0.01ms;
   }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }
+
+/* Mobile UX & Accessibility Helpers */
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"],
+select,
+summary {
+  touch-action: manipulation;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Toast progress bar subtle animation */
+@keyframes toastProgress {
+  from { transform: scaleX(1); transform-origin: left; }
+  to { transform: scaleX(0); transform-origin: left; }
+}
+
+.toast-progress-bar {
+  animation: toastProgress 6s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress-bar {
+    animation: none;
+  }
+}
+

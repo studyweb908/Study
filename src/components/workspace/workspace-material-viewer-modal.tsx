@@ -94,6 +94,7 @@ export function WorkspaceMaterialViewerModal({
   const [generatingCards, setGeneratingCards] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
+  const [mobilePane, setMobilePane] = useState<"reader" | "highlights">("reader");
 
   const readerRef = useRef<HTMLDivElement>(null);
 
@@ -108,6 +109,7 @@ export function WorkspaceMaterialViewerModal({
     setEditingNoteId(null);
     setStatusMessage("");
     setError("");
+    setMobilePane("reader");
   }, [open, activeNoteId]);
 
   useEffect(() => {
@@ -280,7 +282,7 @@ export function WorkspaceMaterialViewerModal({
               variant="ghost"
               aria-label="Close material viewer"
               onClick={onClose}
-              className="h-9 w-9 p-0"
+              className="h-10 w-10 p-0 sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -293,10 +295,43 @@ export function WorkspaceMaterialViewerModal({
           </div>
         ) : null}
 
+        {/* Mobile/Tablet Pane Switcher */}
+        <div className="grid shrink-0 grid-cols-2 gap-1.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-4 py-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobilePane("reader")}
+            className={cn(
+              "min-h-10 rounded-xl px-3 text-xs font-semibold transition",
+              mobilePane === "reader"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            Material
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane("highlights")}
+            className={cn(
+              "min-h-10 rounded-xl px-3 text-xs font-semibold transition",
+              mobilePane === "highlights"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            Highlights ({highlights.length})
+          </button>
+        </div>
+
         {/* Split Reader + Highlights Panel */}
-        <div className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.95fr)]">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.95fr)]">
           {/* Left: Material Reading Pane */}
-          <div className="flex min-h-0 flex-col border-b border-[var(--panel-divider)] lg:border-b-0 lg:border-r">
+          <div
+            className={cn(
+              "min-h-0 flex-1 flex-col border-b border-[var(--panel-divider)] lg:flex lg:border-b-0 lg:border-r",
+              mobilePane === "reader" ? "flex" : "hidden"
+            )}
+          >
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-4 py-2 text-xs text-muted sm:px-6">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                 <Highlighter className="h-3.5 w-3.5 text-[var(--primary)]" />
@@ -313,14 +348,17 @@ export function WorkspaceMaterialViewerModal({
               onMouseUp={captureSelection}
               onKeyUp={captureSelection}
               onTouchEnd={captureSelection}
-              className="scrollbar-thin min-h-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap px-4 py-5 font-sans text-sm leading-7 text-foreground/95 sm:px-6"
+              className="scrollbar-thin min-h-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-5 font-sans text-sm leading-7 text-foreground/95 sm:px-6"
             >
               {note.content.trim() ? (
                 segments.map((seg, idx) =>
                   seg.highlight ? (
                     <mark
                       key={`${seg.highlight.id}-${idx}`}
-                      onClick={() => setFocusedHighlightId(seg.highlight!.id)}
+                      onClick={() => {
+                        setFocusedHighlightId(seg.highlight!.id);
+                        setMobilePane("highlights");
+                      }}
                       title={seg.highlight.note || "Click to inspect highlight note"}
                       className={cn(
                         "cursor-pointer rounded px-1 py-0.5 transition",
@@ -342,12 +380,17 @@ export function WorkspaceMaterialViewerModal({
           </div>
 
           {/* Right: Inline Highlights & Notes Inspector */}
-          <aside className="flex min-h-0 flex-col bg-[var(--panel-subtle)]/55">
+          <aside
+            className={cn(
+              "min-h-0 flex-1 flex-col bg-[var(--panel-subtle)]/55 lg:flex",
+              mobilePane === "highlights" ? "flex" : "hidden"
+            )}
+          >
             <form
               onSubmit={(e) => void handleAddHighlight(e)}
               className="shrink-0 space-y-2.5 border-b border-[var(--panel-divider)] p-4"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <MessageSquarePlus className="h-3.5 w-3.5 text-[var(--primary)]" />
                   New Highlight &amp; Inline Note
@@ -360,14 +403,18 @@ export function WorkspaceMaterialViewerModal({
                       aria-label={`Highlight color ${HIGHLIGHT_STYLES[color].label}`}
                       title={HIGHLIGHT_STYLES[color].label}
                       onClick={() => setSelectedColor(color)}
-                      className={cn(
-                        "h-4 w-4 rounded-full transition",
-                        HIGHLIGHT_STYLES[color].swatch,
-                        selectedColor === color
-                          ? "ring-2 ring-foreground ring-offset-2 ring-offset-[var(--surface-solid)]"
-                          : "opacity-65 hover:opacity-100"
-                      )}
-                    />
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-[var(--panel-hover)] sm:h-7 sm:w-7"
+                    >
+                      <span
+                        className={cn(
+                          "h-4 w-4 rounded-full transition",
+                          HIGHLIGHT_STYLES[color].swatch,
+                          selectedColor === color
+                            ? "ring-2 ring-foreground ring-offset-2 ring-offset-[var(--surface-solid)]"
+                            : "opacity-75"
+                        )}
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -375,10 +422,10 @@ export function WorkspaceMaterialViewerModal({
               <Input
                 value={selectedQuote}
                 onChange={(e) => setSelectedQuote(e.target.value)}
-                placeholder="Select text on the left or paste excerpt..."
+                placeholder="Select text in Material or paste excerpt..."
                 aria-label="Highlighted passage"
                 data-testid="highlight-quote-input"
-                className="h-9 text-xs"
+                className="h-10 text-base sm:h-9 sm:text-xs"
               />
               <Textarea
                 rows={2}
@@ -387,7 +434,7 @@ export function WorkspaceMaterialViewerModal({
                 placeholder="Add your inline study note or reminder (optional)..."
                 aria-label="Inline study note"
                 data-testid="highlight-note-input"
-                className="min-h-[60px] text-xs"
+                className="min-h-[60px] text-base sm:text-xs"
               />
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-muted">
@@ -398,6 +445,7 @@ export function WorkspaceMaterialViewerModal({
                   size="sm"
                   data-testid="save-highlight-button"
                   disabled={saving || selectedQuote.trim().length < 2}
+                  className="h-10 sm:h-8"
                 >
                   {saving ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -447,9 +495,9 @@ export function WorkspaceMaterialViewerModal({
                               setEditingNoteId(hl.id);
                               setEditingNoteText(hl.note);
                             }}
-                            className="rounded-md p-1 text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                           </button>
                           <button
                             type="button"
@@ -458,14 +506,14 @@ export function WorkspaceMaterialViewerModal({
                               e.stopPropagation();
                               void handleDeleteHighlight(hl.id);
                             }}
-                            className="rounded-md p-1 text-muted hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 sm:h-7 sm:w-7"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                           </button>
                         </div>
                       </div>
 
-                      <blockquote className="mt-2 rounded-lg bg-[var(--panel-subtle)] px-2.5 py-2 italic leading-relaxed text-foreground">
+                      <blockquote className="mt-2 break-words [overflow-wrap:anywhere] rounded-lg bg-[var(--panel-subtle)] px-2.5 py-2 italic leading-relaxed text-foreground">
                         &ldquo;{hl.quote}&rdquo;
                       </blockquote>
 
@@ -475,14 +523,14 @@ export function WorkspaceMaterialViewerModal({
                             rows={2}
                             value={editingNoteText}
                             onChange={(e) => setEditingNoteText(e.target.value)}
-                            className="min-h-[54px] text-xs"
+                            className="min-h-[54px] text-base sm:text-xs"
                           />
                           <div className="flex justify-end gap-1.5">
                             <Button
                               type="button"
                               size="sm"
                               variant="ghost"
-                              className="h-7 px-2 text-[11px]"
+                              className="h-9 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                               onClick={() => setEditingNoteId(null)}
                             >
                               Cancel
@@ -490,7 +538,7 @@ export function WorkspaceMaterialViewerModal({
                             <Button
                               type="button"
                               size="sm"
-                              className="h-7 px-2.5 text-[11px]"
+                              className="h-9 px-3 text-xs sm:h-7 sm:px-2.5 sm:text-[11px]"
                               onClick={() => void handleSaveEditedNote(hl)}
                             >
                               Save Note
@@ -498,7 +546,7 @@ export function WorkspaceMaterialViewerModal({
                           </div>
                         </div>
                       ) : hl.note ? (
-                        <p className="mt-2 leading-relaxed text-foreground/90">{hl.note}</p>
+                        <p className="mt-2 break-words leading-relaxed text-foreground/90">{hl.note}</p>
                       ) : (
                         <button
                           type="button"
@@ -507,7 +555,7 @@ export function WorkspaceMaterialViewerModal({
                             setEditingNoteId(hl.id);
                             setEditingNoteText("");
                           }}
-                          className="mt-2 text-[11px] font-medium text-[var(--primary)] hover:underline"
+                          className="mt-2 inline-flex min-h-8 items-center text-xs font-medium text-[var(--primary)] hover:underline sm:min-h-0 sm:text-[11px]"
                         >
                           + Add note
                         </button>
@@ -519,13 +567,13 @@ export function WorkspaceMaterialViewerModal({
             </div>
 
             {/* Bottom AI Study Actions from Highlights */}
-            <div className="shrink-0 space-y-2 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] p-3.5">
+            <div className="shrink-0 space-y-2 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 flex-1 gap-1.5 text-xs"
+                  className="h-10 flex-1 gap-1.5 text-xs sm:h-8"
                   disabled={highlights.length === 0 || generatingCards}
                   onClick={() => void handleGenerateFlashcardsFromHighlights()}
                 >
@@ -541,7 +589,7 @@ export function WorkspaceMaterialViewerModal({
                     </>
                   )}
                 </Button>
-                <Button asChild size="sm" variant="secondary" className="h-8 gap-1.5 text-xs">
+                <Button asChild size="sm" variant="secondary" className="h-10 gap-1.5 text-xs sm:h-8">
                   <Link
                     href={`/assistant?workspace=${encodeURIComponent(workspaceId)}&prompt=${encodeURIComponent(tutorPrompt)}`}
                   >

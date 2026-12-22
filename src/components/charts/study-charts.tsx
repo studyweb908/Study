@@ -56,7 +56,7 @@ export function WeeklyActivityChart({
   }));
   return (
     <ResponsiveContainer width="100%" minWidth={0} height={220}>
-      <AreaChart data={chartData}>
+      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--chart-fill-start)" stopOpacity={0.28} />
@@ -64,8 +64,8 @@ export function WeeklyActivityChart({
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
+        <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+        <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
         <Tooltip contentStyle={tooltipStyle} />
         <Area
           type="monotone"
@@ -116,10 +116,10 @@ export function WeeklyStudyBar({
   }));
   return (
     <ResponsiveContainer width="100%" minWidth={0} height={220}>
-      <BarChart data={chartData}>
+      <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
         <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
+        <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+        <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
         <Tooltip contentStyle={tooltipStyle} />
         <Bar dataKey="value" fill="var(--chart-bar)" fillOpacity={0.86} radius={[8, 8, 2, 2]} />
       </BarChart>

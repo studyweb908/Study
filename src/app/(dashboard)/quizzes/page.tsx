@@ -264,7 +264,7 @@ export default function QuizzesPage() {
                     setSelectedChatId(e.target.value);
                     setError("");
                   }}
-                  className="h-9 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] pl-3 pr-8 text-xs font-medium text-foreground sm:w-72"
+                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] pl-3 pr-8 text-base font-medium text-foreground sm:h-9 sm:w-72 sm:text-xs"
                 >
                   <option value="">Do not attach chat context</option>
                   {chatOptions.map((item) => (
@@ -343,7 +343,7 @@ export default function QuizzesPage() {
                   const hasScore = lastScore !== null;
                   return (
                     <GlassCard key={quiz._id} interactive className="p-4 sm:px-5 sm:py-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <h3 className="truncate text-sm font-semibold text-foreground sm:text-base">
                             {quiz.title}
@@ -361,7 +361,7 @@ export default function QuizzesPage() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2.5">
+                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-2.5">
                           <Badge
                             variant={
                               difficultyVariant[
@@ -371,24 +371,26 @@ export default function QuizzesPage() {
                           >
                             {quiz.difficulty}
                           </Badge>
-                          <Button size="sm" asChild>
-                            <Link href={`/quizzes/${quiz._id}`}>
-                              {hasScore ? "Retake" : "Attempt"}
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </Link>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            data-testid="delete-quiz-button"
-                            aria-label={`Delete ${quiz.title}`}
-                            title="Delete quiz"
-                            onClick={() => setDeleteTarget(quiz)}
-                            className="h-8 w-8 p-0 text-muted hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <div className="flex items-center gap-1.5 sm:gap-2">
+                            <Button size="sm" className="h-10 px-4 sm:h-8 sm:px-3" asChild>
+                              <Link href={`/quizzes/${quiz._id}`}>
+                                {hasScore ? "Retake" : "Attempt"}
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              data-testid="delete-quiz-button"
+                              aria-label={`Delete ${quiz.title}`}
+                              title="Delete quiz"
+                              onClick={() => setDeleteTarget(quiz)}
+                              className="h-10 w-10 p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:h-8 sm:w-8 dark:hover:text-red-400"
+                            >
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     </GlassCard>

@@ -52,7 +52,7 @@ function JoinForm() {
   }, [authLoading, userId, inviteCodeParam, joinWithCode]);
 
   return (
-    <GlassCard className="mx-auto w-full max-w-md p-6">
+    <GlassCard className="mx-auto w-full max-w-md p-5 sm:p-6">
       <h1 className="text-lg font-semibold text-foreground">Join study group</h1>
       <p className="mt-1 text-sm text-muted">
         {params.get("code")
@@ -60,14 +60,14 @@ function JoinForm() {
           : "Enter the invite code shared by your group admin."}
       </p>
       <Input
-        className="mt-4 font-mono uppercase tracking-widest"
+        className="mt-4 h-11 font-mono text-base uppercase tracking-widest sm:h-10 sm:text-sm"
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase())}
         placeholder="INVITE CODE"
       />
       {error ? <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       <Button
-        className="mt-4 w-full"
+        className="mt-4 h-11 w-full sm:h-10"
         disabled={loading || !code.trim()}
         onClick={() => void joinWithCode(code)}
       >
@@ -75,7 +75,7 @@ function JoinForm() {
       </Button>
       <Link
         href="/groups"
-        className="mt-4 block text-center text-sm font-medium text-muted underline-offset-4 transition hover:text-foreground hover:underline"
+        className="mt-2 inline-flex min-h-10 w-full items-center justify-center text-sm font-medium text-muted underline-offset-4 transition hover:text-foreground hover:underline"
       >
         Back to groups
       </Link>

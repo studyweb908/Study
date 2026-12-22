@@ -231,7 +231,7 @@ export function OnboardingModal() {
           : { x: 0, opacity: 1 }
       }
       transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-0 z-50 flex h-dvh w-screen flex-col overflow-y-auto bg-[var(--background)] text-foreground"
+      className="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-y-auto bg-[var(--background)] text-foreground"
     >
       {/* Full-screen luminous atmospheric backdrop */}
       <div
@@ -251,7 +251,7 @@ export function OnboardingModal() {
 
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-20 shrink-0 border-b border-[var(--panel-divider)] bg-[var(--surface)]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3.5 py-2.5 sm:gap-4 sm:px-8 sm:py-3.5">
           <div className="flex items-center gap-3">
             <BrandEmblem className="h-9 w-9 shrink-0" />
             <div>
@@ -288,7 +288,7 @@ export function OnboardingModal() {
                 type="button"
                 onClick={requestLogout}
                 aria-label="Sign out of account"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Sign out</span>
@@ -299,7 +299,7 @@ export function OnboardingModal() {
       </header>
 
       {/* Main Full-Screen Stage */}
-      <div className="relative z-10 flex flex-1 flex-col px-4 py-6 sm:px-8 sm:py-10">
+      <div className="relative z-10 flex flex-1 flex-col px-3 py-5 sm:px-8 sm:py-10">
         <div className="mx-auto my-auto w-full max-w-3xl">
           <AnimatePresence mode="wait" initial={false}>
             {phase === "celebrating" || phase === "exiting" ? (
@@ -376,7 +376,7 @@ export function OnboardingModal() {
                   </p>
                   <h1
                     id="onboarding-heading"
-                    className="font-display mt-2 text-balance text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl"
+                    className="font-display mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl"
                   >
                     {currentMeta.title}
                   </h1>
@@ -398,7 +398,7 @@ export function OnboardingModal() {
                 <form
                   onSubmit={handleSubmit}
                   noValidate
-                  className="glass-stage overflow-visible rounded-3xl p-6 sm:p-8"
+                  className="glass-stage overflow-visible rounded-3xl p-4 sm:p-8"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     {step === 1 ? (
@@ -423,7 +423,7 @@ export function OnboardingModal() {
                       >
                         {/* Q1: Age options */}
                         <div>
-                          <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                               <Calendar className="h-4 w-4 text-[var(--primary)]" />
                               What&apos;s your age?
@@ -431,7 +431,7 @@ export function OnboardingModal() {
                             <button
                               type="button"
                               onClick={() => setCustomAgeMode((prev) => !prev)}
-                              className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                              className="inline-flex min-h-9 items-center text-xs font-semibold text-[var(--primary)] hover:underline"
                             >
                               {customAgeMode
                                 ? "Use age group cards"
@@ -439,7 +439,7 @@ export function OnboardingModal() {
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:grid-cols-3">
                             {AGE_OPTIONS.map((option) => {
                               const active = values.age === option.value;
                               return (
@@ -581,7 +581,7 @@ export function OnboardingModal() {
                             <BookOpen className="h-4 w-4 text-[var(--primary)]" />
                             What are you currently studying?
                           </label>
-                          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <div className="mb-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-4">
                             {STUDYING_SUGGESTIONS.map((item) => {
                               const active =
                                 values.studying.trim().toLowerCase() ===
@@ -593,7 +593,7 @@ export function OnboardingModal() {
                                   onClick={() => updateField("studying", item)}
                                   aria-pressed={active}
                                   className={cn(
-                                    "flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition",
+                                    "flex min-h-11 items-center justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition",
                                     active
                                       ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
                                       : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)] hover:bg-[var(--panel-hover)]"
@@ -766,7 +766,7 @@ export function OnboardingModal() {
 
                         {/* Q7: Which AI tool — Option Cards! */}
                         <div>
-                          <div className="mb-2 flex items-center justify-between gap-2">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                               <Bot className="h-4 w-4 text-[var(--primary)]" />
                               Which AI tool you use for studying?
@@ -775,7 +775,7 @@ export function OnboardingModal() {
                               Pick any options
                             </span>
                           </div>
-                          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:grid-cols-3">
                             {AI_TOOL_OPTIONS.map((tool) => {
                               const active = hasCommaSeparatedTag(
                                 values.aiToolUsed,
@@ -873,7 +873,7 @@ export function OnboardingModal() {
                     ) : null}
                   </AnimatePresence>
 
-                  <div className="mt-7 flex items-center justify-between gap-3 border-t border-[var(--panel-divider)] pt-5">
+                  <div className="mt-7 flex flex-col-reverse gap-3 border-t border-[var(--panel-divider)] pt-5 sm:flex-row sm:items-center sm:justify-between">
                     {step > 1 ? (
                       <Button
                         type="button"
@@ -881,12 +881,13 @@ export function OnboardingModal() {
                         size="lg"
                         onClick={handleBack}
                         disabled={saving}
+                        className="w-full sm:w-auto"
                       >
                         <ArrowLeft className="h-4 w-4" />
                         Back
                       </Button>
                     ) : (
-                      <span className="text-xs text-muted">
+                      <span className="text-center text-xs text-muted sm:text-left">
                         Saved securely to your StudyWeb profile
                       </span>
                     )}
@@ -897,6 +898,7 @@ export function OnboardingModal() {
                         type="button"
                         size="lg"
                         onClick={handleNext}
+                        className="w-full sm:w-auto"
                       >
                         Continue
                         <ArrowRight className="h-4 w-4" />
@@ -908,6 +910,7 @@ export function OnboardingModal() {
                         size="lg"
                         disabled={saving}
                         data-testid="onboarding-submit-button"
+                        className="w-full sm:w-auto"
                       >
                         {saving ? (
                           <>

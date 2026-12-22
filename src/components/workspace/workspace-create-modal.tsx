@@ -107,7 +107,7 @@ function WorkspaceModalContent({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.16 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={mode === "edit" ? "Edit Workspace" : "Create New Workspace"}
@@ -120,10 +120,10 @@ function WorkspaceModalContent({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         onSubmit={handleSubmit}
-        className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-[24px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
+        className="my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-[24px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:max-h-[85dvh]"
       >
         {/* Fixed Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--panel-divider)] px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--panel-divider)] px-4 py-4 sm:px-6">
           <div>
             <h2 className="text-lg font-semibold tracking-tight text-foreground">
               {mode === "edit" ? "Edit workspace" : "Create a workspace"}
@@ -139,14 +139,14 @@ function WorkspaceModalContent({
             onClick={onClose}
             disabled={saving}
             aria-label="Close modal"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--rail-bg)] text-muted transition hover:text-foreground"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--rail-bg)] text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+        <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? (
             <div
               role="alert"
@@ -205,7 +205,7 @@ function WorkspaceModalContent({
                   aria-label={c.label}
                   aria-pressed={color === c.key}
                   className={cn(
-                    "h-8 w-8 rounded-full border transition-transform",
+                    "h-9 w-9 rounded-full border transition-transform sm:h-8 sm:w-8",
                     color === c.key
                       ? "scale-110 ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-[var(--surface-solid)]"
                       : "border-[var(--panel-border)] hover:scale-105"
@@ -222,7 +222,7 @@ function WorkspaceModalContent({
               type="button"
               aria-expanded={showMore}
               onClick={() => setShowMore((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-foreground transition hover:opacity-80"
+              className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-foreground transition hover:opacity-80"
             >
               <span>
                 {mode === "edit"
@@ -253,7 +253,7 @@ function WorkspaceModalContent({
                           aria-label={item.label}
                           aria-pressed={active}
                           className={cn(
-                            "inline-flex h-8 w-8 items-center justify-center rounded-xl border transition",
+                            "inline-flex h-10 w-10 items-center justify-center rounded-xl border transition sm:h-8 sm:w-8",
                             active
                               ? "border-transparent bg-[var(--primary)] text-[var(--primary-fg)]"
                               : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground/80 hover:text-foreground"
@@ -345,11 +345,11 @@ function WorkspaceModalContent({
         </div>
 
         {/* Sticky Footer — Always Visible */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] px-6 py-3.5">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] px-4 py-3.5 sm:px-6">
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving} className="h-11 sm:h-9">
             Cancel
           </Button>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving} className="h-11 sm:h-9">
             {saving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />

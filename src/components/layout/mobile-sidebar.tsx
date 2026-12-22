@@ -74,7 +74,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close menu"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -122,11 +122,11 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
               })}
             </nav>
 
-            <div className="space-y-2 border-t border-[var(--panel-divider)] pt-3">
+            <div className="space-y-2 border-t border-[var(--panel-divider)] pb-[env(safe-area-inset-bottom)] pt-3">
               <Link
                 href="/settings"
                 onClick={onClose}
-                className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[var(--panel-hover)]"
+                className="flex min-h-11 items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[var(--panel-hover)]"
               >
                 <UserAvatar
                   name={user?.name}

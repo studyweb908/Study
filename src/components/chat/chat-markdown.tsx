@@ -9,11 +9,11 @@ type ChatMarkdownProps = {
 
 export function ChatMarkdown({ content }: ChatMarkdownProps) {
   return (
-    <div className="chat-markdown text-[15px] leading-relaxed text-foreground/90">
+    <div className="chat-markdown min-w-0 max-w-full break-words text-[15px] leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
+          p: ({ children }) => <p className="mb-3 break-words last:mb-0">{children}</p>,
           ul: ({ children }) => (
             <ul className="mb-3 list-disc space-y-1.5 pl-5 last:mb-0">{children}</ul>
           ),
@@ -37,7 +37,7 @@ export function ChatMarkdown({ content }: ChatMarkdownProps) {
             const inline = !className;
             if (inline) {
               return (
-                <code className="rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[13px] text-foreground">
+                <code className="break-words rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[13px] text-foreground">
                   {children}
                 </code>
               );
@@ -48,11 +48,35 @@ export function ChatMarkdown({ content }: ChatMarkdownProps) {
               </code>
             );
           },
-          pre: ({ children }) => <pre className="mb-3 last:mb-0">{children}</pre>,
+          pre: ({ children }) => (
+            <pre className="mb-3 max-w-full overflow-x-auto last:mb-0">{children}</pre>
+          ),
+          table: ({ children }) => (
+            <div className="my-3 w-full max-w-full overflow-x-auto rounded-xl border border-[var(--panel-border)]">
+              <table className="w-full border-collapse text-left text-xs sm:text-sm">
+                {children}
+              </table>
+            </div>
+          ),
+          thead: ({ children }) => (
+            <thead className="border-b border-[var(--panel-border)] bg-[var(--panel-subtle)] text-xs font-semibold text-foreground">
+              {children}
+            </thead>
+          ),
+          th: ({ children }) => (
+            <th className="whitespace-nowrap px-3 py-2 text-left font-semibold text-foreground">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border-t border-[var(--panel-divider)] px-3 py-2 align-top text-foreground/85">
+              {children}
+            </td>
+          ),
           a: ({ href, children }) => (
             <a
               href={href}
-              className="font-medium text-foreground underline underline-offset-4 hover:opacity-75"
+              className="break-all font-medium text-foreground underline underline-offset-4 hover:opacity-75"
               target="_blank"
               rel="noreferrer"
             >

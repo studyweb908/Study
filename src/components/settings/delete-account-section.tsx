@@ -76,7 +76,7 @@ export function DeleteAccountSection() {
             disabled={isDemoUser}
             data-testid="open-delete-account-modal"
             onClick={openModal}
-            className="w-full shrink-0 border-red-500/40 bg-red-500/10 text-red-600 hover:bg-red-500/20 hover:text-red-700 disabled:opacity-50 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
+            className="h-11 w-full shrink-0 border-red-500/40 bg-red-500/10 text-red-600 hover:bg-red-500/20 hover:text-red-700 disabled:opacity-50 sm:h-10 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
           >
             <Trash2 className="h-4 w-4" />
             Delete study account
@@ -90,22 +90,22 @@ export function DeleteAccountSection() {
           aria-modal="true"
           aria-labelledby="delete-account-dialog-title"
           data-testid="delete-account-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm sm:items-center"
         >
-          <div className="glass-stage w-full max-w-md rounded-3xl p-6 shadow-2xl">
+          <div className="glass-stage my-auto w-full max-w-md rounded-3xl p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-red-500/15 text-red-500">
                   <AlertTriangle className="h-5 w-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h4
                     id="delete-account-dialog-title"
                     className="text-base font-bold text-foreground"
                   >
                     Permanently delete account?
                   </h4>
-                  <p className="text-xs text-muted">{user?.email}</p>
+                  <p className="truncate text-xs text-muted">{user?.email}</p>
                 </div>
               </div>
               <button
@@ -113,7 +113,7 @@ export function DeleteAccountSection() {
                 onClick={closeModal}
                 disabled={deleting}
                 aria-label="Close confirmation dialog"
-                className="rounded-lg p-1.5 text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8 sm:rounded-lg"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -151,16 +151,18 @@ export function DeleteAccountSection() {
                   value={confirmText}
                   onChange={(e) => setConfirmText(e.target.value)}
                   placeholder="Type DELETE to confirm"
+                  className="text-base sm:text-sm"
                   autoFocus
                 />
               </div>
 
-              <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={closeModal}
                   disabled={deleting}
+                  className="h-11 w-full sm:h-9 sm:w-auto"
                 >
                   Cancel
                 </Button>
@@ -168,7 +170,7 @@ export function DeleteAccountSection() {
                   type="submit"
                   disabled={!confirmed || deleting}
                   data-testid="confirm-delete-account-button"
-                  className="bg-red-600 text-white hover:bg-red-700 disabled:opacity-45"
+                  className="h-11 w-full bg-red-600 text-white hover:bg-red-700 disabled:opacity-45 sm:h-9 sm:w-auto"
                 >
                   {deleting ? (
                     <>

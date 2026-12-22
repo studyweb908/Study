@@ -244,6 +244,7 @@ export function WorkspaceSummariesSection({
             size="sm"
             variant={generatorOpen ? "outline" : "default"}
             onClick={() => setGeneratorOpen((v) => !v)}
+            className="h-10 sm:h-8"
           >
             <Sparkles className="h-3.5 w-3.5" />
             {generatorOpen ? "Hide Generator" : "Generate Summary"}
@@ -256,7 +257,7 @@ export function WorkspaceSummariesSection({
               <button
                 type="button"
                 onClick={() => setUseCustomText(false)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0 ${
                   !useCustomText
                     ? "border-foreground bg-foreground text-background"
                     : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -267,7 +268,7 @@ export function WorkspaceSummariesSection({
               <button
                 type="button"
                 onClick={() => setUseCustomText(true)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0 ${
                   useCustomText
                     ? "border-foreground bg-foreground text-background"
                     : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -331,13 +332,13 @@ export function WorkspaceSummariesSection({
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-muted">Summary Format</label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2 sm:grid-cols-3">
                 {SUMMARY_FORMATS.map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setFormat(f)}
-                    className={`rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
+                    className={`min-h-10 rounded-xl border px-3 py-2 text-left text-xs font-medium transition sm:min-h-0 ${
                       format === f
                         ? "border-foreground bg-foreground text-background"
                         : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -349,8 +350,8 @@ export function WorkspaceSummariesSection({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-[200px] flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+              <div className="w-full sm:min-w-[200px] sm:flex-1">
                 <label className="mb-1 block text-xs font-medium text-muted">
                   Custom Title (optional)
                 </label>
@@ -358,13 +359,14 @@ export function WorkspaceSummariesSection({
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder={`e.g. ${format} — Midterm Prep`}
-                  className="h-9 text-xs"
+                  className="h-11 text-base sm:h-9 sm:text-xs"
                 />
               </div>
               <Button
                 type="button"
                 disabled={generating}
                 onClick={() => void handleGenerate()}
+                className="h-11 w-full sm:h-10 sm:w-auto"
               >
                 {generating ? (
                   <>
@@ -416,7 +418,7 @@ export function WorkspaceSummariesSection({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search summaries..."
-              className="h-9 pl-8 text-xs"
+              className="h-11 pl-8 text-base sm:h-9 sm:text-xs"
             />
           </div>
 
@@ -424,7 +426,7 @@ export function WorkspaceSummariesSection({
             value={formatFilter}
             onChange={(e) => setFormatFilter(e.target.value)}
             aria-label="Filter by summary format"
-            className="h-9 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none"
+            className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground outline-none sm:h-9 sm:text-xs"
           >
             <option value="all">All formats</option>
             {SUMMARY_FORMATS.map((f) => (
@@ -434,7 +436,7 @@ export function WorkspaceSummariesSection({
             ))}
           </select>
 
-          <div className="max-h-[480px] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-[220px] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[480px]">
             {filteredSummaries.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--panel-border)] p-6 text-center">
                 <BookOpen className="mx-auto h-6 w-6 text-muted" />
@@ -563,13 +565,13 @@ export function WorkspaceSummariesSection({
               {editMsg ? <p className="text-xs text-emerald-600 dark:text-emerald-400">{editMsg}</p> : null}
 
               {/* Cross-tool workflow actions */}
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2.5">
                 <span className="text-[11px] font-medium text-muted">Study next from this summary:</span>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2.5 text-[11px]"
+                  className="h-9 px-2.5 text-xs sm:h-7 sm:text-[11px]"
                   onClick={() => onGenerateFromSummary("quizzes", activeSummary.id)}
                 >
                   <HelpCircle className="h-3 w-3" /> Generate Quiz
@@ -578,7 +580,7 @@ export function WorkspaceSummariesSection({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2.5 text-[11px]"
+                  className="h-9 px-2.5 text-xs sm:h-7 sm:text-[11px]"
                   onClick={() => onGenerateFromSummary("flashcards", activeSummary.id)}
                 >
                   <Layers className="h-3 w-3" /> Generate Flashcards
@@ -587,7 +589,7 @@ export function WorkspaceSummariesSection({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-7 px-2.5 text-[11px]"
+                  className="h-9 px-2.5 text-xs sm:h-7 sm:text-[11px]"
                   onClick={() => onGenerateFromSummary("mind-maps", activeSummary.id)}
                 >
                   <GitBranch className="h-3 w-3" /> Generate Mind Map
@@ -599,11 +601,11 @@ export function WorkspaceSummariesSection({
                   rows={14}
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
-                  className="font-mono text-xs leading-relaxed"
+                  className="font-mono text-base leading-relaxed sm:text-xs"
                 />
               ) : (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 text-sm leading-relaxed text-foreground">
+                  <div className="break-words [overflow-wrap:anywhere] rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 text-sm leading-relaxed text-foreground">
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       urlTransform={safeMarkdownUrl}

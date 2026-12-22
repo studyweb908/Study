@@ -26,21 +26,21 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <PublicShell>
-      <section className="px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-medium text-muted">Contact Us</p>
-          <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
             Get in Touch With StudyWeb
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
             Have a question about your student workspace, account access, or
             platform capabilities? Send a message below.
           </p>
         </div>
       </section>
 
-      <section className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-12">
+      <section className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        <div className="mx-auto grid max-w-5xl gap-6 sm:gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <PublicErrorBoundary compact>
               <ContactForm />
@@ -48,7 +48,7 @@ export default function ContactPage() {
           </div>
 
           <aside className="space-y-5 lg:col-span-4">
-            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-6">
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-5 sm:p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground">
                 <ShieldCheck className="h-5 w-5" />
               </div>
@@ -67,20 +67,23 @@ export default function ContactPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-6">
+            <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-5 sm:p-6">
               <h2 className="text-base font-bold text-foreground">
                 Quick Self-Help Links
               </h2>
-              <ul className="mt-3 space-y-2 text-sm">
+              <ul className="mt-3 space-y-1 text-sm">
                 <li>
-                  <Link href="/faq" className="text-foreground hover:underline">
+                  <Link
+                    href="/faq"
+                    className="inline-flex min-h-10 items-center text-foreground hover:underline"
+                  >
                     Browse Frequently Asked Questions &rarr;
                   </Link>
                 </li>
                 <li>
                   <Link
                     href="/forgot-password"
-                    className="text-foreground hover:underline"
+                    className="inline-flex min-h-10 items-center text-foreground hover:underline"
                   >
                     Reset a forgotten password &rarr;
                   </Link>
@@ -88,7 +91,7 @@ export default function ContactPage() {
                 <li>
                   <Link
                     href="/features"
-                    className="text-foreground hover:underline"
+                    className="inline-flex min-h-10 items-center text-foreground hover:underline"
                   >
                     Explore StudyWeb features &rarr;
                   </Link>

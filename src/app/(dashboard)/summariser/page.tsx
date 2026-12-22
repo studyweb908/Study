@@ -13,6 +13,7 @@ import {
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { aiApi, notesApi, workspacesApi } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
+import { cn } from "@/lib/utils";
 
 type SessionUpload = {
   id: string;
@@ -53,6 +54,7 @@ export default function SummariserPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"source" | "brief">("source");
 
   useEffect(() => {
     let active = true;
@@ -118,6 +120,7 @@ export default function SummariserPage() {
       });
       setSummary(result.summary);
       setFormat(result.format);
+      setMobileTab("brief");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Summarisation failed");
     } finally {
@@ -143,9 +146,51 @@ export default function SummariserPage() {
           </div>
         ) : null}
 
+        <div
+          role="tablist"
+          aria-label="Summariser view"
+          className="mb-3 grid shrink-0 grid-cols-2 gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 lg:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "source"}
+            onClick={() => setMobileTab("source")}
+            className={cn(
+              "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+              mobileTab === "source"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Source material
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "brief"}
+            onClick={() => setMobileTab("brief")}
+            className={cn(
+              "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+              mobileTab === "brief"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Study brief
+          </button>
+        </div>
+
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-2">
-          <section className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-3xl">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-5 py-3.5">
+          <section
+            className={cn(
+              "glass-panel min-h-0 flex-col overflow-hidden rounded-3xl lg:flex",
+              mobileTab === "source" ? "flex" : "hidden"
+            )}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-5 sm:py-3.5">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-muted" />
                 <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -157,7 +202,7 @@ export default function SummariserPage() {
               </span>
             </div>
 
-            <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               <input
                 ref={inputRef}
                 type="file"
@@ -215,7 +260,7 @@ export default function SummariserPage() {
                     <button
                       type="button"
                       onClick={clearUpload}
-                      className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8 sm:rounded-lg"
                       aria-label="Remove uploaded file"
                     >
                       <X className="h-4 w-4" />
@@ -230,7 +275,7 @@ export default function SummariserPage() {
                     const file = e.dataTransfer.files?.[0];
                     if (file) void handleUpload(file);
                   }}
-                  className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--input-border)] bg-[var(--panel-subtle)]/75 px-5 py-7 text-center transition hover:border-[var(--foreground)]/30"
+                  className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--input-border)] bg-[var(--panel-subtle)]/75 px-4 py-6 text-center transition hover:border-[var(--foreground)]/30 sm:px-5 sm:py-7"
                 >
                   <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                     <Upload className="h-5 w-5" />
@@ -245,7 +290,7 @@ export default function SummariserPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    className="mt-4"
+                    className="mt-4 h-10 px-4 sm:h-8"
                     disabled={uploading}
                     onClick={() => inputRef.current?.click()}
                   >
@@ -261,14 +306,14 @@ export default function SummariserPage() {
                     <button
                       type="button"
                       onClick={() => setText("")}
-                      className="text-xs text-muted transition hover:text-foreground"
+                      className="inline-flex min-h-9 items-center px-2 text-xs text-muted transition hover:text-foreground sm:min-h-0 sm:px-0"
                     >
                       Clear
                     </button>
                   ) : null}
                 </div>
                 <Textarea
-                  className="min-h-[160px] resize-none leading-relaxed sm:min-h-[190px]"
+                  className="min-h-[150px] resize-none leading-relaxed sm:min-h-[190px]"
                   placeholder="Paste lecture notes, textbook passages, or an outline…"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
@@ -276,7 +321,7 @@ export default function SummariserPage() {
               </div>
             </div>
 
-            <div className="shrink-0 border-t border-[var(--panel-divider)] p-4">
+            <div className="shrink-0 border-t border-[var(--panel-divider)] p-3.5 sm:p-4">
               <Button className="w-full" onClick={() => void generate()} disabled={pending}>
                 {pending ? (
                   <>
@@ -293,8 +338,13 @@ export default function SummariserPage() {
             </div>
           </section>
 
-          <section className="glass-panel flex min-h-[300px] flex-col overflow-hidden rounded-3xl lg:min-h-0">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-5 py-3.5">
+          <section
+            className={cn(
+              "glass-panel min-h-[300px] flex-col overflow-hidden rounded-3xl lg:flex lg:min-h-0",
+              mobileTab === "brief" ? "flex" : "hidden"
+            )}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-5 sm:py-3.5">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-muted" />
                 <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -306,7 +356,7 @@ export default function SummariserPage() {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  className="h-10 gap-1.5 px-3 text-xs sm:h-8 sm:px-2.5"
                   onClick={() => void copySummary()}
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

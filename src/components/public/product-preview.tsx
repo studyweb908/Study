@@ -156,7 +156,7 @@ export function ProductPreviewSection() {
   return (
     <section
       id="live-preview"
-      className="relative overflow-hidden border-y border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+      className="relative overflow-hidden border-y border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
     >
       {/* Lightweight CSS ambient illumination behind the glass stage */}
       <div
@@ -169,12 +169,12 @@ export function ProductPreviewSection() {
       />
 
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end md:gap-6">
           <div className="max-w-xl">
             <p className="text-sm font-semibold text-[var(--primary)]">
               Interactive Preview
             </p>
-            <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
               Try how StudyWeb works before creating an account.
             </h2>
           </div>
@@ -196,7 +196,7 @@ export function ProductPreviewSection() {
                   data-testid={`preview-tab-${tab.id}`}
                   onClick={() => selectTab(tab.id)}
                   className={cn(
-                    "relative inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
+                    "relative inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-10 sm:px-3.5 sm:text-sm",
                     selected
                       ? "text-[var(--primary-fg)]"
                       : "text-muted hover:text-foreground"
@@ -219,9 +219,9 @@ export function ProductPreviewSection() {
 
         <div
           role="tabpanel"
-          className="mt-8 grid items-stretch gap-8 lg:grid-cols-12"
+          className="mt-6 grid items-stretch gap-5 sm:mt-8 sm:gap-8 lg:grid-cols-12"
         >
-          <div className="glass-panel flex flex-col justify-between rounded-3xl p-6 sm:p-7 lg:col-span-5">
+          <div className="glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-7 lg:col-span-5">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={current.id}
@@ -267,7 +267,7 @@ export function ProductPreviewSection() {
           <div className="lg:col-span-7">
             <div
               data-testid="interactive-preview-stage"
-              className="glass-stage relative h-full overflow-hidden rounded-3xl p-5 sm:p-7"
+              className="glass-stage relative h-full overflow-hidden rounded-3xl p-4 sm:p-7"
             >
               <AnimatePresence mode="wait" initial={false}>
                 {activeTab === "tutor" ? (
@@ -401,10 +401,10 @@ export function ProductPreviewSection() {
                           stiffness: 260,
                           damping: 24,
                         }}
-                        className="preserve-3d relative block min-h-[218px] w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-2xl"
+                        className="preserve-3d relative block min-h-[236px] w-full cursor-pointer rounded-2xl text-left touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[218px]"
                       >
                         {/* Front Face */}
-                        <div className="backface-hidden glass-card absolute inset-0 flex flex-col justify-between rounded-2xl border-emerald-500/25 p-5 sm:p-6">
+                        <div className="backface-hidden glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/25 p-4 sm:p-6">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                               Prompt
@@ -414,13 +414,13 @@ export function ProductPreviewSection() {
                               Tap to flip
                             </span>
                           </div>
-                          <p className="font-display my-3 text-lg font-medium leading-relaxed text-foreground sm:text-xl">
+                          <p className="font-display my-2.5 text-base font-medium leading-relaxed text-foreground sm:my-3 sm:text-xl">
                             {currentCard.prompt}
                           </p>
-                          <div className="flex items-center justify-between text-xs text-muted">
-                            <span>{currentCard.subject}</span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                            <span className="truncate">{currentCard.subject}</span>
                             {isCardMastered ? (
-                              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
                                 <Check className="h-3.5 w-3.5" />
                                 Known
                               </span>
@@ -429,7 +429,7 @@ export function ProductPreviewSection() {
                         </div>
 
                         {/* Back Face */}
-                        <div className="backface-hidden rotate-y-180 glass-card absolute inset-0 flex flex-col justify-between rounded-2xl border-emerald-500/45 bg-emerald-500/8 p-5 sm:p-6">
+                        <div className="backface-hidden rotate-y-180 glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/45 bg-emerald-500/8 p-4 sm:p-6">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                               Answer
@@ -439,10 +439,10 @@ export function ProductPreviewSection() {
                               Flip back
                             </span>
                           </div>
-                          <p className="font-display my-3 text-base font-medium leading-relaxed text-foreground sm:text-lg">
+                          <p className="font-display my-2.5 text-sm font-medium leading-relaxed text-foreground sm:my-3 sm:text-lg">
                             {currentCard.answer}
                           </p>
-                          <span className="text-xs text-muted">
+                          <span className="truncate text-xs text-muted">
                             {currentCard.subject}
                           </span>
                         </div>
@@ -456,7 +456,7 @@ export function ProductPreviewSection() {
                           type="button"
                           onClick={() => stepCard(-1)}
                           aria-label="Previous sample flashcard"
-                          className="glass-card inline-flex h-9 w-9 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
+                          className="glass-card inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40 sm:h-9 sm:w-9"
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </button>
@@ -464,7 +464,7 @@ export function ProductPreviewSection() {
                           type="button"
                           onClick={() => stepCard(1)}
                           aria-label="Next sample flashcard"
-                          className="glass-card inline-flex h-9 w-9 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
+                          className="glass-card inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40 sm:h-9 sm:w-9"
                         >
                           <ChevronRight className="h-4 w-4" />
                         </button>
@@ -474,14 +474,14 @@ export function ProductPreviewSection() {
                         <button
                           type="button"
                           onClick={() => stepCard(1)}
-                          className="glass-card inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold text-muted transition-colors hover:text-foreground"
+                          className="glass-card inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted transition-colors hover:text-foreground sm:min-h-9"
                         >
                           Review again
                         </button>
                         <button
                           type="button"
                           onClick={markCardKnown}
-                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 sm:min-h-9"
                         >
                           <Check className="h-3.5 w-3.5" />
                           Got it

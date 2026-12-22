@@ -23,7 +23,7 @@ export function GlassCard({
 
   const handlePointerMove = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
-      if (sheen && cardRef.current) {
+      if (sheen && e.pointerType !== "touch" && cardRef.current) {
         const rect = cardRef.current.getBoundingClientRect();
         cardRef.current.style.setProperty("--mx", `${e.clientX - rect.left}px`);
         cardRef.current.style.setProperty("--my", `${e.clientY - rect.top}px`);

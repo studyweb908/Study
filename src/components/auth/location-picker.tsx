@@ -155,16 +155,16 @@ export function LocationPicker({
                 type="text"
                 value={countryQuery}
                 onChange={(e) => setCountryQuery(e.target.value)}
-                placeholder="Search any country (e.g. India, United States, Japan)…"
+                placeholder="Search any country (e.g. India, US, Japan)…"
                 data-testid={`${idPrefix}-country-search`}
-                className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-8 text-xs text-foreground outline-none focus:border-[var(--primary)]"
+                className="h-10 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-10 text-base text-foreground outline-none focus:border-[var(--primary)] sm:h-9 sm:text-xs"
               />
               {countryQuery ? (
                 <button
                   type="button"
                   onClick={() => setCountryQuery("")}
                   aria-label="Clear country search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
+                  className="absolute right-0.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:text-foreground"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -189,7 +189,7 @@ export function LocationPicker({
                       aria-selected={active}
                       onClick={() => handleSelectCountry(country.name)}
                       className={cn(
-                        "dropdown-item flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium",
+                        "dropdown-item flex min-h-10 w-full items-center justify-between px-3 py-2 text-left text-xs font-medium",
                         active
                           ? "bg-[var(--section-tint)] font-semibold text-[var(--primary)]"
                           : "text-foreground"
@@ -213,16 +213,16 @@ export function LocationPicker({
 
       {/* State / City Picker once country selected */}
       {selectedCountry ? (
-        <div className="space-y-2.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3.5">
+        <div className="space-y-2.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3 sm:p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <MapPin className="h-3.5 w-3.5 text-[var(--primary)]" />
-              Select city or state in {selectedCountry}
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+              <span>Select city or state in {selectedCountry}</span>
             </span>
             <button
               type="button"
               onClick={() => setCustomRegionMode((prev) => !prev)}
-              className="text-[11px] font-semibold text-[var(--primary)] hover:underline"
+              className="inline-flex min-h-9 items-center text-[11px] font-semibold text-[var(--primary)] hover:underline"
             >
               {customRegionMode ? "Browse list instead" : "Enter custom city / state"}
             </button>
@@ -239,15 +239,17 @@ export function LocationPicker({
                     onChange={(e) => setRegionQuery(e.target.value)}
                     placeholder={`Filter cities or states in ${selectedCountry}…`}
                     data-testid={`${idPrefix}-region-search`}
-                    className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--surface-solid)] pl-8 pr-3 text-xs text-foreground outline-none focus:border-[var(--primary)]"
+                    className="h-10 w-full rounded-lg border border-[var(--input-border)] bg-[var(--surface-solid)] pl-8 pr-3 text-base text-foreground outline-none focus:border-[var(--primary)] sm:h-9 sm:text-xs"
                   />
                 </div>
               ) : null}
 
               <div
                 className={cn(
-                  "scrollbar-thin grid max-h-44 gap-1.5 overflow-y-auto pr-1",
-                  compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"
+                  "scrollbar-thin grid max-h-48 gap-1.5 overflow-y-auto pr-1",
+                  compact
+                    ? "grid-cols-1 min-[360px]:grid-cols-2"
+                    : "grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3"
                 )}
               >
                 {regions.map((region) => {
@@ -261,7 +263,7 @@ export function LocationPicker({
                       aria-pressed={active}
                       onClick={() => handleSelectRegion(region)}
                       className={cn(
-                        "flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-medium transition",
+                        "flex min-h-10 items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-medium transition",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)] hover:bg-[var(--panel-hover)]"
@@ -275,7 +277,7 @@ export function LocationPicker({
                 <button
                   type="button"
                   onClick={() => setCustomRegionMode(true)}
-                  className="flex items-center justify-center rounded-xl border border-dashed border-[var(--panel-border)] bg-[var(--surface-solid)]/60 px-3 py-2 text-xs font-medium text-muted transition hover:border-[var(--primary)] hover:text-foreground"
+                  className="flex min-h-10 items-center justify-center rounded-xl border border-dashed border-[var(--panel-border)] bg-[var(--surface-solid)]/60 px-3 py-2 text-xs font-medium text-muted transition hover:border-[var(--primary)] hover:text-foreground"
                 >
                   + Other city / state
                 </button>
@@ -308,7 +310,7 @@ export function LocationPicker({
           <button
             type="button"
             onClick={() => setCustomRegionMode((prev) => !prev)}
-            className="font-semibold text-[var(--primary)] hover:underline"
+            className="inline-flex min-h-9 items-center font-semibold text-[var(--primary)] hover:underline"
           >
             {customRegionMode ? "Hide manual input" : "Or type location manually"}
           </button>

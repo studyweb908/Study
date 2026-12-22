@@ -78,7 +78,7 @@ export function LoginForm() {
   }
 
   return (
-    <div className="glass-panel rounded-2xl p-6 sm:p-8">
+    <div className="glass-panel rounded-2xl p-5 sm:p-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Sign in to StudyWeb
@@ -117,7 +117,7 @@ export function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="student@university.edu"
-              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
           </div>
           {fieldErrors.email ? (
@@ -137,12 +137,12 @@ export function LoginForm() {
             </label>
             <Link
               href="/forgot-password"
-              className="text-xs font-semibold text-muted transition hover:text-foreground hover:underline"
+              className="inline-flex min-h-9 items-center rounded-md px-1 text-xs font-semibold text-muted transition hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
             >
               Forgot password?
             </Link>
           </div>
-          <div className="relative mt-1.5">
+          <div className="relative mt-1">
             <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               id="login-password"
@@ -153,13 +153,13 @@ export function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-10 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-12 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-foreground"
+              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -178,7 +178,7 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={pending}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
         >
           {pending ? (
             <>
@@ -221,7 +221,7 @@ export function LoginForm() {
               ? `/signup?next=${encodeURIComponent(nextParam)}`
               : "/signup"
           }
-          className="font-semibold text-foreground hover:underline"
+          className="inline-flex min-h-10 items-center font-semibold text-foreground hover:underline"
         >
           Create a free student account
         </Link>

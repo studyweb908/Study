@@ -59,7 +59,7 @@ function StatCard({
   icon: LucideIcon;
 }) {
   return (
-    <GlassCard className="h-[92px] justify-center px-4 py-3">
+    <GlassCard className="min-h-[88px] justify-center px-4 py-3">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
           <Icon className="h-4 w-4" />
@@ -228,7 +228,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem]">
+              <h1 className="break-words text-xl font-semibold tracking-tight text-foreground sm:text-2xl md:text-[1.65rem]">
                 {g.name}
               </h1>
               {groupIsActive ? (
@@ -237,16 +237,16 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                 </span>
               ) : null}
             </div>
-            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
+            <p className="mt-1 max-w-3xl break-words text-sm leading-relaxed text-muted">
               {g.description || "Shared workspace for notes, discussions, and exam prep."}
             </p>
           </div>
         </div>
-        <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto">
+        <div className="flex w-full shrink-0 flex-col gap-2 min-[380px]:flex-row sm:w-auto">
           <Button
             variant="outline"
             size="sm"
-            className="h-9 flex-1 px-4 sm:flex-initial"
+            className="h-10 flex-1 px-4 sm:h-9 sm:flex-initial"
             onClick={() => void copyInvite()}
           >
             <Users className="h-4 w-4" />
@@ -254,7 +254,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </Button>
           <Button
             size="sm"
-            className="h-9 flex-1 px-4 sm:flex-initial"
+            className="h-10 flex-1 px-4 sm:h-9 sm:flex-initial"
             onClick={() => {
               setTaskTitle("");
               setTaskDue("");
@@ -266,7 +266,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-3.5 xl:grid-cols-12">
         <div className="xl:col-span-2">
           <StatCard label="Members" value={g.stats.members} icon={Users} />
         </div>
@@ -279,7 +279,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         <div className="xl:col-span-2">
           <StatCard label="Quizzes" value={g.stats.quizzes} icon={ClipboardList} />
         </div>
-        <GlassCard className="h-[92px] justify-center px-4 py-3 sm:col-span-2 xl:col-span-4">
+        <GlassCard className="min-h-[92px] justify-center px-4 py-3 min-[360px]:col-span-2 xl:col-span-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
@@ -305,7 +305,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <section className="glass-panel flex flex-col overflow-hidden rounded-3xl">
               <PanelHeader title="Group chat" subtitle="Discussions & questions" />
-              <div className="flex-1 space-y-3 px-4 py-3">
+              <div className="max-h-[360px] flex-1 space-y-3 overflow-y-auto px-4 py-3 lg:max-h-[420px]">
                 {g.messages.length === 0 ? (
                   <p className="py-4 text-center text-xs text-muted">
                     No messages yet. Start the discussion below.
@@ -345,7 +345,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                           </div>
                           <p
                             className={cn(
-                              "mt-1 inline-block rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                              "mt-1 inline-block break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-sm leading-relaxed",
                               self
                                 ? "bg-[var(--primary)] text-left text-[var(--primary-fg)]"
                                 : "border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
@@ -361,13 +361,18 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               </div>
               <div className="flex shrink-0 gap-2 border-t border-[var(--panel-divider)] p-3">
                 <Input
-                  className="h-10"
+                  className="h-11 text-base sm:h-10 sm:text-sm"
                   placeholder="Write a message…"
                   value={chat}
                   onChange={(e) => setChat(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && void sendChat()}
                 />
-                <Button size="icon" className="h-10 w-10 shrink-0" onClick={() => void sendChat()}>
+                <Button
+                  size="icon"
+                  aria-label="Send message"
+                  className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
+                  onClick={() => void sendChat()}
+                >
                   <Send className="h-4 w-4" />
                 </Button>
               </div>
@@ -382,7 +387,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      className="h-8"
+                      className="h-9 sm:h-8"
                       onClick={() => fileRef.current?.click()}
                     >
                       <Upload className="h-3.5 w-3.5" />
@@ -409,7 +414,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   </>
                 }
               />
-              <ul className="divide-y divide-[var(--panel-divider)] px-4 py-2">
+              <ul className="max-h-[360px] divide-y divide-[var(--panel-divider)] overflow-y-auto px-4 py-2 lg:max-h-[420px]">
                 {g.files.length === 0 ? (
                   <li className="py-6 text-center text-xs text-muted">
                     No files yet. Share notes with the group.
@@ -445,23 +450,18 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               className="glass-panel flex flex-col overflow-hidden rounded-3xl"
             >
               <PanelHeader title="Upcoming tasks" subtitle="Assignments & deadlines" />
-              <ul className="flex-1 divide-y divide-[var(--panel-divider)] px-4 py-2">
+              <ul className="max-h-[300px] flex-1 divide-y divide-[var(--panel-divider)] overflow-y-auto px-4 py-2 lg:max-h-[340px]">
                 {g.tasks.length === 0 ? (
                   <li className="py-6 text-center text-xs text-muted">
                     No tasks yet. Create one below.
                   </li>
                 ) : (
                   g.tasks.map((t) => (
-                    <li key={t._id} className="flex items-start gap-3 py-2.5">
+                    <li key={t._id} className="flex items-start gap-2.5 py-2.5 sm:gap-3">
                       <button
                         type="button"
                         aria-label={`Toggle ${t.title}`}
-                        className={cn(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition",
-                          t.status === "Done"
-                            ? "border-emerald-500 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                            : "border-[var(--input-border)] bg-transparent"
-                        )}
+                        className="-ml-2 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-[var(--panel-hover)] sm:ml-0 sm:mt-0 sm:h-7 sm:w-7"
                         onClick={() =>
                           void groupsApi
                             .updateTask(groupId, t._id, {
@@ -470,13 +470,22 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                             .then(({ tasks }) => setGroup((prev) => (prev ? { ...prev, tasks } : prev)))
                         }
                       >
-                        {t.status === "Done" ? <CheckCircle2 className="h-3 w-3" /> : null}
+                        <span
+                          className={cn(
+                            "flex h-5 w-5 items-center justify-center rounded-full border-2 transition",
+                            t.status === "Done"
+                              ? "border-emerald-500 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                              : "border-[var(--input-border)] bg-transparent"
+                          )}
+                        >
+                          {t.status === "Done" ? <CheckCircle2 className="h-3 w-3" /> : null}
+                        </span>
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <p
                             className={cn(
-                              "text-sm font-medium text-foreground",
+                              "break-words [overflow-wrap:anywhere] text-sm font-medium text-foreground",
                               t.status === "Done" && "text-muted line-through"
                             )}
                           >
@@ -507,15 +516,17 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   placeholder="Task title"
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Input
                   placeholder="Due date (e.g. Fri 7 PM)"
                   value={taskDue}
                   onChange={(e) => setTaskDue(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Button
                   size="sm"
-                  className="w-full"
+                  className="h-10 w-full sm:h-9"
                   disabled={!taskTitle.trim()}
                   onClick={() =>
                     void groupsApi
@@ -533,7 +544,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             </section>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-3.5 xl:grid-cols-4">
             {[
               {
                 href: `/assistant?group=${groupId}`,
@@ -563,7 +574,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="glass-panel glass-interactive flex h-[156px] flex-col rounded-3xl p-4"
+                className="glass-panel glass-interactive flex min-h-[136px] flex-col rounded-3xl p-4 sm:h-[156px]"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
                   <item.icon className="h-5 w-5" />
@@ -580,7 +591,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <GlassCard className="p-5 lg:col-span-7">
+            <GlassCard className="p-4 sm:p-5 lg:col-span-7">
               <p className="text-sm font-semibold text-foreground">Group study planner</p>
               <p className="text-xs text-muted">Scheduled sessions &amp; review blocks</p>
               <ul className="mt-4 divide-y divide-[var(--panel-divider)]">
@@ -596,7 +607,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                       <span className="font-mono text-xs font-semibold text-foreground">
                         {p.scheduledAt || "TBD"}
                       </span>
-                      <span className="text-muted">— {p.title}</span>
+                      <span className="break-words text-muted">— {p.title}</span>
                     </li>
                   ))
                 )}
@@ -606,15 +617,17 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   placeholder="Session title"
                   value={plannerTitle}
                   onChange={(e) => setPlannerTitle(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Input
                   placeholder="When"
                   value={plannerWhen}
                   onChange={(e) => setPlannerWhen(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Button
                   size="sm"
-                  className="shrink-0 sm:px-6"
+                  className="h-10 w-full shrink-0 sm:h-9 sm:w-auto sm:px-6"
                   disabled={!plannerTitle.trim()}
                   onClick={() =>
                     void groupsApi
@@ -631,7 +644,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               </div>
             </GlassCard>
 
-            <GlassCard className="p-5 lg:col-span-5">
+            <GlassCard className="p-4 sm:p-5 lg:col-span-5">
               <p className="text-sm font-semibold text-foreground">Group progress overview</p>
               <p className="text-xs text-muted">Tasks, quizzes, notes &amp; members</p>
               <div className="mt-3">
@@ -649,7 +662,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4 xl:col-span-3">
-          <GlassCard className="p-5">
+          <GlassCard className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">
                 Members ({g.stats.members})
@@ -658,7 +671,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs"
+                  className="h-9 text-xs sm:h-7"
                   onClick={() => void copyInvite()}
                 >
                   Invite
@@ -682,7 +695,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             </ul>
           </GlassCard>
 
-          <GlassCard className="p-5">
+          <GlassCard className="p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <Megaphone className="h-4 w-4 text-muted" />
               <p className="text-sm font-semibold text-foreground">Announcements</p>
@@ -693,8 +706,8 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               ) : (
                 g.announcements.slice(0, 3).map((a, i) => (
                   <li key={i} className="py-3 first:pt-0 last:pb-0">
-                    <p className="text-sm font-semibold text-foreground">{a.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">{a.body}</p>
+                    <p className="break-words text-sm font-semibold text-foreground">{a.title}</p>
+                    <p className="mt-1 break-words text-xs leading-relaxed text-muted">{a.body}</p>
                     <p className="mt-1.5 font-mono text-[10px] text-muted">
                       {a.authorName} · {timeAgo(a.createdAt)}
                     </p>
@@ -708,15 +721,17 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   placeholder="Title"
                   value={announceTitle}
                   onChange={(e) => setAnnounceTitle(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Textarea
                   placeholder="Message"
                   value={announceBody}
                   onChange={(e) => setAnnounceBody(e.target.value)}
+                  className="text-base sm:text-sm"
                 />
                 <Button
                   size="sm"
-                  className="w-full"
+                  className="h-10 w-full sm:h-9"
                   disabled={!announceTitle.trim()}
                   onClick={() =>
                     void groupsApi
@@ -734,14 +749,14 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             ) : null}
           </GlassCard>
 
-          <GlassCard className="min-h-[220px] p-5">
+          <GlassCard className="min-h-[220px] p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">Activity feed</p>
               {g.activities.length > 5 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllActivity((v) => !v)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
                   aria-label={showAllActivity ? "Show less activity" : "View all activity"}
                   title={showAllActivity ? "Show less" : "View all activity"}
                 >
@@ -755,11 +770,11 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               ) : (
                 (showAllActivity ? g.activities : g.activities.slice(0, 5)).map((a, i) => (
                   <li key={i} className="py-2.5 text-xs first:pt-0 last:pb-0">
-                    <p>
+                    <p className="break-words">
                       <span className="font-semibold text-foreground">{a.userName}</span>{" "}
                       <span className="text-muted">{a.action}</span>
                     </p>
-                    <p className="mt-0.5 text-foreground/80">{a.subject}</p>
+                    <p className="mt-0.5 break-words text-foreground/80">{a.subject}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-muted">
                       {timeAgo(a.createdAt)}
                     </p>

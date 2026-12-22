@@ -106,9 +106,9 @@ export default function PlannerPage() {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {stats.map((s) => (
-            <GlassCard key={s.label} className="px-4 py-3.5">
+            <GlassCard key={s.label} className="px-3.5 py-3 sm:px-4 sm:py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                 {s.label}
               </p>
@@ -120,7 +120,7 @@ export default function PlannerPage() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-          <GlassCard className="min-w-0 p-5 lg:col-span-2">
+          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-2">
             <PlannerSubNav />
 
             <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
@@ -170,7 +170,7 @@ export default function PlannerPage() {
                   aria-label="Previous page"
                   disabled={currentPage <= 1}
                   onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -179,7 +179,7 @@ export default function PlannerPage() {
                   aria-label="Next page"
                   disabled={currentPage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -187,7 +187,7 @@ export default function PlannerPage() {
             ) : null}
           </GlassCard>
 
-          <GlassCard className="min-w-0 p-5">
+          <GlassCard className="min-w-0 p-4 sm:p-5">
             <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
             <p className="mb-5 mt-0.5 text-xs text-muted">
               Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}

@@ -62,15 +62,15 @@ function TaskMenu({
         aria-label="Task options"
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50 sm:h-8 sm:w-8"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
       {open ? (
-        <div className="absolute right-0 top-full z-30 mt-1.5 min-w-[9.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
+        <div className="absolute right-0 top-full z-30 mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
           <button
             type="button"
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground transition hover:bg-[var(--panel-hover)]"
+            className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
             onClick={() => {
               setOpen(false);
               onEdit();
@@ -82,7 +82,7 @@ function TaskMenu({
           <button
             type="button"
             className={cn(
-              "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
+              "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs transition sm:min-h-0",
               confirming
                 ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
                 : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
@@ -158,7 +158,7 @@ export function PlannerTaskList({
                 }}
               >
                 <Input
-                  className="h-8 min-w-[10rem] flex-1 text-sm"
+                  className="h-10 min-w-0 flex-1 text-base sm:h-8 sm:min-w-[10rem] sm:text-sm"
                   value={editTitle}
                   autoFocus
                   disabled={busyId === task._id}
@@ -167,11 +167,11 @@ export function PlannerTaskList({
                     if (e.key === "Escape") setEditingId(null);
                   }}
                 />
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex w-full shrink-0 items-center justify-end gap-1.5 sm:w-auto">
                   <Button
                     type="submit"
                     size="sm"
-                    className="h-8 shrink-0"
+                    className="h-10 shrink-0 px-3 sm:h-8"
                     disabled={busyId === task._id || !editTitle.trim()}
                   >
                     Save
@@ -180,7 +180,7 @@ export function PlannerTaskList({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-8 shrink-0"
+                    className="h-10 shrink-0 px-3 sm:h-8"
                     onClick={() => setEditingId(null)}
                   >
                     Cancel
@@ -193,14 +193,14 @@ export function PlannerTaskList({
                   type="button"
                   onClick={() => onCycleStatus(task)}
                   aria-label={`Cycle status for ${task.title}`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition hover:bg-[var(--panel-hover)]"
+                  className="-ml-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-[var(--panel-hover)] sm:ml-0 sm:h-8 sm:w-8 sm:rounded-lg"
                 >
                   <TaskStatusIcon status={task.status} />
                 </button>
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
-                      "truncate text-sm font-medium text-foreground",
+                      "line-clamp-2 break-words [overflow-wrap:anywhere] text-sm font-medium text-foreground sm:line-clamp-none sm:truncate",
                       task.status === "Done" && "text-muted line-through"
                     )}
                   >
@@ -210,10 +210,10 @@ export function PlannerTaskList({
                     {formatTaskSchedule(task)}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
-                    className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+                    className="inline-flex min-h-9 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 sm:min-h-0"
                     onClick={() => onCycleStatus(task)}
                   >
                     <Badge variant={statusVariant[task.status]}>{task.status}</Badge>

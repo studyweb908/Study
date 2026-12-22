@@ -105,13 +105,13 @@ export function WeakTopicsPractice({
   }
 
   return (
-    <GlassCard className="p-5 sm:p-6" data-testid="dashboard-weak-topics-practice">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
+    <GlassCard className="p-4 sm:p-6" data-testid="dashboard-weak-topics-practice">
+      <div className="mb-4 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
             <Target className="h-4.5 w-4.5" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               One-Click Practice
             </h2>
@@ -129,7 +129,7 @@ export function WeakTopicsPractice({
             href="/flashcards?mode=due"
             data-testid="dashboard-due-flashcards-link"
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition",
+              "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0",
               dueFlashcardCount > 0
                 ? "border-[var(--primary)]/35 bg-[var(--accent-soft)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-fg)]"
                 : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
@@ -142,7 +142,7 @@ export function WeakTopicsPractice({
           </Link>
           <Link
             href="/progress/weak-topics"
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
           >
             Weak topics
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -213,7 +213,7 @@ export function WeakTopicsPractice({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 flex-1 gap-1.5 px-3 text-xs"
+                    className="h-10 flex-1 gap-1.5 px-3 text-xs sm:h-8"
                     disabled={Boolean(launchingQuizId) || launchingQuickQuiz}
                     onClick={() => void handlePracticeDrill(item)}
                     data-testid={`practice-drill-${item.quizId}`}
@@ -230,19 +230,19 @@ export function WeakTopicsPractice({
                       </>
                     )}
                   </Button>
-                  <Button asChild type="button" size="sm" variant="outline" className="h-8 px-2.5 text-xs">
+                  <Button asChild type="button" size="sm" variant="outline" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
                     <Link href={`/quizzes/${item.quizId}`} title="Retake original quiz">
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span className="sr-only sm:not-sr-only">Retake</span>
                     </Link>
                   </Button>
-                  <Button asChild type="button" size="sm" variant="ghost" className="h-8 px-2.5 text-xs">
+                  <Button asChild type="button" size="sm" variant="ghost" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
                     <Link
                       href={buildWeakTopicTutorHref(item)}
                       title="Review this topic with AI Tutor"
                       aria-label={`Ask AI Tutor about ${item.topic}`}
                     >
-                      <Bot className="h-3.5 w-3.5" />
+                      <Bot className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     </Link>
                   </Button>
                 </div>
@@ -272,12 +272,12 @@ export function WeakTopicsPractice({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
             {preferredWorkspace && preferredMaterialCount > 0 ? (
               <Button
                 type="button"
                 size="sm"
-                className="gap-1.5"
+                className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto"
                 disabled={launchingQuickQuiz}
                 onClick={() => void handleQuickWorkspaceQuiz()}
                 data-testid="dashboard-quick-quiz-button"
@@ -295,14 +295,14 @@ export function WeakTopicsPractice({
                 )}
               </Button>
             ) : (
-              <Button asChild size="sm" className="gap-1.5">
+              <Button asChild size="sm" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
                 <Link href="/workspace">
                   <FolderKanban className="h-3.5 w-3.5" />
                   Open workspaces
                 </Link>
               </Button>
             )}
-            <Button asChild size="sm" variant="outline" className="gap-1.5">
+            <Button asChild size="sm" variant="outline" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
               <Link href="/flashcards?mode=due">
                 <Layers className="h-3.5 w-3.5" />
                 {dueFlashcardCount > 0

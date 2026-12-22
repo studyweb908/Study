@@ -54,8 +54,8 @@ export function SlidingTabs<T extends string>({
             className={cn(
               "relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
               size === "sm"
-                ? "min-h-9 px-3 py-1.5 text-xs"
-                : "min-h-10 px-4 py-2 text-sm",
+                ? "min-h-10 px-2.5 py-1.5 text-xs sm:min-h-9 sm:px-3"
+                : "min-h-11 px-3 py-2 text-xs sm:min-h-10 sm:px-4 sm:text-sm",
               active
                 ? "text-[var(--primary-fg)]"
                 : "text-muted hover:text-foreground"

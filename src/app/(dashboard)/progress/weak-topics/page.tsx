@@ -89,15 +89,15 @@ export default function WeakTopicsPage() {
           </div>
         ) : null}
 
-        <GlassCard className="p-5">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
-            <div>
+        <GlassCard className="p-4 sm:p-5">
+          <div className="mb-5 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-foreground">All weak topics</h2>
               <p className="mt-0.5 text-xs text-muted">
                 Launch a focused 5-question drill, retake the quiz, or ask the AI Tutor
               </p>
             </div>
-            <Button variant="secondary" size="sm" asChild>
+            <Button variant="secondary" size="sm" asChild className="h-10 w-full sm:h-8 sm:w-auto">
               <Link href="/quizzes">
                 Practice quizzes
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -134,7 +134,7 @@ export default function WeakTopicsPage() {
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/quizzes/${t.quizId}`}
-                          className="block truncate font-semibold text-foreground underline-offset-4 hover:underline"
+                          className="line-clamp-2 break-words font-semibold text-foreground underline-offset-4 hover:underline sm:truncate"
                         >
                           {t.topic}
                         </Link>
@@ -167,7 +167,7 @@ export default function WeakTopicsPage() {
                       <Button
                         type="button"
                         size="sm"
-                        className="h-8 gap-1.5 text-xs"
+                        className="h-10 gap-1.5 text-xs sm:h-8"
                         disabled={Boolean(launchingId)}
                         onClick={() => void startPracticeDrill(t)}
                       >
@@ -183,13 +183,13 @@ export default function WeakTopicsPage() {
                           </>
                         )}
                       </Button>
-                      <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                      <Button asChild size="sm" variant="outline" className="h-10 gap-1.5 text-xs sm:h-8">
                         <Link href={`/quizzes/${t.quizId}`}>
                           <RotateCcw className="h-3.5 w-3.5" />
                           Retake quiz
                         </Link>
                       </Button>
-                      <Button asChild size="sm" variant="ghost" className="h-8 gap-1.5 text-xs">
+                      <Button asChild size="sm" variant="ghost" className="h-10 gap-1.5 text-xs sm:h-8">
                         <Link href={buildWeakTopicTutorHref(t)}>
                           <Bot className="h-3.5 w-3.5" />
                           Ask AI Tutor

@@ -65,7 +65,7 @@ function OptionGroup({
               type="button"
               onClick={() => onChange(opt.value)}
               className={cn(
-                "flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition",
+                "flex min-h-12 w-full touch-manipulation items-start gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition sm:px-4",
                 selected
                   ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
                   : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground/90 hover:border-[var(--foreground)]/30 hover:bg-[var(--panel-hover)]"
@@ -83,7 +83,7 @@ function OptionGroup({
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary-fg)]" />
                 ) : null}
               </span>
-              <span className="leading-relaxed">{opt.label}</span>
+              <span className="min-w-0 flex-1 break-words leading-relaxed">{opt.label}</span>
             </button>
           </li>
         );
@@ -115,7 +115,7 @@ function OptionReview({
           <li
             key={opt.value}
             className={cn(
-              "flex items-start gap-3 rounded-xl border px-4 py-3 text-sm",
+              "flex items-start gap-3 rounded-xl border px-3.5 py-3 text-sm sm:px-4",
               isCorrectOption
                 ? "border-emerald-500/45 bg-emerald-500/10 text-foreground"
                 : userWasWrong
@@ -133,14 +133,14 @@ function OptionReview({
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <span className="leading-relaxed">{opt.label}</span>
+              <span className="break-words leading-relaxed">{opt.label}</span>
               {isCorrectOption ? (
-                <span className="ml-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                <span className="mt-1 block text-xs font-medium text-emerald-700 sm:mt-0 sm:ml-2 sm:inline-block dark:text-emerald-400">
                   Correct answer
                 </span>
               ) : null}
               {userWasWrong ? (
-                <span className="ml-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+                <span className="mt-1 block text-xs font-medium text-amber-700 sm:mt-0 sm:ml-2 sm:inline-block dark:text-amber-300">
                   Your choice · review
                 </span>
               ) : null}
@@ -445,15 +445,15 @@ function QuizAttemptContent() {
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <header className="shrink-0 border-b border-[var(--panel-divider)] pb-3.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <Link
                 href="/quizzes"
-                className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground"
+                className="mb-1 inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground sm:mb-2 sm:min-h-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 All quizzes
               </Link>
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              <h1 className="break-words text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                 {quiz?.title || "Quiz"}
               </h1>
               <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
@@ -501,7 +501,7 @@ function QuizAttemptContent() {
                   variant="outline"
                   data-testid="delete-quiz-detail-button"
                   onClick={() => setDeleteOpen(true)}
-                  className="text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
+                  className="h-10 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:h-8 dark:text-red-400 dark:hover:text-red-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
@@ -553,7 +553,7 @@ function QuizAttemptContent() {
                     </p>
                     {isReview ? <QuestionStatusBadge status={status} /> : null}
                   </div>
-                  <p className="mt-2 text-base font-medium leading-relaxed text-foreground">
+                  <p className="mt-2 break-words text-base font-medium leading-relaxed text-foreground">
                     {q.prompt}
                   </p>
                   {isReview ? renderReview(q, i, result) : renderInput(q, i)}
@@ -574,7 +574,7 @@ function QuizAttemptContent() {
                           <div
                             data-testid={`quiz-explanation-${i}`}
                             className={cn(
-                              "mt-3 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
+                              "mt-3 break-words rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
                               status !== "correct"
                                 ? "border-amber-500/35 bg-amber-500/10 text-foreground"
                                 : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
@@ -594,7 +594,7 @@ function QuizAttemptContent() {
                         Points earned: {result.points} / 100
                       </p>
                       {status !== "correct" && quiz ? (
-                        <Button asChild size="sm" variant="secondary" className="h-8 gap-1.5 px-3 text-xs">
+                        <Button asChild size="sm" variant="secondary" className="h-10 gap-1.5 px-3 text-xs sm:h-8">
                           <Link
                             href={buildQuestionReviewTutorHref({
                               quizTitle: quiz.title,
@@ -617,7 +617,7 @@ function QuizAttemptContent() {
           </div>
         </div>
 
-        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-1 pt-3 backdrop-blur-xl">
+        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
           {isReview ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               {missedItems.length > 0 || score < 70 ? (

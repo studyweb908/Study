@@ -460,6 +460,7 @@ export function WorkspaceQuizzesSection({
               size="sm"
               variant={creatorMode === "ai" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "ai" ? "closed" : "ai")}
+              className="h-10 sm:h-8"
             >
               <Sparkles className="h-3.5 w-3.5" /> AI Generate
             </Button>
@@ -468,6 +469,7 @@ export function WorkspaceQuizzesSection({
               size="sm"
               variant={creatorMode === "manual" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "manual" ? "closed" : "manual")}
+              className="h-10 sm:h-8"
             >
               <Plus className="h-3.5 w-3.5" /> Manual Quiz
             </Button>
@@ -489,7 +491,7 @@ export function WorkspaceQuizzesSection({
                   key={src.id}
                   type="button"
                   onClick={() => setSourceKind(src.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0 ${
                     sourceKind === src.id
                       ? "border-foreground bg-foreground text-background"
                       : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -516,7 +518,7 @@ export function WorkspaceQuizzesSection({
                             prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
                           )
                         }
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                        className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
                           checked
                             ? "border-foreground/40 bg-[var(--surface-solid)] font-medium text-foreground"
                             : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
@@ -546,7 +548,7 @@ export function WorkspaceQuizzesSection({
                 <select
                   value={selectedSummaryId}
                   onChange={(e) => setSelectedSummaryId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground"
+                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-10 sm:text-xs"
                 >
                   {summaries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -580,7 +582,7 @@ export function WorkspaceQuizzesSection({
                     value={selectedChatId}
                     onChange={(e) => setSelectedChatId(e.target.value)}
                     aria-label="Workspace quiz previous AI chat context"
-                    className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground sm:w-64"
+                    className="h-11 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-base text-foreground sm:h-8 sm:w-64 sm:text-xs"
                   >
                     <option value="">None (workspace materials only)</option>
                     {chatOptions.map((c) => (
@@ -610,7 +612,7 @@ export function WorkspaceQuizzesSection({
                       key={qt.value}
                       type="button"
                       onClick={() => toggleQuestionType(qt.value)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-0 ${
                         active
                           ? "border-foreground bg-foreground text-background"
                           : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -629,7 +631,7 @@ export function WorkspaceQuizzesSection({
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value as "Easy" | "Medium" | "Hard")}
-                  className="h-9 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground"
+                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-9 sm:text-xs"
                 >
                   <option value="Easy">Easy</option>
                   <option value="Medium">Medium</option>
@@ -646,7 +648,7 @@ export function WorkspaceQuizzesSection({
                   max={12}
                   value={questionCount}
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="mt-2 w-full accent-foreground"
+                  className="mt-2 h-8 w-full accent-foreground"
                 />
               </div>
               <div>
@@ -657,7 +659,7 @@ export function WorkspaceQuizzesSection({
                   value={aiTitle}
                   onChange={(e) => setAiTitle(e.target.value)}
                   placeholder="Auto-titled if blank"
-                  className="h-9 text-xs"
+                  className="h-11 text-base sm:h-9 sm:text-xs"
                 />
               </div>
             </div>
@@ -926,7 +928,7 @@ export function WorkspaceQuizzesSection({
               </p>
             </div>
           ) : (
-            <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-0.5">
+            <div className="max-h-[220px] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[520px]">
               {quizzes.map((quiz) => {
                 const bestScore =
                   quiz.attempts.length > 0
@@ -1150,7 +1152,7 @@ export function WorkspaceQuizzesSection({
                         ) : null}
                       </div>
 
-                      <p className="mt-2 text-sm font-medium text-foreground">{q.prompt}</p>
+                      <p className="mt-2 break-words text-sm font-medium text-foreground">{q.prompt}</p>
 
                       <div className="mt-3">
                         {q.type === "mcq" || q.type === "true_false" ? (
@@ -1165,7 +1167,7 @@ export function WorkspaceQuizzesSection({
                                   onClick={() =>
                                     setAnswers((prev) => ({ ...prev, [idx]: opt }))
                                   }
-                                  className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                                  className={`min-h-11 touch-manipulation break-words rounded-xl border px-3.5 py-2.5 text-left text-xs transition sm:min-h-0 sm:px-3 sm:py-2 ${
                                     picked
                                       ? "border-foreground bg-foreground font-medium text-background"
                                       : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:bg-[var(--panel-hover)]"
@@ -1185,7 +1187,7 @@ export function WorkspaceQuizzesSection({
                                   key={pair.left}
                                   className="grid items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2.5 sm:grid-cols-2"
                                 >
-                                  <span className="text-xs font-medium text-foreground">
+                                  <span className="break-words text-xs font-medium text-foreground">
                                     {pair.left}
                                   </span>
                                   <select
@@ -1194,7 +1196,7 @@ export function WorkspaceQuizzesSection({
                                     onChange={(e) =>
                                       handleMatchChange(idx, pair.left, e.target.value, q.matchPairs!)
                                     }
-                                    className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2 text-xs text-foreground"
+                                    className="h-10 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-base text-foreground sm:h-8 sm:px-2 sm:text-xs"
                                   >
                                     <option value="">Choose match...</option>
                                     {rightOptions.map((r) => (
@@ -1215,7 +1217,7 @@ export function WorkspaceQuizzesSection({
                               setAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
                             }
                             placeholder="Fill in the blank..."
-                            className="h-9 text-xs"
+                            className="h-11 text-base sm:h-9 sm:text-xs"
                           />
                         ) : (
                           <Textarea
@@ -1226,21 +1228,21 @@ export function WorkspaceQuizzesSection({
                               setAnswers((prev) => ({ ...prev, [idx]: e.target.value }))
                             }
                             placeholder="Write your answer..."
-                            className="text-xs"
+                            className="text-base sm:text-xs"
                           />
                         )}
                       </div>
 
                       {res ? (
                         <div className="mt-3 space-y-2 border-t border-[var(--panel-divider)] pt-2.5 text-xs">
-                          <p className="text-foreground">
+                          <p className="break-words text-foreground">
                             <span className="font-semibold">Expected answer: </span>
                             {res.expected}
                           </p>
                           {!res.correct ? (
                             <div
                               data-testid={`workspace-quiz-mistake-explanation-${idx}`}
-                              className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 leading-relaxed text-foreground"
+                              className="break-words rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 leading-relaxed text-foreground"
                             >
                               <span className="font-semibold">Mistake explanation: </span>
                               {buildMistakeExplanationSummary({
@@ -1252,7 +1254,7 @@ export function WorkspaceQuizzesSection({
                               })}
                             </div>
                           ) : res.explanation || q.explanation ? (
-                            <p className="text-muted">
+                            <p className="break-words text-muted">
                               <span className="font-semibold text-foreground">Explanation: </span>
                               {res.explanation || q.explanation}
                             </p>
@@ -1274,6 +1276,7 @@ export function WorkspaceQuizzesSection({
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleSubmitAttempt()}
+                    className="h-11 w-full sm:h-10 sm:w-auto"
                   >
                     {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                     Submit &amp; Grade Quiz

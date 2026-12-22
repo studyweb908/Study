@@ -39,7 +39,7 @@ export function LogoutConfirmModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: "easeOut" }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/50 p-3.5 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="logout-confirm-title"
@@ -53,21 +53,21 @@ export function LogoutConfirmModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-md overflow-hidden rounded-[24px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
+            className="my-auto w-full max-w-md overflow-hidden rounded-[24px] border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--panel-divider)] px-6 py-4">
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-5 py-4 sm:gap-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300">
                   <LogOut className="h-5 w-5" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <h2
                     id="logout-confirm-title"
                     className="text-base font-semibold tracking-tight text-foreground"
                   >
                     Do you want to sign out?
                   </h2>
-                  <p className="mt-0.5 text-xs text-muted">
+                  <p className="mt-0.5 truncate text-xs text-muted">
                     {userEmail
                       ? `Signed in as ${userEmail}`
                       : "You can sign back in anytime."}
@@ -78,20 +78,20 @@ export function LogoutConfirmModal({
                 type="button"
                 onClick={onCancel}
                 aria-label="Close sign out confirmation"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:text-foreground"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:text-foreground sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="px-6 py-4">
+            <div className="px-5 py-4 sm:px-6">
               <p className="text-sm leading-relaxed text-muted">
                 Your saved workspaces, study planner blocks, quizzes, and navigation
                 preferences remain safely stored in your account.
               </p>
             </div>
 
-            <div className="flex flex-col-reverse gap-2 border-t border-[var(--panel-divider)] bg-[var(--background)]/70 px-6 py-3.5 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-2 border-t border-[var(--panel-divider)] bg-[var(--background)]/70 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
               <Button
                 type="button"
                 variant="outline"

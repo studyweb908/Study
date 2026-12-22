@@ -57,10 +57,14 @@ export default function PlannerTodayPage() {
       }
     >
       <div className="space-y-4 pb-2">
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
-        <GlassCard className="p-4">
+        {error ? (
+          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </div>
+        ) : null}
+        <GlassCard className="p-4 sm:p-5">
           <PlannerSubNav />
-          <div className="mb-4 space-y-3 border-b border-white/5 pb-4">
+          <div className="mb-4 space-y-3 border-b border-[var(--panel-divider)] pb-4">
             <div>
               <h2 className="text-sm font-medium">All tasks today</h2>
               <p className="mt-0.5 text-xs text-muted">

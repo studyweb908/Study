@@ -598,7 +598,7 @@ export function WorkspaceOverviewSection({
                 onChange={(e) => setPasteTitle(e.target.value)}
                 placeholder="Note title (optional — AI names it if blank)"
                 disabled={savingPaste}
-                className="min-h-10"
+                className="min-h-11 sm:min-h-10"
               />
               <Textarea
                 rows={4}
@@ -610,7 +610,7 @@ export function WorkspaceOverviewSection({
               <div className="flex justify-end">
                 <Button
                   type="submit"
-                  className="min-h-10"
+                  className="min-h-11 w-full sm:min-h-10 sm:w-auto"
                   disabled={savingPaste || pasteContent.trim().length < 20}
                 >
                   {savingPaste ? (
@@ -632,7 +632,7 @@ export function WorkspaceOverviewSection({
       </section>
 
       {/* Quick Access Module Cards — 2x2 Grid on Mobile, 4 Columns on Desktop */}
-      <section aria-label="Workspace quick tools" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Workspace quick tools" className="grid grid-cols-1 gap-2.5 min-[340px]:grid-cols-2 sm:gap-3 lg:grid-cols-4">
         {quickTools.map((tool) => {
           const Icon = tool.icon;
           return (
@@ -640,7 +640,7 @@ export function WorkspaceOverviewSection({
               key={tool.section}
               type="button"
               onClick={() => onNavigate(tool.section)}
-              className="glass-card group flex min-w-0 flex-col items-start justify-between rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primary)]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-5"
+              className="glass-card group flex min-h-[96px] min-w-0 flex-col items-start justify-between rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--primary)]/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-5"
             >
               <div className="flex w-full items-center justify-between gap-2">
                 <span
@@ -784,7 +784,7 @@ export function WorkspaceOverviewSection({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 text-xs"
+                className="h-9 text-xs sm:h-8"
                 onClick={() => onNavigate("summaries", latestSummary.id)}
               >
                 Open Summaries ({summaries.length})
@@ -927,7 +927,7 @@ export function WorkspaceOverviewSection({
                 type="button"
                 aria-label="Dismiss study pack banner"
                 onClick={() => setStudyPackResult(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -977,14 +977,14 @@ export function WorkspaceOverviewSection({
                             disabled={renamingNote}
                             autoFocus
                             maxLength={160}
-                            className="h-8 min-w-0 flex-1 text-sm"
+                            className="h-10 min-w-0 flex-1 text-base sm:h-8 sm:text-sm"
                           />
                           <button
                             type="submit"
                             aria-label="Save material name"
                             data-testid={`save-rename-material-${note.id}`}
                             disabled={renamingNote || !editingNoteTitle.trim()}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50 sm:h-8 sm:w-8"
                           >
                             {renamingNote ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -998,7 +998,7 @@ export function WorkspaceOverviewSection({
                             data-testid={`cancel-rename-material-${note.id}`}
                             disabled={renamingNote}
                             onClick={cancelRenameNote}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:text-foreground disabled:opacity-50"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:text-foreground disabled:opacity-50 sm:h-8 sm:w-8"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -1010,7 +1010,7 @@ export function WorkspaceOverviewSection({
                             <button
                               type="button"
                               onClick={() => setViewingNoteId(note.id)}
-                              className="truncate text-left text-sm font-semibold text-foreground transition hover:text-[var(--primary)]"
+                              className="min-h-9 truncate text-left text-sm font-semibold text-foreground transition hover:text-[var(--primary)] sm:min-h-0"
                             >
                               {note.title}
                             </button>
@@ -1032,7 +1032,7 @@ export function WorkspaceOverviewSection({
                               title="Rename material"
                               data-testid={`rename-material-${note.id}`}
                               onClick={() => startRenameNote(note.id, note.title)}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -1040,7 +1040,7 @@ export function WorkspaceOverviewSection({
                               type="button"
                               aria-label={`Delete ${note.title}`}
                               onClick={() => handleDeleteNote(note.id, note.title)}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300 sm:h-8 sm:w-8"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1049,7 +1049,7 @@ export function WorkspaceOverviewSection({
                       )}
                     </div>
 
-                    <p className="mt-2 line-clamp-3 font-mono text-xs leading-relaxed text-muted">
+                    <p className="mt-2 line-clamp-3 break-words font-mono text-xs leading-relaxed text-muted">
                       {note.content || "Material content ready."}
                     </p>
                   </div>
@@ -1067,14 +1067,14 @@ export function WorkspaceOverviewSection({
                       </span>
                       <span className="shrink-0 tabular-nums">&middot; {formatRelativeTime(note.updatedAt)}</span>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto">
                       <Button
                         type="button"
                         size="sm"
                         variant="secondary"
                         data-testid={`view-material-${note.id}`}
                         onClick={() => setViewingNoteId(note.id)}
-                        className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+                        className="h-10 flex-1 gap-1.5 px-2.5 text-xs sm:h-8 sm:flex-none"
                       >
                         <Eye className="h-3.5 w-3.5 text-[var(--primary)]" />
                         View &amp; Highlight
@@ -1086,7 +1086,7 @@ export function WorkspaceOverviewSection({
                         data-testid={`generate-study-pack-${note.id}`}
                         disabled={generatingPackNoteId !== null || generatingType !== null}
                         onClick={() => void handleGenerateStudyPack(note.id, note.title)}
-                        className="h-8 shrink-0 gap-1.5 px-2.5 text-xs"
+                        className="h-10 flex-1 gap-1.5 px-2.5 text-xs sm:h-8 sm:flex-none"
                       >
                         {generatingPackNoteId === note.id ? (
                           <>

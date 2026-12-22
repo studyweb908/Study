@@ -45,27 +45,27 @@ const PRINCIPLES = [
 export default function AboutPage() {
   return (
     <PublicShell>
-      <section className="px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-medium text-muted">
             About StudyWeb &middot; {STUDYWEB_BRAND.tagline}
           </p>
-          <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
             Purpose-Built for Students Who Want to Learn Deeper
           </h1>
-          <p className="mt-5 max-w-3xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-4 max-w-3xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
             {STUDYWEB_BRAND.description}
           </p>
         </div>
       </section>
 
-      <section className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
-          <article className="glass-panel rounded-2xl p-7 sm:p-8">
+      <section className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        <div className="mx-auto grid max-w-5xl gap-5 sm:gap-6 md:grid-cols-2">
+          <article className="glass-panel rounded-2xl p-5 sm:p-8">
             <p className="text-xs font-semibold tracking-wide text-muted">
               Our Mission
             </p>
-            <h2 className="mt-3 text-2xl font-bold leading-snug text-foreground">
+            <h2 className="mt-3 text-xl font-bold leading-snug text-foreground sm:text-2xl">
               Make intelligent, organized, and effective learning accessible to
               every student.
             </h2>
@@ -76,11 +76,11 @@ export default function AboutPage() {
             </p>
           </article>
 
-          <article className="glass-panel rounded-2xl p-7 sm:p-8">
+          <article className="glass-panel rounded-2xl p-5 sm:p-8">
             <p className="text-xs font-semibold tracking-wide text-muted">
               Our Vision
             </p>
-            <h2 className="mt-3 text-2xl font-bold leading-snug text-foreground">
+            <h2 className="mt-3 text-xl font-bold leading-snug text-foreground sm:text-2xl">
               Create a connected learning environment where students can
               understand more, achieve more, and take control of their
               education.
@@ -93,17 +93,17 @@ export default function AboutPage() {
           </article>
         </div>
 
-        <div className="mx-auto mt-14 max-w-5xl">
+        <div className="mx-auto mt-12 max-w-5xl sm:mt-14">
           <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             Our Commitment to AI-Assisted Education
           </h2>
-          <div className="mt-6 grid gap-6 md:grid-cols-3">
+          <div className="mt-6 grid gap-5 sm:gap-6 md:grid-cols-3">
             {PRINCIPLES.map((item) => {
               const Icon = item.icon;
               return (
                 <article
                   key={item.title}
-                  className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-6"
+                  className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-5 sm:p-6"
                 >
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground">
                     <Icon className="h-5 w-5" />
@@ -119,7 +119,7 @@ export default function AboutPage() {
             })}
           </div>
 
-          <div className="glass-panel mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8">
+          <div className="glass-panel mt-10 flex flex-col items-stretch justify-between gap-5 rounded-2xl p-5 sm:mt-12 sm:flex-row sm:items-center sm:gap-6 sm:p-8">
             <div>
               <h2 className="text-xl font-bold text-foreground">
                 Start building your study workspace today
@@ -129,17 +129,17 @@ export default function AboutPage() {
                 StudyWeb.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href="/signup"
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 sm:w-auto"
               >
                 Get Started Free
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/contact"
-                className="inline-flex h-11 items-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)] sm:w-auto"
               >
                 Contact Us
               </Link>

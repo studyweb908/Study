@@ -330,6 +330,7 @@ export function WorkspaceMindMapsSection({
               size="sm"
               variant={creatorMode === "ai" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "ai" ? "closed" : "ai")}
+              className="h-10 sm:h-8"
             >
               <Sparkles className="h-3.5 w-3.5" /> AI Mind Map
             </Button>
@@ -338,6 +339,7 @@ export function WorkspaceMindMapsSection({
               size="sm"
               variant={creatorMode === "manual" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "manual" ? "closed" : "manual")}
+              className="h-10 sm:h-8"
             >
               <Plus className="h-3.5 w-3.5" /> Blank Mind Map
             </Button>
@@ -358,7 +360,7 @@ export function WorkspaceMindMapsSection({
                   key={src.id}
                   type="button"
                   onClick={() => setSourceKind(src.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0 ${
                     sourceKind === src.id
                       ? "border-foreground bg-foreground text-background"
                       : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -385,7 +387,7 @@ export function WorkspaceMindMapsSection({
                             prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
                           )
                         }
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                        className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
                           checked
                             ? "border-foreground/40 bg-[var(--surface-solid)] font-medium text-foreground"
                             : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
@@ -413,7 +415,7 @@ export function WorkspaceMindMapsSection({
                 <select
                   value={selectedSummaryId}
                   onChange={(e) => setSelectedSummaryId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground"
+                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-10 sm:text-xs"
                 >
                   {summaries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -431,14 +433,14 @@ export function WorkspaceMindMapsSection({
               />
             )}
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <Input
                 value={aiTitle}
                 onChange={(e) => setAiTitle(e.target.value)}
                 placeholder="Optional mind map title"
-                className="h-9 max-w-xs text-xs"
+                className="h-11 w-full text-base sm:h-9 sm:max-w-xs sm:text-xs"
               />
-              <Button type="button" disabled={generating} onClick={() => void handleGenerateAi()}>
+              <Button type="button" disabled={generating} onClick={() => void handleGenerateAi()} className="h-11 w-full sm:h-10 sm:w-auto">
                 {generating ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" /> Generating...
@@ -472,17 +474,17 @@ export function WorkspaceMindMapsSection({
         ) : null}
 
         {creatorMode === "manual" ? (
-          <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--panel-divider)] pt-4">
-            <div className="min-w-[180px] flex-1">
+          <div className="mt-4 flex flex-col gap-3 border-t border-[var(--panel-divider)] pt-4 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="w-full sm:min-w-[180px] sm:flex-1">
               <label className="mb-1 block text-xs font-medium text-muted">Mind Map Title</label>
               <Input
                 value={manualTitle}
                 onChange={(e) => setManualTitle(e.target.value)}
                 placeholder="e.g. Neural Networks Overview"
-                className="h-9 text-xs"
+                className="h-11 text-base sm:h-9 sm:text-xs"
               />
             </div>
-            <div className="min-w-[180px] flex-1">
+            <div className="w-full sm:min-w-[180px] sm:flex-1">
               <label className="mb-1 block text-xs font-medium text-muted">
                 Central Root Topic
               </label>
@@ -490,10 +492,10 @@ export function WorkspaceMindMapsSection({
                 value={manualRoot}
                 onChange={(e) => setManualRoot(e.target.value)}
                 placeholder="Defaults to title"
-                className="h-9 text-xs"
+                className="h-11 text-base sm:h-9 sm:text-xs"
               />
             </div>
-            <Button type="button" disabled={creatingManual} onClick={() => void handleCreateManual()}>
+            <Button type="button" disabled={creatingManual} onClick={() => void handleCreateManual()} className="h-11 w-full sm:h-10 sm:w-auto">
               {creatingManual ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Create
             </Button>
@@ -509,7 +511,7 @@ export function WorkspaceMindMapsSection({
               key={m.id}
               type="button"
               onClick={() => setActiveMapId(m.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+              className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition sm:min-h-0 ${
                 activeMap?.id === m.id
                   ? "border-foreground bg-foreground text-background"
                   : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:bg-[var(--panel-hover)]"
@@ -576,7 +578,7 @@ export function WorkspaceMindMapsSection({
               </div>
             </div>
 
-            <div className="h-[420px] min-w-0 sm:h-[480px]">
+            <div className="h-[340px] min-w-0 sm:h-[480px]">
               <MindMapCanvas
                 map={canvasRecord}
                 selectedId={selectedNode?.id || null}
@@ -593,7 +595,7 @@ export function WorkspaceMindMapsSection({
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Node Inspector
                   </h3>
-                  <Button type="button" size="sm" variant="outline" onClick={handleAddChildNode}>
+                  <Button type="button" size="sm" variant="outline" onClick={handleAddChildNode} className="h-9 sm:h-8">
                     <Plus className="h-3 w-3" /> Add Child
                   </Button>
                 </div>
@@ -603,7 +605,7 @@ export function WorkspaceMindMapsSection({
                   <Input
                     value={selectedNode.label}
                     onChange={(e) => updateSelectedNode({ label: e.target.value })}
-                    className="h-9 text-xs"
+                    className="h-10 text-base sm:h-9 sm:text-xs"
                   />
                 </div>
 
@@ -616,7 +618,7 @@ export function WorkspaceMindMapsSection({
                     value={selectedNode.detail || ""}
                     onChange={(e) => updateSelectedNode({ detail: e.target.value })}
                     placeholder="Key definition or note for this concept..."
-                    className="text-xs"
+                    className="text-base sm:text-xs"
                   />
                 </div>
 
@@ -628,7 +630,7 @@ export function WorkspaceMindMapsSection({
                     <select
                       value={selectedNode.parentId}
                       onChange={(e) => updateSelectedNode({ parentId: e.target.value })}
-                      className="h-9 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground"
+                      className="h-10 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-base text-foreground sm:h-9 sm:text-xs"
                     >
                       {validParentsForSelected.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -647,7 +649,7 @@ export function WorkspaceMindMapsSection({
                     size="sm"
                     variant="ghost"
                     onClick={handleDeleteNode}
-                    className="w-full justify-center text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400"
+                    className="h-10 w-full justify-center text-red-600 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 sm:h-8"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Remove Node &amp; Children
                   </Button>

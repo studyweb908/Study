@@ -47,15 +47,15 @@ export function WelcomeHero({
 
   return (
     <section aria-label="Welcome back" data-testid="welcome-hero">
-      <GlassCard className="glass-stage relative overflow-hidden p-5 sm:p-8">
+      <GlassCard className="glass-stage relative overflow-hidden p-4 sm:p-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-55 blur-3xl"
           style={{ background: "var(--orb-1)" }}
         />
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
-          <div className="min-w-0 max-w-2xl space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+        <div className="relative z-10 flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+          <div className="min-w-0 max-w-2xl space-y-2.5 sm:space-y-3">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-muted sm:gap-x-2.5 sm:tracking-[0.12em]">
               <span className="text-[var(--primary)]">{greeting}</span>
               <span aria-hidden="true">&middot;</span>
               <span>{formattedDate}</span>
@@ -69,12 +69,12 @@ export function WelcomeHero({
               </span>
             </div>
 
-            <h2 className="font-display text-balance text-3xl font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="font-display text-balance break-words text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground min-[375px]:text-3xl sm:text-4xl">
               Welcome back,{" "}
               <em className="italic text-[var(--primary)]">{firstName}</em>
             </h2>
 
-            <p className="max-w-xl text-sm leading-relaxed text-muted sm:text-[15px]">
+            <p className="max-w-xl break-words text-sm leading-relaxed text-muted sm:text-[15px]">
               {summaryLine}
             </p>
           </div>
@@ -106,32 +106,32 @@ export function WelcomeHero({
           </div>
         </div>
 
-        <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-[var(--panel-divider)] pt-5 sm:gap-6">
-          <div>
-            <dt className="text-[11px] font-medium text-muted">Study Streak</dt>
-            <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
+        <dl className="mt-5 grid grid-cols-3 gap-2.5 border-t border-[var(--panel-divider)] pt-4 sm:mt-6 sm:gap-6 sm:pt-5">
+          <div className="min-w-0">
+            <dt className="truncate text-[11px] font-medium text-muted">Study Streak</dt>
+            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
               {currentStreak}
-              <span className="ml-1 text-xs font-medium text-muted">
+              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
                 {currentStreak === 1 ? "day" : "days"}
               </span>
             </dd>
           </div>
-          <div className="border-l border-[var(--panel-divider)] pl-3 sm:pl-6">
-            <dt className="text-[11px] font-medium text-muted">
-              Completed Today
+          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-2.5 sm:pl-6">
+            <dt className="truncate text-[11px] font-medium text-muted">
+              Done Today
             </dt>
-            <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
+            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
               {doneCount}
-              <span className="ml-1 text-xs font-medium text-muted">
+              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
                 / {totalTasksCount}
               </span>
             </dd>
           </div>
-          <div className="border-l border-[var(--panel-divider)] pl-3 sm:pl-6">
-            <dt className="text-[11px] font-medium text-muted">Remaining</dt>
-            <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-foreground sm:text-2xl">
+          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-2.5 sm:pl-6">
+            <dt className="truncate text-[11px] font-medium text-muted">Remaining</dt>
+            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
               {pendingCount}
-              <span className="ml-1 text-xs font-medium text-muted">
+              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
                 {pendingCount === 1 ? "block" : "blocks"}
               </span>
             </dd>

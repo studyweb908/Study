@@ -82,7 +82,7 @@ export function MobileBottomNav() {
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--bottom-bar-border)] glass-bottom-bar pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center gap-0.5 px-1.5">
+      <div className="mx-auto grid h-[60px] max-w-lg grid-cols-5 items-center gap-0.5 px-1">
         {items.map((item, idx) => {
           const active = isRouteActive(pathname, item.href);
           const Icon = item.icon;
@@ -97,7 +97,7 @@ export function MobileBottomNav() {
               onPointerDown={() => warmRoute(item.href)}
               onMouseEnter={() => warmRoute(item.href)}
               className={cn(
-                "relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] leading-none transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                "relative flex min-h-[46px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[11px]",
                 active
                   ? "bg-[var(--section-tint)] font-semibold text-[var(--primary)]"
                   : "font-medium text-muted hover:text-foreground"
@@ -105,7 +105,7 @@ export function MobileBottomNav() {
             >
               <Icon
                 aria-hidden="true"
-                className="h-[19px] w-[19px] shrink-0"
+                className="h-[18px] w-[18px] shrink-0"
                 strokeWidth={active ? 2.2 : 1.85}
               />
               <span className="max-w-full truncate">{item.label}</span>

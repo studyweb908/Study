@@ -116,13 +116,13 @@ export function QuickLaunchReset({
       className="grid gap-4 lg:grid-cols-12"
       data-testid="quick-launch-reset-section"
     >
-      <GlassCard className="p-5 sm:p-6 lg:col-span-7">
+      <GlassCard className="p-4 sm:p-6 lg:col-span-7">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
               <Zap className="h-4 w-4" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-foreground">Quick Launch</h2>
               <p className="text-xs text-muted">
                 Jump directly into any study workflow
@@ -133,14 +133,14 @@ export function QuickLaunchReset({
           <Link
             href="/summariser"
             prefetch={false}
-            className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-teal-700 transition hover:opacity-80 dark:text-teal-300"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-teal-700 transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] dark:text-teal-300"
           >
             <BookOpen className="h-3.5 w-3.5" />
             Summariser
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 min-[340px]:grid-cols-2 lg:grid-cols-3">
           {QUICK_LAUNCH_ITEMS.map((item) => {
             const Icon = item.icon;
             const theme = SECTION_THEMES[item.sectionId];
@@ -149,7 +149,7 @@ export function QuickLaunchReset({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className="group flex flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3.5 transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[var(--section-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="group flex min-h-[104px] flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3.5 transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[var(--section-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]">
@@ -169,14 +169,14 @@ export function QuickLaunchReset({
         </div>
       </GlassCard>
 
-      <GlassCard className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-5">
+      <GlassCard className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5">
         <div>
           <div className="mb-4 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/12 text-slate-700 dark:border-slate-400/25 dark:bg-slate-400/15 dark:text-slate-300">
                 <History className="h-4 w-4" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground">
                   Recent &amp; Reset
                 </h2>
@@ -189,7 +189,7 @@ export function QuickLaunchReset({
             <Link
               href="/activity"
               prefetch={false}
-              className="whitespace-nowrap text-xs font-semibold text-[var(--primary)] transition hover:opacity-80"
+              className="inline-flex min-h-10 shrink-0 items-center rounded-lg px-2 text-xs font-semibold text-[var(--primary)] transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             >
               All activity
             </Link>
@@ -221,15 +221,16 @@ export function QuickLaunchReset({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3.5">
           {confirmingReset ? (
-            <div className="flex w-full items-center justify-between gap-2">
+            <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-xs text-muted">Clear recent activity log?</span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
                   disabled={resetting}
                   onClick={() => setConfirmingReset(false)}
+                  className="h-10 sm:h-8"
                 >
                   Cancel
                 </Button>
@@ -239,6 +240,7 @@ export function QuickLaunchReset({
                   variant="danger"
                   disabled={resetting}
                   onClick={() => void handleConfirmReset()}
+                  className="h-10 sm:h-8"
                 >
                   {resetting ? "Resetting..." : "Confirm reset"}
                 </Button>
@@ -249,7 +251,7 @@ export function QuickLaunchReset({
               <button
                 type="button"
                 onClick={onResetView}
-                className="text-xs font-medium text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="inline-flex min-h-10 items-center rounded-lg px-2 text-xs font-medium text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 Reset calendar to today
               </button>
@@ -259,7 +261,7 @@ export function QuickLaunchReset({
                 variant="outline"
                 disabled={recentActivity.length === 0}
                 onClick={() => setConfirmingReset(true)}
-                className="whitespace-nowrap"
+                className="h-10 whitespace-nowrap sm:h-8"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset recent

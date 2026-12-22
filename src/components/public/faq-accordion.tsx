@@ -39,14 +39,14 @@ export function FaqAccordion({
     <div>
       {showFilters ? (
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none sm:flex-wrap sm:overflow-visible sm:pb-0">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
                 className={cn(
-                  "h-10 whitespace-nowrap rounded-xl border px-4 text-sm font-medium transition-colors",
+                  "min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-3.5 text-sm font-medium transition-colors sm:min-h-10 sm:px-4",
                   category === cat
                     ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                     : "border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground hover:bg-[var(--panel-hover)]"
@@ -68,14 +68,14 @@ export function FaqAccordion({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search questions..."
-              className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:h-10 sm:text-sm"
             />
           </div>
         </div>
       ) : null}
 
       {filtered.length === 0 ? (
-        <div className="glass-panel rounded-2xl p-8 text-center">
+        <div className="glass-panel rounded-2xl p-6 text-center sm:p-8">
           <p className="text-sm font-medium text-foreground">
             No questions match &ldquo;{query}&rdquo;.
           </p>
@@ -95,7 +95,7 @@ export function FaqAccordion({
                     aria-expanded={expanded}
                     aria-controls={`faq-panel-${item.id}`}
                     onClick={() => setOpenId(expanded ? null : item.id)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-base font-semibold text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)] sm:px-6 sm:py-5"
+                    className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-4 text-left text-base font-semibold text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)] sm:px-6 sm:py-5"
                   >
                     <span>{item.question}</span>
                     <ChevronDown

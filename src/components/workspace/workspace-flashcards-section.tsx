@@ -354,6 +354,7 @@ export function WorkspaceFlashcardsSection({
               size="sm"
               variant={creatorMode === "ai" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "ai" ? "closed" : "ai")}
+              className="h-10 sm:h-8"
             >
               <Sparkles className="h-3.5 w-3.5" /> AI Generate Deck
             </Button>
@@ -362,6 +363,7 @@ export function WorkspaceFlashcardsSection({
               size="sm"
               variant={creatorMode === "manual" ? "default" : "outline"}
               onClick={() => setCreatorMode(creatorMode === "manual" ? "closed" : "manual")}
+              className="h-10 sm:h-8"
             >
               <Plus className="h-3.5 w-3.5" /> New Manual Deck
             </Button>
@@ -382,7 +384,7 @@ export function WorkspaceFlashcardsSection({
                   key={src.id}
                   type="button"
                   onClick={() => setSourceKind(src.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0 ${
                     sourceKind === src.id
                       ? "border-foreground bg-foreground text-background"
                       : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -409,7 +411,7 @@ export function WorkspaceFlashcardsSection({
                             prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
                           )
                         }
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                        className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
                           checked
                             ? "border-foreground/40 bg-[var(--surface-solid)] font-medium text-foreground"
                             : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
@@ -437,7 +439,7 @@ export function WorkspaceFlashcardsSection({
                 <select
                   value={selectedSummaryId}
                   onChange={(e) => setSelectedSummaryId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground"
+                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-10 sm:text-xs"
                 >
                   {summaries.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -464,7 +466,7 @@ export function WorkspaceFlashcardsSection({
                   value={deckNameInput}
                   onChange={(e) => setDeckNameInput(e.target.value)}
                   placeholder="Auto-named if blank"
-                  className="h-9 text-xs"
+                  className="h-11 text-base sm:h-9 sm:text-xs"
                 />
               </div>
               <div>
@@ -477,12 +479,12 @@ export function WorkspaceFlashcardsSection({
                   max={16}
                   value={cardCount}
                   onChange={(e) => setCardCount(Number(e.target.value))}
-                  className="mt-2 w-full accent-foreground"
+                  className="mt-2 h-8 w-full accent-foreground"
                 />
               </div>
             </div>
 
-            <Button type="button" disabled={generating} onClick={() => void handleGenerate()}>
+            <Button type="button" disabled={generating} onClick={() => void handleGenerate()} className="h-11 w-full sm:h-10 sm:w-auto">
               {generating ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" /> Generating Flashcards...
@@ -601,7 +603,7 @@ export function WorkspaceFlashcardsSection({
               </p>
             </div>
           ) : (
-            <div className="max-h-[480px] space-y-1.5 overflow-y-auto pr-0.5">
+            <div className="max-h-[220px] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[480px]">
               {decks.map((deck) => {
                 const known = deck.cards.filter((c) => c.status === "known").length;
                 const pct = deck.cards.length ? Math.round((known / deck.cards.length) * 100) : 0;
@@ -758,8 +760,8 @@ export function WorkspaceFlashcardsSection({
                       : ""}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="inline-flex rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5">
+                <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+                  <div className="inline-flex w-full rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 sm:w-auto">
                     <button
                       type="button"
                       data-testid="workspace-flashcards-queue-due"
@@ -769,7 +771,7 @@ export function WorkspaceFlashcardsSection({
                         setFlipped(false);
                         setShuffledOrder(null);
                       }}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      className={`min-h-9 flex-1 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:flex-none ${
                         queueMode === "due"
                           ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                           : "text-muted hover:text-foreground"
@@ -786,7 +788,7 @@ export function WorkspaceFlashcardsSection({
                         setFlipped(false);
                         setShuffledOrder(null);
                       }}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      className={`min-h-9 flex-1 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:flex-none ${
                         queueMode === "all"
                           ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                           : "text-muted hover:text-foreground"
@@ -795,10 +797,10 @@ export function WorkspaceFlashcardsSection({
                       All ({activeDeck.cards.length})
                     </button>
                   </div>
-                  <Button type="button" size="sm" variant="outline" onClick={handleShuffle}>
+                  <Button type="button" size="sm" variant="outline" onClick={handleShuffle} className="h-9 flex-1 sm:h-8 sm:flex-none">
                     <Shuffle className="h-3.5 w-3.5" /> Shuffle
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={openEditDeck}>
+                  <Button type="button" size="sm" variant="outline" onClick={openEditDeck} className="h-9 flex-1 sm:h-8 sm:flex-none">
                     <Edit3 className="h-3.5 w-3.5" /> Edit Cards
                   </Button>
                   <Button
@@ -806,8 +808,9 @@ export function WorkspaceFlashcardsSection({
                     size="sm"
                     variant="ghost"
                     onClick={() => setConfirmDelete(activeDeck)}
-                    className="text-muted hover:text-red-600 dark:hover:text-red-400"
+                    className="h-9 w-9 p-0 text-muted hover:text-red-600 dark:hover:text-red-400 sm:h-8 sm:w-8"
                     title="Delete deck"
+                    aria-label="Delete deck"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -826,8 +829,8 @@ export function WorkspaceFlashcardsSection({
                     deckName={activeDeck.name}
                   />
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-col gap-2.5 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center">
                       <Button
                         type="button"
                         size="sm"
@@ -839,6 +842,7 @@ export function WorkspaceFlashcardsSection({
                             prev === 0 ? orderedCards.length - 1 : prev - 1
                           );
                         }}
+                        className="h-10 sm:h-8"
                       >
                         <ChevronLeft className="h-4 w-4" /> Prev
                       </Button>
@@ -847,6 +851,7 @@ export function WorkspaceFlashcardsSection({
                         size="sm"
                         variant="outline"
                         onClick={() => setFlipped((f) => !f)}
+                        className="h-10 sm:h-8"
                       >
                         <RotateCw className="h-3.5 w-3.5" /> Flip
                       </Button>
@@ -859,19 +864,20 @@ export function WorkspaceFlashcardsSection({
                           setFlipped(false);
                           setCardIndex((prev) => (prev + 1) % orderedCards.length);
                         }}
+                        className="h-10 sm:h-8"
                       >
                         Next <ChevronRight className="h-4 w-4" />
                       </Button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
                         disabled={reviewing}
                         onClick={() => void handleRateCard("difficult")}
-                        className="border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                        className="h-11 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300 sm:h-8"
                       >
                         Needs Review
                       </Button>
@@ -880,6 +886,7 @@ export function WorkspaceFlashcardsSection({
                         size="sm"
                         disabled={reviewing}
                         onClick={() => void handleRateCard("known")}
+                        className="h-11 sm:h-8"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" /> Mark Known
                       </Button>

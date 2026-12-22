@@ -74,23 +74,23 @@ export function WorkspaceHistorySection({
           </p>
         </div>
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter history..."
-            className="h-9 pl-8 text-xs"
+            className="h-11 pl-9 text-base sm:h-9 sm:pl-8 sm:text-xs"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {FILTER_OPTIONS.map((opt) => (
           <button
             key={opt.value}
             type="button"
             onClick={() => setResourceFilter(opt.value)}
-            className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+            className={`min-h-9 shrink-0 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
               resourceFilter === opt.value
                 ? "bg-foreground text-background"
                 : "bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -117,15 +117,15 @@ export function WorkspaceHistorySection({
             return (
               <li
                 key={entry.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3"
+                className="flex flex-col gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-solid)] text-foreground shadow-xs">
                     <Icon className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-foreground">{entry.action}</p>
-                    <p className="truncate text-sm text-foreground/90">{entry.title}</p>
+                    <p className="line-clamp-2 break-words [overflow-wrap:anywhere] text-sm text-foreground/90">{entry.title}</p>
                     <p className="mt-0.5 text-[11px] text-muted">
                       {formatRelativeTime(entry.createdAt)} · {formatShortDate(entry.createdAt)}
                     </p>
@@ -136,7 +136,7 @@ export function WorkspaceHistorySection({
                   <button
                     type="button"
                     onClick={() => onOpenResource(entry.resourceType, entry.resourceId)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                    className="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0 sm:w-auto"
                   >
                     Open
                     <ArrowUpRight className="h-3.5 w-3.5" />

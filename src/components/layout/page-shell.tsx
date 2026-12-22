@@ -44,7 +44,7 @@ export function PageShell({
     <div
       className={cn(
         "flex h-full min-h-0 w-full flex-col",
-        !scrollBody && "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0",
+        !scrollBody && "pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0",
         className
       )}
     >
@@ -54,12 +54,12 @@ export function PageShell({
           scrollBody
             ? "scrollbar-thin overflow-y-auto overscroll-contain"
             : "flex flex-col overflow-hidden",
-          inset && "px-4 py-3 sm:px-6 sm:py-4",
+          inset && "px-3 py-2.5 sm:px-6 sm:py-4",
           bodyClassName,
           scrollBody &&
             (inset
-              ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-4"
-              : "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0")
+              ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-4"
+              : "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0")
         )}
       >
         {children}

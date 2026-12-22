@@ -22,6 +22,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
 
   const root = useMemo(() => buildMindMapTree(map.nodes), [map.nodes]);
   const [selectedId, setSelectedId] = useState<string | null>(root?.id ?? null);
+  const [mobilePane, setMobilePane] = useState<"map" | "outline">("map");
 
   useEffect(() => {
     if (root && selectedId && !map.nodes.some((n) => n.id === selectedId)) {
@@ -56,10 +57,10 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
   return (
     <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto px-0.5 pb-2 lg:overflow-hidden sm:px-2">
       <header className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-[var(--panel-divider)] pb-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <Link
             href="/mind-maps"
-            className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground"
+            className="mb-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:mb-1.5 sm:min-h-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             All mind maps
@@ -80,13 +81,55 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
         </div>
       </header>
 
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_min(328px,32%)] lg:gap-5">
-        <section className="glass-panel flex h-[320px] min-w-0 flex-col overflow-hidden rounded-3xl sm:h-[380px] lg:h-auto lg:min-h-0">
-          <div className="flex items-center justify-between border-b border-[var(--panel-divider)] px-5 py-3">
+      <div
+        role="tablist"
+        aria-label="Mind map view"
+        className="mb-3 grid shrink-0 grid-cols-2 gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 lg:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "map"}
+          onClick={() => setMobilePane("map")}
+          className={cn(
+            "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+            mobilePane === "map"
+              ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+              : "text-muted hover:text-foreground"
+          )}
+        >
+          <GitBranch className="h-3.5 w-3.5" />
+          Concept map
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "outline"}
+          onClick={() => setMobilePane("outline")}
+          className={cn(
+            "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+            mobilePane === "outline"
+              ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+              : "text-muted hover:text-foreground"
+          )}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          Topics &amp; details
+        </button>
+      </div>
+
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_min(328px,32%)] lg:gap-5">
+        <section
+          className={cn(
+            "glass-panel min-h-[340px] min-w-0 flex-col overflow-hidden rounded-3xl sm:min-h-[400px] lg:flex lg:min-h-0",
+            mobilePane === "map" ? "flex flex-1" : "hidden"
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-5">
             <p className="text-sm font-semibold text-foreground">Concept map</p>
-            <p className="text-[11px] text-muted">Drag to pan · click any node to inspect</p>
+            <p className="text-[11px] text-muted">Drag to pan · tap any node to inspect</p>
           </div>
-          <div className="min-h-0 flex-1 p-3 sm:p-4">
+          <div className="min-h-0 flex-1 p-2.5 sm:p-4">
             <MindMapCanvas
               map={map}
               selectedId={selectedId}
@@ -96,8 +139,13 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
           </div>
         </section>
 
-        <aside className="flex min-w-0 flex-col gap-3.5 lg:min-h-0 lg:overflow-hidden">
-          <section className="glass-panel flex max-h-[320px] flex-col overflow-hidden rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
+        <aside
+          className={cn(
+            "min-w-0 flex-col gap-3.5 lg:flex lg:min-h-0 lg:overflow-hidden",
+            mobilePane === "outline" ? "flex flex-1" : "hidden"
+          )}
+        >
+          <section className="glass-panel flex max-h-[340px] flex-col overflow-hidden rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
             <div className="shrink-0 border-b border-[var(--panel-divider)] px-4 py-3">
               <p className="text-sm font-semibold text-foreground">Topics</p>
               <p className="text-[11px] text-muted">Structured outline of this map</p>
@@ -114,7 +162,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
             {selected ? (
               <>
                 <div className="mt-2 flex items-start justify-between gap-2">
-                  <h2 className="text-base font-semibold leading-snug text-foreground">
+                  <h2 className="break-words text-base font-semibold leading-snug text-foreground">
                     {selected.label}
                   </h2>
                   <span
@@ -128,7 +176,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                     {role}
                   </span>
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-foreground/85">
+                <p className="mt-2 break-words text-sm leading-relaxed text-foreground/85">
                   {selected.detail?.trim()
                     ? selected.detail
                     : role === "Central topic"
@@ -142,7 +190,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                     Parent:{" "}
                     <button
                       type="button"
-                      className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                      className="inline-flex min-h-9 items-center font-medium text-foreground underline underline-offset-4 hover:opacity-80 sm:min-h-0"
                       onClick={() => selected.parentId && setSelectedId(selected.parentId)}
                     >
                       {parentLabel}

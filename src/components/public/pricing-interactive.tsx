@@ -175,14 +175,14 @@ export function PricingInteractive({
           <div
             role="group"
             aria-label="Billing cycle"
-            className="inline-flex rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-1 shadow-sm"
+            className="grid w-full grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-1 shadow-sm sm:inline-flex sm:w-auto"
           >
             <button
               type="button"
               data-testid="billing-monthly"
               onClick={() => setCycle("monthly")}
               className={cn(
-                "rounded-lg px-4 py-2 text-sm font-semibold transition",
+                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition",
                 cycle === "monthly"
                   ? "bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
                   : "text-muted hover:text-foreground"
@@ -195,7 +195,7 @@ export function PricingInteractive({
               data-testid="billing-yearly"
               onClick={() => setCycle("yearly")}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition",
+                "flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition sm:px-4",
                 cycle === "yearly"
                   ? "bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
                   : "text-muted hover:text-foreground"
@@ -218,7 +218,7 @@ export function PricingInteractive({
       </ScrollReveal>
 
       {/* 3 Plan Cards */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-3">
         {tiers.map((tier, idx) => {
           const Icon = tier.icon;
           return (
@@ -226,7 +226,7 @@ export function PricingInteractive({
               <article
                 data-testid={`pricing-card-${tier.id}`}
                 className={cn(
-                  "glass-panel relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border p-7 transition duration-200 hover:-translate-y-0.5",
+                  "glass-panel relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 sm:p-7",
                   tier.borderClass
                 )}
               >
@@ -310,10 +310,10 @@ export function PricingInteractive({
         })}
       </div>
 
-      {/* Feature Comparison Table */}
+      {/* Feature Comparison Table (responsive cards on mobile, full table on md+) */}
       <ScrollReveal>
         <div className="glass-panel overflow-hidden rounded-2xl border border-[var(--panel-border)]">
-          <div className="border-b border-[var(--panel-divider)] px-6 py-5">
+          <div className="border-b border-[var(--panel-divider)] px-5 py-4 sm:px-6 sm:py-5">
             <h2 className="text-xl font-bold text-foreground">
               Compare Every StudyWeb Feature
             </h2>
@@ -321,7 +321,43 @@ export function PricingInteractive({
               Transparent breakdown of what is included in each plan.
             </p>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile stacked breakdown */}
+          <div className="divide-y divide-[var(--panel-divider)] md:hidden">
+            {COMPARISON_ROWS.map((row) => (
+              <div key={row.feature} className="space-y-2.5 p-4">
+                <p className="text-sm font-semibold text-foreground">
+                  {row.feature}
+                </p>
+                <div className="grid grid-cols-1 gap-1.5 min-[400px]:grid-cols-3">
+                  <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 px-3 py-2">
+                    <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      Free ($0)
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">{row.free}</p>
+                  </div>
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] px-3 py-2">
+                    <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      Pro ({proPrice}
+                      {periodSuffix})
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-foreground">
+                      {row.pro}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 px-3 py-2">
+                    <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                      Squad ({squadPrice}/mo)
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">{row.squad}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop comparison table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)]">

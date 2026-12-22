@@ -64,16 +64,16 @@ function MindMapListCard({
             e.stopPropagation();
             setMenuOpen((o) => !o);
           }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-sm backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-sm backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
         {menuOpen ? (
-          <div className="absolute right-0 top-full mt-1.5 min-w-[9.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
+          <div className="absolute right-0 top-full mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] p-1 shadow-xl backdrop-blur-xl">
             <button
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
+                "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition sm:min-h-8",
                 confirming
                   ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
                   : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
@@ -219,13 +219,13 @@ export default function MindMapsPage() {
                   Search maps
                 </label>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
                   <input
                     type="search"
                     placeholder="Filter by title…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15"
+                    className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:text-sm"
                   />
                 </div>
               </div>
@@ -243,7 +243,7 @@ export default function MindMapsPage() {
                       setError("");
                     }}
                     placeholder="Choose a workspace"
-                    triggerClassName="h-10 rounded-xl"
+                    triggerClassName="min-h-11 sm:min-h-10 rounded-xl"
                     testId="mindmaps-workspace-select"
                   />
                 </div>
@@ -323,7 +323,7 @@ export default function MindMapsPage() {
                   aria-label="Previous page"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -332,7 +332,7 @@ export default function MindMapsPage() {
                   aria-label="Next page"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>

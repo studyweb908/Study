@@ -39,10 +39,10 @@ export function SummaryOutput({ summary, format }: SummaryOutputProps) {
   }
 
   return (
-    <article className="scrollbar-thin h-full divide-y divide-[var(--panel-divider)] overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+    <article className="scrollbar-thin h-full divide-y divide-[var(--panel-divider)] overflow-y-auto break-words px-4 py-4 [overflow-wrap:anywhere] sm:px-6 sm:py-5">
       <header className="pb-4">
         <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Study brief</p>
-        <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">
+        <h2 className="mt-1 text-lg font-semibold tracking-tight text-foreground sm:text-xl">
           {summary.title || "Study summary"}
         </h2>
       </header>
@@ -66,10 +66,10 @@ export function SummaryOutput({ summary, format }: SummaryOutputProps) {
           <ol className="space-y-2.5">
             {summary.keyPoints.map((point, idx) => (
               <li key={point} className="flex gap-3 text-sm leading-relaxed text-foreground/90">
-                <span className="mt-0.5 font-mono text-xs font-medium tabular-nums text-muted">
+                <span className="mt-0.5 shrink-0 font-mono text-xs font-medium tabular-nums text-muted">
                   {String(idx + 1).padStart(2, "0")}
                 </span>
-                <span>{point}</span>
+                <span className="min-w-0 flex-1">{point}</span>
               </li>
             ))}
           </ol>

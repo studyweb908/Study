@@ -431,11 +431,11 @@ export function WorkspaceNotesSection({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search notes or tags..."
-              className="h-9 pl-8 text-xs"
+              className="h-11 pl-8 text-base sm:h-9 sm:text-xs"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {(
               [
                 { id: "all", label: "All" },
@@ -449,7 +449,7 @@ export function WorkspaceNotesSection({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:text-[11px] ${
                   filter === tab.id
                     ? "bg-foreground text-background"
                     : "bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -461,13 +461,13 @@ export function WorkspaceNotesSection({
           </div>
 
           {allTags.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Tag className="h-3 w-3 text-muted" />
               {selectedTag ? (
                 <button
                   type="button"
                   onClick={() => setSelectedTag("")}
-                  className="inline-flex items-center gap-1 rounded-md bg-foreground px-2 py-0.5 text-[11px] text-background"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-md bg-foreground px-2 py-0.5 text-xs text-background sm:min-h-0 sm:text-[11px]"
                 >
                   #{selectedTag}
                   <X className="h-2.5 w-2.5" />
@@ -478,7 +478,7 @@ export function WorkspaceNotesSection({
                     key={t}
                     type="button"
                     onClick={() => setSelectedTag(t)}
-                    className="rounded-md border border-[var(--panel-border)] px-2 py-0.5 text-[11px] text-muted hover:text-foreground"
+                    className="min-h-8 rounded-md border border-[var(--panel-border)] px-2 py-0.5 text-xs text-muted hover:text-foreground sm:min-h-0 sm:text-[11px]"
                   >
                     #{t}
                   </button>
@@ -487,7 +487,7 @@ export function WorkspaceNotesSection({
             </div>
           ) : null}
 
-          <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-[240px] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[520px]">
             {filteredNotes.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--panel-border)] px-3 py-8 text-center">
                 <FileText className="mx-auto h-6 w-6 text-muted" />
@@ -600,7 +600,8 @@ export function WorkspaceNotesSection({
                     type="button"
                     onClick={() => void handleToggleMeta({ pinned: !activeNote.pinned })}
                     title={activeNote.pinned ? "Unpin note" : "Pin note"}
-                    className={`rounded-lg border p-1.5 transition ${
+                    aria-label={activeNote.pinned ? "Unpin note" : "Pin note"}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition sm:h-8 sm:w-8 ${
                       activeNote.pinned
                         ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-400"
                         : "border-[var(--panel-border)] text-muted hover:text-foreground"
@@ -612,7 +613,8 @@ export function WorkspaceNotesSection({
                     type="button"
                     onClick={() => void handleToggleMeta({ favorite: !activeNote.favorite })}
                     title={activeNote.favorite ? "Remove from favorites" : "Favorite note"}
-                    className={`rounded-lg border p-1.5 transition ${
+                    aria-label={activeNote.favorite ? "Remove from favorites" : "Favorite note"}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition sm:h-8 sm:w-8 ${
                       activeNote.favorite
                         ? "border-amber-500/40 bg-amber-500/15 text-amber-500"
                         : "border-[var(--panel-border)] text-muted hover:text-foreground"
@@ -624,7 +626,8 @@ export function WorkspaceNotesSection({
                     type="button"
                     onClick={() => setConfirmDeleteNote(activeNote)}
                     title="Delete note"
-                    className="rounded-lg border border-[var(--panel-border)] p-1.5 text-muted transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400"
+                    aria-label="Delete note"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-muted transition hover:border-red-500/40 hover:text-red-600 dark:hover:text-red-400 sm:h-8 sm:w-8"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -665,27 +668,27 @@ export function WorkspaceNotesSection({
                         }
                       }}
                       placeholder="+ tag"
-                      className="w-20 rounded-md border border-[var(--panel-border)] bg-transparent px-2 py-0.5 text-[11px] text-foreground outline-none focus:border-foreground/40"
+                      className="h-8 w-24 rounded-md border border-[var(--panel-border)] bg-transparent px-2 py-0.5 text-base text-foreground outline-none focus:border-foreground/40 sm:h-auto sm:w-20 sm:text-[11px]"
                     />
                     {tagInput.trim() ? (
                       <button
                         type="button"
                         onClick={() => void handleAddTag()}
-                        className="rounded-md bg-foreground p-1 text-background"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-foreground text-background sm:h-auto sm:w-auto sm:p-1"
                         aria-label="Add tag"
                       >
-                        <Plus className="h-2.5 w-2.5" />
+                        <Plus className="h-3 w-3 sm:h-2.5 sm:w-2.5" />
                       </button>
                     ) : null}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-9 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                     onClick={() => onStudyFromNote("summaries", activeNote.id)}
                   >
                     <Sparkles className="h-3 w-3" /> Summarize
@@ -694,7 +697,7 @@ export function WorkspaceNotesSection({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-9 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                     onClick={() => onStudyFromNote("quizzes", activeNote.id)}
                   >
                     <HelpCircle className="h-3 w-3" /> Quiz
@@ -703,7 +706,7 @@ export function WorkspaceNotesSection({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-9 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                     onClick={() => onStudyFromNote("flashcards", activeNote.id)}
                   >
                     <Layers className="h-3 w-3" /> Flashcards
@@ -712,7 +715,7 @@ export function WorkspaceNotesSection({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 px-2 text-[11px]"
+                    className="h-9 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                     onClick={() => onStudyFromNote("mind-maps", activeNote.id)}
                   >
                     <GitBranch className="h-3 w-3" /> Mind Map
@@ -748,8 +751,9 @@ export function WorkspaceNotesSection({
                         key={tool.label}
                         type="button"
                         title={tool.label}
+                        aria-label={tool.label}
                         onClick={tool.onClick}
-                        className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
                       >
                         {iconComp({ className: "h-3.5 w-3.5" })}
                       </button>
@@ -763,9 +767,15 @@ export function WorkspaceNotesSection({
                       key={mode}
                       type="button"
                       onClick={() => setViewMode(mode)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium capitalize transition ${
+                      className={`items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition sm:px-2 sm:py-1 sm:text-[11px] ${
+                        mode === "split" ? "hidden md:inline-flex" : "inline-flex"
+                      } ${
+                        viewMode === mode || (mode === "write" && viewMode === "split")
+                          ? "bg-foreground text-background md:bg-transparent md:text-muted"
+                          : ""
+                      } ${
                         viewMode === mode
-                          ? "bg-foreground text-background"
+                          ? "md:bg-foreground md:text-background"
                           : "text-muted hover:text-foreground"
                       }`}
                     >
@@ -777,7 +787,7 @@ export function WorkspaceNotesSection({
                     <Button
                       type="button"
                       size="sm"
-                      className="ml-1 h-7 px-2.5 text-[11px]"
+                      className="ml-1 h-9 px-3 text-xs sm:h-7 sm:px-2.5 sm:text-[11px]"
                       onClick={() => void flushSave()}
                     >
                       Save
@@ -788,30 +798,33 @@ export function WorkspaceNotesSection({
 
               {/* Safe Link Insert Inline Bar */}
               {linkDialogOpen ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2.5">
+                <div className="flex flex-col gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2.5 sm:flex-row sm:flex-wrap sm:items-center">
                   <Input
                     value={linkLabel}
                     onChange={(e) => setLinkLabel(e.target.value)}
                     placeholder="Link label"
-                    className="h-8 max-w-[180px] text-xs"
+                    className="h-10 w-full text-base sm:h-8 sm:max-w-[180px] sm:text-xs"
                   />
                   <Input
                     value={linkUrl}
                     onChange={(e) => setLinkUrl(e.target.value)}
                     placeholder="https://example.com"
-                    className="h-8 min-w-[200px] flex-1 text-xs"
+                    className="h-10 w-full text-base sm:h-8 sm:min-w-[200px] sm:flex-1 sm:text-xs"
                   />
-                  <Button type="button" size="sm" onClick={handleInsertLink}>
-                    Insert
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setLinkDialogOpen(false)}
-                  >
-                    Cancel
-                  </Button>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button type="button" size="sm" onClick={handleInsertLink} className="h-10 sm:h-8">
+                      Insert
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setLinkDialogOpen(false)}
+                      className="h-10 sm:h-8"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                   {linkError ? (
                     <p className="w-full text-[11px] text-red-600 dark:text-red-400">{linkError}</p>
                   ) : null}
@@ -820,7 +833,7 @@ export function WorkspaceNotesSection({
 
               {/* Editor & Preview Panes */}
               <div
-                className={`grid min-h-[400px] gap-3 ${
+                className={`grid min-h-[340px] gap-3 sm:min-h-[400px] ${
                   viewMode === "split" ? "md:grid-cols-2" : "grid-cols-1"
                 }`}
               >
@@ -836,12 +849,16 @@ export function WorkspaceNotesSection({
                       }
                     }}
                     placeholder="Write your study notes using Markdown headings, lists, checklists, links, and code blocks..."
-                    className="min-h-[380px] w-full resize-y rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] p-4 font-mono text-sm leading-relaxed text-foreground outline-none focus:border-foreground/35"
+                    className="min-h-[320px] w-full resize-y rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] p-3.5 font-mono text-base leading-relaxed text-foreground outline-none focus:border-foreground/35 sm:min-h-[380px] sm:p-4 sm:text-sm"
                   />
                 ) : null}
 
                 {viewMode !== "write" ? (
-                  <div className="min-h-[380px] min-w-0 overflow-y-auto rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-4 text-sm leading-relaxed text-foreground">
+                  <div
+                    className={`min-h-[320px] min-w-0 overflow-y-auto break-words [overflow-wrap:anywhere] rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5 text-sm leading-relaxed text-foreground sm:min-h-[380px] sm:p-4 ${
+                      viewMode === "split" ? "hidden md:block" : ""
+                    }`}
+                  >
                     {draftContent.trim() ? (
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
@@ -871,7 +888,7 @@ export function WorkspaceNotesSection({
                             </code>
                           ),
                           pre: ({ children }) => (
-                            <pre className="mb-3 overflow-x-auto rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 font-mono text-xs">
+                            <pre className="mb-3 max-w-full overflow-x-auto rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 font-mono text-xs">
                               {children}
                             </pre>
                           ),
@@ -906,11 +923,11 @@ export function WorkspaceNotesSection({
       {/* Delete Confirmation Modal */}
       {confirmDeleteNote ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-xs sm:items-center"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl">
+          <div className="my-auto w-full max-w-md rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl">
             <h3 className="text-base font-semibold text-foreground">Delete note?</h3>
             <p className="mt-1.5 text-sm text-muted">
               &ldquo;{confirmDeleteNote.title}&rdquo; will be permanently removed from this workspace.

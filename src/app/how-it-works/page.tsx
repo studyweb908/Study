@@ -68,26 +68,26 @@ const STEPS = [
 export default function HowItWorksPage() {
   return (
     <PublicShell>
-      <section className="px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div className="mx-auto max-w-5xl">
           <p className="text-sm font-medium text-muted">How It Works</p>
-          <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
             A Clear Study Workflow From Day One to Exam Week
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
             Follow the exact path from visitor to active student inside
             StudyWeb.
           </p>
         </div>
       </section>
 
-      <section className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 lg:px-8">
+      <section className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
         <div className="mx-auto max-w-5xl">
-          <ol className="space-y-6">
+          <ol className="space-y-5 sm:space-y-6">
             {STEPS.map((item) => (
               <li
                 key={item.step}
-                className="glass-panel grid gap-5 rounded-2xl p-6 sm:p-8 md:grid-cols-12"
+                className="glass-panel grid gap-4 rounded-2xl p-5 sm:gap-5 sm:p-8 md:grid-cols-12"
               >
                 <div className="md:col-span-3">
                   <span className="font-mono text-2xl font-bold tabular-nums text-muted">
@@ -98,7 +98,7 @@ export default function HowItWorksPage() {
                   </p>
                 </div>
                 <div className="md:col-span-9">
-                  <h2 className="text-2xl font-bold text-foreground">
+                  <h2 className="text-xl font-bold text-foreground sm:text-2xl">
                     {item.title}
                   </h2>
                   <p className="mt-2 text-base font-medium text-foreground/90">
@@ -112,7 +112,7 @@ export default function HowItWorksPage() {
             ))}
           </ol>
 
-          <div className="glass-panel mt-12 flex flex-col items-start justify-between gap-6 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8">
+          <div className="glass-panel mt-10 flex flex-col items-stretch justify-between gap-5 rounded-2xl p-5 sm:mt-12 sm:flex-row sm:items-center sm:gap-6 sm:p-8">
             <div>
               <h2 className="text-xl font-bold text-foreground">
                 Ready to enter your StudyWeb dashboard?
@@ -122,17 +122,17 @@ export default function HowItWorksPage() {
                 existing study sessions.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href="/signup"
-                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 sm:w-auto"
               >
                 Create Free Account
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="inline-flex h-11 items-center whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                className="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)] sm:w-auto"
               >
                 Login
               </Link>

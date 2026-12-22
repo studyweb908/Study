@@ -50,7 +50,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <div className="glass-panel rounded-2xl p-6 sm:p-8">
+    <div className="glass-panel rounded-2xl p-5 sm:p-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Forgot your password?
@@ -91,7 +91,7 @@ export function ForgotPasswordForm() {
           {response.resetPath ? (
             <Link
               href={response.resetPath}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
             >
               Continue to Reset Password
               <ArrowRight className="h-3.5 w-3.5" />
@@ -119,7 +119,7 @@ export function ForgotPasswordForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="student@university.edu"
-              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
           </div>
         </div>
@@ -127,7 +127,7 @@ export function ForgotPasswordForm() {
         <button
           type="submit"
           disabled={pending}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
         >
           {pending ? (
             <>
@@ -145,7 +145,10 @@ export function ForgotPasswordForm() {
 
       <p className="mt-6 text-center text-sm text-muted">
         Remembered your password?{" "}
-        <Link href="/login" className="font-semibold text-foreground hover:underline">
+        <Link
+          href="/login"
+          className="inline-flex min-h-10 items-center font-semibold text-foreground hover:underline"
+        >
           Back to Login
         </Link>
       </p>

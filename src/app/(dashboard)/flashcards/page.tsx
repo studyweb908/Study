@@ -332,14 +332,14 @@ export default function FlashcardsPage() {
       <div className="space-y-4 pb-3 sm:pb-2">
         <GlassCard className="p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1">
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="grid w-full grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 sm:inline-flex sm:w-auto">
                 <button
                   type="button"
                   data-testid="flashcards-mode-due"
                   onClick={() => setViewMode("due")}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                    "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:min-h-0",
                     viewMode === "due"
                       ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                       : "text-muted hover:text-foreground"
@@ -353,7 +353,7 @@ export default function FlashcardsPage() {
                   data-testid="flashcards-mode-decks"
                   onClick={() => setViewMode("decks")}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                    "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:min-h-0",
                     viewMode === "decks"
                       ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                       : "text-muted hover:text-foreground"
@@ -473,14 +473,14 @@ export default function FlashcardsPage() {
                   </div>
 
                   <GlassCard className="w-full p-2.5 sm:p-3">
-                    <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                      <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center">
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={goPrev}
                           disabled={safeDueIndex === 0}
-                          className="whitespace-nowrap"
+                          className="h-10 whitespace-nowrap sm:h-8"
                         >
                           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                           Prev
@@ -489,24 +489,24 @@ export default function FlashcardsPage() {
                           variant="secondary"
                           size="sm"
                           onClick={toggleFlip}
-                          className="whitespace-nowrap"
+                          className="h-10 whitespace-nowrap sm:h-8"
                         >
                           <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                          {dueFlipped ? "Show question" : "Flip card"}
+                          {dueFlipped ? "Question" : "Flip"}
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={goNext}
                           disabled={safeDueIndex >= dueCards.length - 1}
-                          className="whitespace-nowrap"
+                          className="h-10 whitespace-nowrap sm:h-8"
                         >
                           Next
                           <ChevronRight className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
                         <Button
                           type="button"
                           size="sm"
@@ -514,10 +514,10 @@ export default function FlashcardsPage() {
                           data-testid="due-queue-rate-difficult"
                           disabled={ratingLoading}
                           onClick={() => void handleRateDueCard("difficult")}
-                          className="border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                          className="h-10 border-amber-500/40 px-2.5 text-xs text-amber-800 hover:bg-amber-500/10 sm:h-8 dark:text-amber-300"
                         >
-                          <Clock className="h-3.5 w-3.5" />
-                          Needs Review (12h)
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">Review (12h)</span>
                         </Button>
                         <Button
                           type="button"
@@ -525,13 +525,14 @@ export default function FlashcardsPage() {
                           data-testid="due-queue-rate-known"
                           disabled={ratingLoading}
                           onClick={() => void handleRateDueCard("known")}
+                          className="h-10 px-2.5 text-xs sm:h-8"
                         >
                           {ratingLoading ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                           ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                           )}
-                          Mark Known
+                          <span className="truncate">Mark Known</span>
                         </Button>
                       </div>
                     </div>
@@ -606,46 +607,45 @@ export default function FlashcardsPage() {
                 </div>
 
                 <GlassCard className="w-full p-2.5 sm:p-3">
-                  <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
+                  <div className="grid w-full min-w-0 grid-cols-2 gap-1.5 min-[380px]:grid-cols-4 sm:flex sm:items-center sm:justify-between sm:gap-2">
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={goPrev}
                       disabled={index === 0}
-                      className="whitespace-nowrap"
+                      className="h-10 whitespace-nowrap sm:h-8"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       Prev
                     </Button>
 
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={toggleFlip}
-                        className="whitespace-nowrap"
-                      >
-                        <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        {showAnswer ? "Show question" : "Flip card"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={shuffle}
-                        disabled={cards.length < 2}
-                        className="whitespace-nowrap"
-                      >
-                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                        Shuffle
-                      </Button>
-                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={toggleFlip}
+                      className="h-10 whitespace-nowrap sm:h-8"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      {showAnswer ? "Question" : "Flip"}
+                    </Button>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={shuffle}
+                      disabled={cards.length < 2}
+                      className="h-10 whitespace-nowrap sm:h-8"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Shuffle
+                    </Button>
 
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={goNext}
                       disabled={index >= cards.length - 1}
-                      className="whitespace-nowrap"
+                      className="h-10 whitespace-nowrap sm:h-8"
                     >
                       Next
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -730,12 +730,12 @@ export default function FlashcardsPage() {
                           {topic.score}%
                         </span>
                       </div>
-                      <div className="mt-2 flex items-center gap-1.5">
+                      <div className="mt-2.5 flex items-center gap-1.5">
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-7 flex-1 gap-1 px-2 text-[11px]"
+                          className="h-10 flex-1 gap-1 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                           disabled={drillingQuizId !== null}
                           onClick={() => void handlePracticeWeakTopic(topic)}
                         >
@@ -756,13 +756,13 @@ export default function FlashcardsPage() {
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-[11px]"
+                          className="h-10 w-10 px-0 text-xs sm:h-7 sm:w-auto sm:px-2 sm:text-[11px]"
                         >
                           <Link
                             href={buildWeakTopicTutorHref(topic)}
                             aria-label={`Ask AI Tutor about ${topic.topic}`}
                           >
-                            <Bot className="h-3.5 w-3.5" />
+                            <Bot className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </Link>
                         </Button>
                       </div>
@@ -789,7 +789,7 @@ export default function FlashcardsPage() {
                         type="button"
                         onClick={() => selectSet(set)}
                         className={cn(
-                          "relative flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                          "relative flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
                           isActive
                             ? "font-medium text-[var(--primary-fg)]"
                             : "bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"

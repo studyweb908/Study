@@ -105,7 +105,7 @@ export function PublicNav() {
             aria-label={
               theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
             }
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] md:h-9 md:w-9"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface)] text-foreground transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] md:h-9 md:w-9"
           >
             {theme === "dark" ? (
               <Sun className="h-4 w-4 text-amber-400" />
@@ -166,7 +166,7 @@ export function PublicNav() {
       {mobileOpen ? (
         <div
           data-testid="mobile-public-drawer"
-          className="border-t border-[var(--panel-border)] bg-[var(--surface-solid)] px-4 pb-6 pt-3 shadow-lg md:hidden"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-[var(--panel-border)] bg-[var(--surface-solid)] px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shadow-lg md:hidden"
         >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
             {MOBILE_NAV_LINKS.map((item) => {

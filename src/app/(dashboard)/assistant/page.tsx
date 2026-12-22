@@ -505,7 +505,7 @@ function AssistantPageContent() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    className="h-7 gap-1 px-2.5 text-xs"
+                    className="h-9 gap-1 px-3 text-xs sm:h-7 sm:px-2.5"
                     disabled={pending}
                     onClick={() => void retryLastMessage()}
                   >
@@ -520,7 +520,7 @@ function AssistantPageContent() {
                     setFailedRequest(null);
                   }}
                   aria-label="Dismiss error"
-                  className="rounded-lg p-1 text-red-600/80 transition hover:bg-red-500/10 hover:text-red-700 dark:text-red-300"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-600/80 transition hover:bg-red-500/10 hover:text-red-700 sm:h-7 sm:w-7 dark:text-red-300"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -530,8 +530,8 @@ function AssistantPageContent() {
 
           <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
             <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:px-5 sm:py-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div className="flex shrink-0 flex-col gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3">
+                <div className="flex w-full min-w-0 items-center gap-2.5 sm:flex-1">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                     <FolderKanban className="h-4 w-4" />
                   </div>
@@ -555,13 +555,13 @@ function AssistantPageContent() {
                         value={workspaceId}
                         onChange={onWorkspaceChange}
                         placeholder="General study mode (no workspace)"
-                        className="mt-0.5 max-w-sm"
+                        className="mt-0.5 sm:max-w-sm"
                         testId="assistant-workspace-select"
                       />
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
                   {selectedWorkspace ? (
                     <Link
                       href={`/workspace/${selectedWorkspace.id}`}
@@ -578,7 +578,7 @@ function AssistantPageContent() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    className="h-10 gap-1.5 px-3 text-xs sm:h-8 sm:px-2.5"
                     disabled={!canQuizMe}
                     onClick={() => void handleQuizFromChat()}
                     title={
@@ -595,15 +595,13 @@ function AssistantPageContent() {
                     ) : (
                       <Sparkles className="h-3.5 w-3.5" />
                     )}
-                    <span className="hidden sm:inline">
-                      {quizGenerating ? "Building…" : "Quiz me"}
-                    </span>
+                    <span>{quizGenerating ? "Building…" : "Quiz me"}</span>
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-8 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground"
+                    className="h-10 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground sm:h-8"
                     aria-label={soundEnabled ? "Mute answer sound" : "Enable answer sound"}
                     aria-pressed={soundEnabled}
                     title={soundEnabled ? "Answer sound on" : "Answer sound muted"}
@@ -621,27 +619,29 @@ function AssistantPageContent() {
                     )}
                     <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-8 gap-1 px-2.5 text-xs lg:hidden"
-                    onClick={() => setMobileHistoryOpen((v) => !v)}
-                    aria-expanded={mobileHistoryOpen}
-                  >
-                    <History className="h-3.5 w-3.5" />
-                    <span>Threads</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-8 gap-1 px-2.5 text-xs lg:hidden"
-                    onClick={startNewChat}
-                  >
-                    <MessageSquarePlus className="h-3.5 w-3.5" />
-                    <span>New</span>
-                  </Button>
+                  <div className="flex items-center gap-1.5 lg:hidden">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-10 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
+                      onClick={() => setMobileHistoryOpen((v) => !v)}
+                      aria-expanded={mobileHistoryOpen}
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      <span>Threads</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-10 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
+                      onClick={startNewChat}
+                    >
+                      <MessageSquarePlus className="h-3.5 w-3.5" />
+                      <span>New</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -663,19 +663,19 @@ function AssistantPageContent() {
                           type="button"
                           onClick={() => setMobileHistoryOpen(false)}
                           aria-label="Close chat history"
-                          className="rounded-lg p-1 text-muted hover:text-foreground"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
                         >
                           <X className="h-4 w-4" />
                         </button>
                       </div>
-                      <ul className="max-h-48 space-y-1 overflow-y-auto">
+                      <ul className="max-h-56 space-y-1 overflow-y-auto">
                         {threads.map((t) => (
                           <li key={t.id} className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => openThread(t)}
                               className={cn(
-                                "min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
+                                "min-h-[42px] min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
                                 t.id === activeId
                                   ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)]"
                                   : "text-foreground/85 hover:bg-[var(--panel-hover)]"
@@ -686,10 +686,10 @@ function AssistantPageContent() {
                             <button
                               type="button"
                               onClick={(e) => deleteThread(t.id, e)}
-                              className="shrink-0 rounded-lg p-1.5 text-muted hover:text-red-500"
+                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-red-500/10 hover:text-red-500 sm:h-8 sm:w-8"
                               aria-label="Delete conversation"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                             </button>
                           </li>
                         ))}
@@ -721,14 +721,16 @@ function AssistantPageContent() {
                     ) : null}
                     <div
                       className={cn(
-                        "min-w-0 max-w-[84%] sm:max-w-[min(100%,720px)]",
+                        "min-w-0 max-w-[calc(100%-2.75rem)] sm:max-w-[min(100%,720px)]",
                         m.role === "user"
-                          ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
-                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 backdrop-blur-md"
+                          ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-3.5 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
+                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 backdrop-blur-md sm:px-4"
                       )}
                     >
                       {m.role === "user" ? (
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
+                        <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
+                          {m.content}
+                        </p>
                       ) : (
                         <div className="space-y-3">
                           <ChatMarkdown content={m.content} />
@@ -816,7 +818,7 @@ function AssistantPageContent() {
                         void onSend();
                       }
                     }}
-                    className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent py-2 text-sm text-foreground outline-none placeholder:text-muted"
+                    className="max-h-40 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2 text-base text-foreground outline-none placeholder:text-muted sm:text-sm"
                   />
                   <Button
                     size="icon"
@@ -912,7 +914,7 @@ function AssistantPageContent() {
                           <button
                             type="button"
                             onClick={(e) => deleteThread(t.id, e)}
-                            className="relative z-10 mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/12 hover:text-red-500 group-hover:opacity-100"
+                            className="relative z-10 mr-1.5 mt-2 shrink-0 rounded-lg p-1.5 text-muted opacity-0 transition hover:bg-red-500/12 hover:text-red-500 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                             aria-label="Delete conversation"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

@@ -113,13 +113,13 @@ export function LearningCalendarStreak({
       aria-label="Learning calendar and study streak"
       className="grid gap-4 lg:grid-cols-12"
     >
-      <GlassCard className="p-5 sm:p-6 lg:col-span-7" data-testid="learning-calendar-card">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <GlassCard className="p-4 sm:p-6 lg:col-span-7" data-testid="learning-calendar-card">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
               <CalendarDays className="h-4 w-4" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-foreground">
                 Learning Calendar
               </h2>
@@ -129,59 +129,61 @@ export function LearningCalendarStreak({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:justify-end">
             {isReady && (!isViewingCurrentMonth || selectedDateKey !== todayKey) ? (
               <button
                 type="button"
                 onClick={onResetToToday}
-                className="inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="inline-flex h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:px-2.5"
               >
                 <RotateCcw className="h-3 w-3" />
                 Today
               </button>
             ) : null}
 
-            <button
-              type="button"
-              onClick={goPrevMonth}
-              disabled={!isReady}
-              aria-label="Previous month"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={goPrevMonth}
+                disabled={!isReady}
+                aria-label="Previous month"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
 
-            <span
-              data-testid="calendar-month-label"
-              className="min-w-[8.5rem] text-center text-xs font-semibold tabular-nums text-foreground"
-            >
-              {monthLabel}
-            </span>
+              <span
+                data-testid="calendar-month-label"
+                className="min-w-[7.5rem] text-center text-xs font-semibold tabular-nums text-foreground sm:min-w-[8.5rem]"
+              >
+                {monthLabel}
+              </span>
 
-            <button
-              type="button"
-              onClick={goNextMonth}
-              disabled={!isReady}
-              aria-label="Next month"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={goNextMonth}
+                disabled={!isReady}
+                aria-label="Next month"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center">
+        <div className="grid grid-cols-7 gap-1 pb-1.5 text-center sm:gap-1.5">
           {WEEKDAY_HEADERS.map((day) => (
             <div
               key={day}
-              className="py-1 font-mono text-[11px] font-medium text-muted"
+              className="py-1 font-mono text-[10px] font-medium text-muted sm:text-[11px]"
             >
               {day}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5" role="grid" aria-label={monthLabel}>
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="grid" aria-label={monthLabel}>
           {isReady
             ? gridCells.map((cell) => {
                 const isSelected = cell.dateKey === selectedDateKey;
@@ -297,16 +299,16 @@ export function LearningCalendarStreak({
         </div>
       </GlassCard>
 
-      <GlassCard className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-5" data-testid="study-streak-card">
+      <GlassCard className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5" data-testid="study-streak-card">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300">
                 <Flame className="h-4 w-4" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground">Study Streak</h2>
-                <p className="text-xs text-muted">
+                <p className="truncate text-xs text-muted">
                   {streak.activeToday
                     ? "Active today · Streak secured"
                     : "Complete 1 study action today"}
@@ -317,7 +319,7 @@ export function LearningCalendarStreak({
             <Link
               href="/progress"
               prefetch={false}
-              className="whitespace-nowrap text-xs font-semibold text-indigo-600 transition hover:opacity-80 dark:text-indigo-400"
+              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap px-1.5 text-xs font-semibold text-indigo-600 transition hover:opacity-80 sm:min-h-0 sm:px-0 dark:text-indigo-400"
             >
               Progress
             </Link>
@@ -359,7 +361,7 @@ export function LearningCalendarStreak({
               </span>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
               {streak.weekDays.length > 0
                 ? streak.weekDays.map((day) => {
                     const stateLabel = day.active

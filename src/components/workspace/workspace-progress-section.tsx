@@ -93,7 +93,7 @@ export function WorkspaceProgressSection({
 
           <div className="min-w-0 space-y-4">
             <div>
-              <h2 className="text-base font-bold text-foreground">
+              <h2 className="break-words text-base font-bold text-foreground">
                 Progress &amp; Mastery — {workspaceName}
               </h2>
               <p className="mt-1 text-xs text-muted">
@@ -166,11 +166,12 @@ export function WorkspaceProgressSection({
           ) : (
             <div className="h-[220px] w-full min-w-0">
               <ResponsiveContainer width="100%" minWidth={0} height="100%">
-                <BarChart data={quizScoreHistory}>
+                <BarChart data={quizScoreHistory} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
                   <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} tickLine={false} />
                   <YAxis
                     domain={[0, 100]}
+                    width={36}
                     stroke="var(--muted)"
                     fontSize={11}
                     tickLine={false}
@@ -200,7 +201,7 @@ export function WorkspaceProgressSection({
             Cumulative study artifacts and engagement counts (tracked separately from mastery).
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 min-[340px]:grid-cols-2 sm:grid-cols-4">
           {activityCards.map((item) => {
             const Icon = item.icon;
             return (

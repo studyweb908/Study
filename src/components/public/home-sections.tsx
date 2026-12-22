@@ -103,7 +103,7 @@ export function FeatureShowcaseSection() {
   return (
     <section
       id="features"
-      className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+      className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -111,7 +111,7 @@ export function FeatureShowcaseSection() {
             <p className="text-sm font-semibold text-[var(--primary)]">
               Core Capabilities
             </p>
-            <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
               Everything your coursework needs, connected under one roof.
             </h2>
           </div>
@@ -125,10 +125,10 @@ export function FeatureShowcaseSection() {
         </div>
 
         {/* Asymmetric Editorial Bento Grid */}
-        <div className="mt-10 grid gap-5 lg:grid-cols-12">
+        <div className="mt-8 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-12">
           {/* Marquee Feature Card with Editorial Photo */}
           <article className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] lg:col-span-7">
-            <div className="p-6 sm:p-8">
+            <div className="p-5 sm:p-8">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300">
                 <FolderKanban className="h-5 w-5" />
               </div>
@@ -143,7 +143,7 @@ export function FeatureShowcaseSection() {
               </p>
               <Link
                 href={user ? "/workspace" : "/signup?next=%2Fworkspace"}
-                className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
               >
                 {user ? "Open Workspaces" : "Create your first workspace"}
                 <ArrowRight className="h-4 w-4" />
@@ -192,7 +192,7 @@ export function FeatureShowcaseSection() {
                         ? item.route
                         : `/signup?next=${encodeURIComponent(item.route)}`
                     }
-                    className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                    className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
                   >
                     {user ? `Open ${item.title}` : "Get started"}
                     <ArrowRight className="h-4 w-4" />
@@ -208,7 +208,7 @@ export function FeatureShowcaseSection() {
             return (
               <article
                 key={item.id}
-                className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 lg:col-span-4"
+                className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 sm:p-6 lg:col-span-4"
               >
                 <div>
                   <div
@@ -232,7 +232,7 @@ export function FeatureShowcaseSection() {
                       ? item.route
                       : `/signup?next=${encodeURIComponent(item.route)}`
                   }
-                  className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                  className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
                 >
                   {user ? `Open ${item.title}` : "Try inside StudyWeb"}
                   <ArrowRight className="h-4 w-4" />
@@ -250,7 +250,7 @@ export function HomeHowItWorksSection() {
   return (
     <section
       id="how-it-works"
-      className="px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+      className="px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -258,7 +258,7 @@ export function HomeHowItWorksSection() {
             <p className="text-sm font-semibold text-[var(--primary)]">
               How It Works
             </p>
-            <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
               From raw lecture files to exam readiness in three steps.
             </h2>
           </div>
@@ -271,11 +271,11 @@ export function HomeHowItWorksSection() {
           </Link>
         </div>
 
-        <ol className="mt-10 grid gap-6 md:grid-cols-3">
+        <ol className="mt-8 grid gap-4 sm:mt-10 sm:gap-6 md:grid-cols-3">
           {HOW_IT_WORKS_STEPS.map((step) => (
             <li
               key={step.number}
-              className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-6 sm:p-7"
+              className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 sm:p-7"
             >
               <div>
                 <span className="font-mono text-lg font-bold tabular-nums text-[var(--primary)]">
@@ -300,7 +300,7 @@ export function PricingAndPoliciesSection() {
   return (
     <section
       id="pricing-overview"
-      className="border-t border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+      className="border-t border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -308,7 +308,7 @@ export function PricingAndPoliciesSection() {
             <p className="text-sm font-semibold text-[var(--primary)]">
               Student Plans
             </p>
-            <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
               Start free, upgrade only when you need more.
             </h2>
           </div>
@@ -321,7 +321,7 @@ export function PricingAndPoliciesSection() {
           </Link>
         </div>
 
-        <div className="mt-10 grid gap-5 lg:grid-cols-3">
+        <div className="mt-8 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-3">
           {[
             {
               name: "Free Student",
@@ -354,7 +354,7 @@ export function PricingAndPoliciesSection() {
             <div
               key={tier.name}
               className={cn(
-                "flex flex-col justify-between rounded-3xl border bg-[var(--background)] p-6 sm:p-7",
+                "flex flex-col justify-between rounded-3xl border bg-[var(--background)] p-5 sm:p-7",
                 tier.featured
                   ? "border-[var(--primary)] ring-1 ring-[var(--primary)]/20"
                   : "border-[var(--panel-border)]"
@@ -392,17 +392,23 @@ export function PricingAndPoliciesSection() {
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
-          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted sm:gap-x-5">
+          <span className="inline-flex min-h-9 items-center gap-1.5 font-medium text-foreground">
             <TrendingUp className="h-3.5 w-3.5 text-[var(--primary)]" />
             Built for student privacy
           </span>
-          <span aria-hidden="true">&middot;</span>
-          <Link href="/terms" className="hover:text-foreground hover:underline">
+          <span aria-hidden="true" className="hidden sm:inline">&middot;</span>
+          <Link
+            href="/terms"
+            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+          >
             Terms &amp; Conditions
           </Link>
-          <span aria-hidden="true">&middot;</span>
-          <Link href="/privacy" className="hover:text-foreground hover:underline">
+          <span aria-hidden="true" className="hidden sm:inline">&middot;</span>
+          <Link
+            href="/privacy"
+            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+          >
             Privacy Policy
           </Link>
         </div>
@@ -415,10 +421,10 @@ export function FinalCtaSection() {
   const { user, loading } = useAuth();
 
   return (
-    <section className="px-4 pb-20 pt-8 sm:px-6 lg:px-8">
+    <section className="px-4 pb-16 pt-6 sm:px-6 sm:pb-20 sm:pt-8 lg:px-8">
       <div className="mx-auto max-w-6xl">
-        <div className="rounded-3xl border border-slate-800/80 bg-[#0f172a] px-6 py-12 text-center text-white sm:px-12 sm:py-16 dark:bg-[#141a29]">
-          <h2 className="font-display mx-auto max-w-2xl text-balance text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+        <div className="rounded-3xl border border-slate-800/80 bg-[#0f172a] px-5 py-10 text-center text-white sm:px-12 sm:py-16 dark:bg-[#141a29]">
+          <h2 className="font-display mx-auto max-w-2xl text-balance text-2xl font-semibold tracking-[-0.02em] sm:text-4xl">
             Ready to bring your classes into one calm workspace?
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-300">

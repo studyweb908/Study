@@ -45,7 +45,7 @@ export function NoteSelect({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-9 w-full max-w-full items-center justify-between gap-2 truncate rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-left text-sm backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:max-w-md",
+          "flex h-11 w-full max-w-full items-center justify-between gap-2 truncate rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-left text-base backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-9 sm:max-w-md sm:text-sm",
           triggerClassName
         )}
       >
@@ -73,7 +73,7 @@ export function NoteSelect({
                 role="option"
                 aria-selected={!value}
                 className={cn(
-                  "dropdown-item flex w-full px-3 py-2 text-left text-sm",
+                  "dropdown-item flex min-h-10 w-full items-center px-3 py-2 text-left text-sm sm:min-h-0",
                   !value ? "font-medium text-foreground" : "text-muted"
                 )}
                 onClick={() => {
@@ -91,7 +91,7 @@ export function NoteSelect({
                   role="option"
                   aria-selected={value === n._id}
                   className={cn(
-                    "dropdown-item flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm",
+                    "dropdown-item flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm sm:min-h-0",
                     value === n._id
                       ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)] hover:bg-[var(--primary)]"
                       : "text-foreground"

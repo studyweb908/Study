@@ -70,7 +70,7 @@ const TERMS_SECTIONS = [
 export default function TermsPage() {
   return (
     <PublicShell>
-      <section className="relative overflow-hidden px-4 pb-10 pt-16 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden px-4 pb-8 pt-10 sm:px-6 sm:pb-10 sm:pt-16 lg:px-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/15 via-violet-500/12 to-sky-500/15 blur-3xl"
@@ -80,7 +80,7 @@ export default function TermsPage() {
             <FileText className="h-4 w-4" />
             <span>Legal &middot; Terms and Conditions</span>
           </div>
-          <h1 className="mt-3 text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl">
             Terms and Conditions
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
@@ -97,7 +97,7 @@ export default function TermsPage() {
               <a
                 key={sec.id}
                 href={`#${sec.id}`}
-                className="rounded-lg border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-foreground transition hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-indigo-400"
+                className="inline-flex min-h-10 items-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-foreground transition hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-indigo-400"
               >
                 {sec.num}. {sec.title}
               </a>
@@ -106,21 +106,21 @@ export default function TermsPage() {
         </div>
       </section>
 
-      <article className="mx-auto max-w-4xl px-4 pb-16 pt-4 sm:px-6 lg:px-8">
+      <article className="mx-auto max-w-4xl px-4 pb-14 pt-3 sm:px-6 sm:pb-16 sm:pt-4 lg:px-8">
         <div className="space-y-4">
           {TERMS_SECTIONS.map((sec, idx) => (
             <ScrollReveal key={sec.id} delay={idx * 0.04}>
               <section
                 id={sec.id}
-                className="glass-panel scroll-mt-24 rounded-2xl border border-[var(--panel-border)] p-6 sm:p-7"
+                className="glass-panel scroll-mt-24 rounded-2xl border border-[var(--panel-border)] p-5 sm:p-7"
               >
-                <div className="flex items-start gap-4">
+                <div className="flex items-start gap-3 sm:gap-4">
                   <span
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums ${sec.accent}`}
                   >
                     {sec.num}
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-lg font-bold text-foreground sm:text-xl">
                       {sec.title}
                     </h2>

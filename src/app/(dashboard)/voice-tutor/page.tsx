@@ -747,8 +747,8 @@ function VoiceTutorContent() {
       >
         <div className="mx-auto w-full max-w-5xl space-y-4 pb-3 sm:pb-2">
           <GlassCard className="p-3.5 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex w-full min-w-0 items-center gap-2.5 sm:flex-1">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <FolderKanban className="h-4 w-4" />
                 </div>
@@ -772,7 +772,7 @@ function VoiceTutorContent() {
                       value={workspaceId}
                       onChange={setWorkspaceId}
                       placeholder="General study mode (no workspace)"
-                      className="mt-0.5 max-w-sm"
+                      className="mt-0.5 sm:max-w-sm"
                       testId="voice-tutor-workspace-select"
                     />
                   )}
@@ -786,7 +786,7 @@ function VoiceTutorContent() {
                   data-testid="voice-continuous-toggle"
                   onClick={toggleContinuousMode}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition",
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition sm:h-8 sm:min-h-0 sm:rounded-lg sm:px-2.5",
                     continuousMode
                       ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                       : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -805,7 +805,7 @@ function VoiceTutorContent() {
                     variant="outline"
                     data-testid="voice-continuous-stop"
                     onClick={stopContinuousLoop}
-                    className="h-8 gap-1 px-2.5 text-xs"
+                    className="h-10 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
                   >
                     <Pause className="h-3.5 w-3.5" />
                     Pause Loop
@@ -814,7 +814,7 @@ function VoiceTutorContent() {
                 {selectedWorkspace ? (
                   <Link
                     href={`/workspace/${selectedWorkspace.id}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground"
+                    className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground sm:min-h-8 sm:rounded-lg"
                   >
                     <span>
                       {selectedMaterialCount}{" "}
@@ -823,7 +823,7 @@ function VoiceTutorContent() {
                     <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 ) : null}
-                <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                <Button asChild size="sm" variant="outline" className="h-10 text-xs sm:h-8">
                   <Link
                     href={
                       workspaceId
@@ -862,9 +862,9 @@ function VoiceTutorContent() {
           ) : null}
 
           <div className="grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
-          <GlassCard className="p-6 sm:p-8">
+          <GlassCard className="p-4 sm:p-8">
             <div className="flex flex-col items-center text-center">
-              <div className="relative mb-6 flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
+              <div className="relative mb-5 flex h-36 w-36 items-center justify-center sm:mb-6 sm:h-48 sm:w-48">
                 <motion.div
                   aria-hidden="true"
                   animate={{
@@ -881,7 +881,7 @@ function VoiceTutorContent() {
                     opacity: listening ? 0.8 : 0.5,
                   }}
                   transition={{ type: "spring", stiffness: 260, damping: 22 }}
-                  className="absolute inset-4 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)]/55 shadow-inner backdrop-blur-xl"
+                  className="absolute inset-3.5 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)]/55 shadow-inner backdrop-blur-xl sm:inset-4"
                 />
                 <motion.button
                   type="button"
@@ -890,20 +890,20 @@ function VoiceTutorContent() {
                   whileTap={{ scale: 0.96 }}
                   aria-label={listening ? "Stop listening" : "Start listening"}
                   className={cn(
-                    "relative z-10 flex h-28 w-28 items-center justify-center rounded-full border transition-all sm:h-32 sm:w-32",
+                    "relative z-10 flex h-24 w-24 items-center justify-center rounded-full border transition-all sm:h-32 sm:w-32",
                     listening
                       ? "border-red-500/45 bg-red-500/12 text-red-600 shadow-lg dark:text-red-400"
                       : "border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-foreground shadow-md hover:border-[var(--foreground)]/30"
                   )}
                 >
                   {pending || phase === "transcribing" || phase === "thinking" ? (
-                    <Loader2 className="h-10 w-10 animate-spin sm:h-12 sm:w-12" />
+                    <Loader2 className="h-9 w-9 animate-spin sm:h-12 sm:w-12" />
                   ) : listening ? (
-                    <Waves className="h-10 w-10 sm:h-12 sm:w-12" />
+                    <Waves className="h-9 w-9 sm:h-12 sm:w-12" />
                   ) : phase === "done" ? (
-                    <Sparkles className="h-10 w-10 sm:h-12 sm:w-12" />
+                    <Sparkles className="h-9 w-9 sm:h-12 sm:w-12" />
                   ) : (
-                    <Volume2 className="h-10 w-10 sm:h-12 sm:w-12" />
+                    <Volume2 className="h-9 w-9 sm:h-12 sm:w-12" />
                   )}
                 </motion.button>
               </div>
@@ -976,12 +976,12 @@ function VoiceTutorContent() {
                     }}
                     placeholder="Or type a question…"
                     disabled={pending || listening}
-                    className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:text-sm"
                   />
                   <Button
                     type="button"
                     size="sm"
-                    className="h-10 shrink-0 px-4"
+                    className="h-11 shrink-0 px-4 sm:h-10"
                     disabled={pending || listening || (!typed.trim() && !transcript.trim())}
                     onClick={() => void askTyped()}
                   >
@@ -997,7 +997,7 @@ function VoiceTutorContent() {
                       type="button"
                       disabled={pending || listening}
                       onClick={() => void askTyped(q)}
-                      className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 text-xs text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50"
+                      className="min-h-10 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50 sm:min-h-0 sm:rounded-lg sm:px-2.5 sm:py-1"
                     >
                       {q}
                     </button>
@@ -1007,8 +1007,8 @@ function VoiceTutorContent() {
             </div>
           </GlassCard>
 
-          <div className="flex flex-col gap-4">
-            <GlassCard className="flex-1 p-5">
+          <div className="flex min-w-0 flex-col gap-4">
+            <GlassCard className="min-w-0 flex-1 p-4 sm:p-5">
               <div className="mb-3 flex items-center gap-2.5 border-b border-[var(--panel-divider)] pb-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <User className="h-4 w-4" />
@@ -1021,7 +1021,7 @@ function VoiceTutorContent() {
                 </div>
               </div>
               {transcript ? (
-                <p className="text-sm leading-relaxed text-foreground">
+                <p className="break-words text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
                   {transcript}
                   {listening ? <span className="ml-1 opacity-60">▌</span> : null}
                 </p>
@@ -1036,7 +1036,7 @@ function VoiceTutorContent() {
               )}
             </GlassCard>
 
-            <GlassCard className="flex-[1.25] p-5">
+            <GlassCard className="min-w-0 flex-[1.25] p-4 sm:p-5">
               <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
@@ -1052,7 +1052,7 @@ function VoiceTutorContent() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    className="h-10 gap-1.5 px-3 text-xs sm:h-8 sm:px-2.5"
                     onClick={() => speakText(reply)}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -1067,7 +1067,7 @@ function VoiceTutorContent() {
                 </div>
               ) : reply ? (
                 <div className="space-y-3">
-                  <p className="scrollbar-thin max-h-[240px] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                  <p className="scrollbar-thin max-h-[240px] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90 [overflow-wrap:anywhere]">
                     {reply}
                   </p>
                   {sources.length > 0 ? (

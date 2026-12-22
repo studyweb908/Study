@@ -13,7 +13,7 @@ type MindMapNodeMenuProps = {
 };
 
 const menuButtonClass =
-  "inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/30 bg-black/50 text-white shadow-sm transition hover:bg-black/70";
+  "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/30 bg-black/50 text-white shadow-sm transition hover:bg-black/70 sm:h-7 sm:w-7 sm:rounded-md";
 
 export function MindMapNodeMenu({
   onDelete,
@@ -73,7 +73,7 @@ export function MindMapNodeMenu({
               <button
                 type="button"
                 aria-label="Delete"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-red-400 transition hover:bg-red-500/10"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-red-400 transition hover:bg-red-500/10 sm:h-9 sm:w-9"
                 onClick={() => {
                   setOpen(false);
                   onDelete();

@@ -55,7 +55,10 @@ export default function MindMapDetailPage() {
 function TopBarMini({ title }: { title: string }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-      <Link href="/mind-maps" className="shrink-0 whitespace-nowrap text-xs text-accent hover:underline">
+      <Link
+        href="/mind-maps"
+        className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
+      >
         <ArrowLeft className="mr-1 inline h-3.5 w-3.5" />
         Mind maps
       </Link>

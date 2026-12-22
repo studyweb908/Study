@@ -158,33 +158,35 @@ export default function ActivityPage() {
           </div>
         ) : null}
 
-        <GlassCard className="p-5">
+        <GlassCard className="p-4 sm:p-5">
           <div className="mb-4 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <SlidingTabs<ActivityCategory>
-                layoutId="activity-category-pill"
-                value={category}
-                onChange={setCategory}
-                size="sm"
-                ariaLabel="Filter activity by category"
-                items={[
-                  { value: "all", label: "All", count: items.length },
-                  { value: "notes", label: "Notes", count: counts.notes },
-                  { value: "quizzes", label: "Quizzes", count: counts.quizzes },
-                  { value: "flashcards", label: "Decks", count: counts.flashcards },
-                  { value: "planner", label: "Planner", count: counts.planner },
-                ]}
-              />
+              <div className="min-w-0 max-w-full">
+                <SlidingTabs<ActivityCategory>
+                  layoutId="activity-category-pill"
+                  value={category}
+                  onChange={setCategory}
+                  size="sm"
+                  ariaLabel="Filter activity by category"
+                  items={[
+                    { value: "all", label: "All", count: items.length },
+                    { value: "notes", label: "Notes", count: counts.notes },
+                    { value: "quizzes", label: "Quizzes", count: counts.quizzes },
+                    { value: "flashcards", label: "Decks", count: counts.flashcards },
+                    { value: "planner", label: "Planner", count: counts.planner },
+                  ]}
+                />
+              </div>
 
-              <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <div className="relative flex-1 sm:w-52">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
                   <input
                     type="search"
                     placeholder="Search events…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="h-9 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-3 text-xs text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15"
+                    className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-9 sm:pl-8 sm:text-xs"
                   />
                 </div>
                 {confirmClear ? (
@@ -193,6 +195,7 @@ export default function ActivityPage() {
                       type="button"
                       variant="danger"
                       size="sm"
+                      className="h-11 flex-1 sm:h-8 sm:flex-none"
                       disabled={clearing}
                       onClick={() => void clearAll()}
                     >
@@ -202,6 +205,7 @@ export default function ActivityPage() {
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="h-11 flex-1 sm:h-8 sm:flex-none"
                       onClick={() => setConfirmClear(false)}
                     >
                       Cancel
@@ -212,6 +216,7 @@ export default function ActivityPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    className="h-11 w-full sm:h-8 sm:w-auto"
                     disabled={clearing || items.length === 0}
                     onClick={() => void clearAll()}
                   >
@@ -247,10 +252,12 @@ export default function ActivityPage() {
                         <ActivityCategoryIcon item={item} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-foreground">
+                        <p className="line-clamp-2 break-words text-sm font-medium text-foreground sm:truncate">
                           {item.action}
                         </p>
-                        <p className="truncate text-xs text-muted">{item.subject}</p>
+                        <p className="line-clamp-2 break-words text-xs text-muted sm:truncate">
+                          {item.subject}
+                        </p>
                       </div>
                     </div>
                     <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
@@ -270,7 +277,7 @@ export default function ActivityPage() {
                     aria-label="Previous page"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -279,7 +286,7 @@ export default function ActivityPage() {
                     aria-label="Next page"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>

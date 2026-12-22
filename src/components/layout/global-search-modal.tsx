@@ -152,7 +152,7 @@ export function GlobalSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-3 pt-[10vh] backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-3 pt-4 backdrop-blur-xs sm:p-6 sm:pt-[10vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Global cross-workspace search"
@@ -160,11 +160,11 @@ export function GlobalSearchModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[78dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
+        className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:max-h-[78dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Row */}
-        <div className="flex items-center gap-3 border-b border-[var(--panel-divider)] px-4 py-3.5">
+        <div className="flex items-center gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5">
           {loading ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--primary)]" />
           ) : (
@@ -175,17 +175,17 @@ export function GlobalSearchModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search files, highlights, flashcards, summaries, or quizzes across all workspaces..."
+            placeholder="Search files, highlights, flashcards, summaries..."
             aria-label="Search across all workspaces"
             data-testid="global-search-input"
-            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted"
+            className="min-h-10 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted sm:text-sm"
           />
           {query ? (
             <button
               type="button"
               aria-label="Clear search"
               onClick={() => setQuery("")}
-              className="rounded-lg p-1 text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
@@ -194,14 +194,15 @@ export function GlobalSearchModal({
             type="button"
             aria-label="Close global search"
             onClick={onClose}
-            className="rounded-lg border border-[var(--panel-border)] px-2 py-0.5 font-mono text-[10px] text-muted hover:text-foreground"
+            className="flex h-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] px-2.5 font-mono text-[11px] text-muted hover:text-foreground"
           >
-            ESC
+            <span className="hidden sm:inline">ESC</span>
+            <X className="h-4 w-4 sm:hidden" />
           </button>
         </div>
 
         {/* Filter Pills */}
-        <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)]/70 px-4 py-2">
+        <div className="scrollbar-none flex shrink-0 flex-nowrap gap-1.5 overflow-x-auto border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)]/70 px-3.5 py-2 sm:flex-wrap sm:px-4">
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -211,7 +212,7 @@ export function GlobalSearchModal({
                 setSelectedIndex(0);
               }}
               className={cn(
-                "rounded-lg px-2.5 py-1 text-[11px] font-medium transition",
+                "min-h-9 shrink-0 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:min-h-7 sm:text-[11px]",
                 kindFilter === tab.id
                   ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                   : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"

@@ -220,6 +220,7 @@ export default function WorkspacesPage() {
               type="button"
               variant="outline"
               size="sm"
+              className="h-10 sm:h-8"
               disabled={importing}
               onClick={() => importInputRef.current?.click()}
             >
@@ -233,6 +234,7 @@ export default function WorkspacesPage() {
             <Button
               type="button"
               size="sm"
+              className="h-10 sm:h-8"
               onClick={() => {
                 setModalMode("create");
                 setEditingWorkspace(null);
@@ -264,7 +266,7 @@ export default function WorkspacesPage() {
         ) : null}
 
         {/* Search & Filter Row */}
-        <GlassCard className="p-4">
+        <GlassCard className="p-3.5 sm:p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -273,7 +275,8 @@ export default function WorkspacesPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search workspaces…"
-                className="h-9 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-xs text-foreground outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-foreground/20"
+                aria-label="Search workspaces"
+                className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-foreground/20 sm:h-9 sm:text-xs"
               />
             </div>
 
@@ -282,7 +285,8 @@ export default function WorkspacesPage() {
                 <select
                   value={subjectFilter}
                   onChange={(e) => setSubjectFilter(e.target.value)}
-                  className="h-9 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none"
+                  aria-label="Filter by subject"
+                  className="h-11 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base text-foreground outline-none sm:h-9 sm:flex-none sm:text-xs"
                 >
                   <option value="">All subjects</option>
                   {subjects.map((s) => (
@@ -296,7 +300,8 @@ export default function WorkspacesPage() {
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortMode)}
-                className="h-9 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-xs text-foreground outline-none"
+                aria-label="Sort workspaces"
+                className="h-11 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base text-foreground outline-none sm:h-9 sm:flex-none sm:text-xs"
               >
                 <option value="modified">Recently updated</option>
                 <option value="created">Newest first</option>
@@ -344,7 +349,7 @@ export default function WorkspacesPage() {
                   interactive
                   onClick={() => router.push(`/workspace/${ws.id}`)}
                   className={cn(
-                    "group relative cursor-pointer p-5",
+                    "group relative cursor-pointer p-4 sm:p-5",
                     menuOpen && "z-30"
                   )}
                 >
@@ -364,13 +369,13 @@ export default function WorkspacesPage() {
                         aria-label={`Workspace actions for ${ws.name}`}
                         aria-expanded={menuOpen}
                         onClick={() => setOpenMenuId(menuOpen ? null : ws.id)}
-                        className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </button>
 
                       {menuOpen ? (
-                        <div className="dropdown-panel absolute right-0 top-9 w-44 p-1.5 text-xs">
+                        <div className="dropdown-panel absolute right-0 top-11 w-48 p-1.5 text-sm sm:top-9 sm:w-44 sm:text-xs">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -380,28 +385,28 @@ export default function WorkspacesPage() {
                               setEditingWorkspace(ws);
                               setModalOpen(true);
                             }}
-                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
                           >
                             <Edit3 className="h-3.5 w-3.5" /> Edit details
                           </button>
                           <button
                             type="button"
                             onClick={(e) => void handleExport(e, ws)}
-                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
                           >
                             <Download className="h-3.5 w-3.5" /> Export ZIP
                           </button>
                           <button
                             type="button"
                             onClick={(e) => void handleDuplicate(e, ws)}
-                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
                           >
                             <Copy className="h-3.5 w-3.5" /> Duplicate
                           </button>
                           <button
                             type="button"
                             onClick={(e) => void handleToggleArchive(e, ws)}
-                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-foreground"
+                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
                           >
                             {ws.archived ? (
                               <>
@@ -416,7 +421,7 @@ export default function WorkspacesPage() {
                           <button
                             type="button"
                             onClick={(e) => handleDelete(e, ws)}
-                            className="dropdown-item flex w-full items-center gap-2 px-2.5 py-2 text-left text-red-600 dark:text-red-400"
+                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-red-600 dark:text-red-400 sm:min-h-0"
                           >
                             <Trash2 className="h-3.5 w-3.5" /> Delete
                           </button>

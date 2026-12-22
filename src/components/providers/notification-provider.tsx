@@ -818,10 +818,10 @@ export function NotificationProvider({
           role="status"
           aria-live="polite"
           data-testid="notification-toast"
-          className="pointer-events-none fixed inset-x-0 bottom-20 z-[100] flex justify-center px-4 sm:bottom-5 sm:justify-end sm:pr-6"
+          className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-[100] flex justify-center px-3 sm:top-auto sm:bottom-5 sm:justify-end sm:px-4 sm:pr-6"
         >
-          <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--dropdown-bg)] shadow-[0_18px_48px_rgba(20,20,20,0.2)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.55)]">
-            <div className="flex items-start gap-3 p-4">
+          <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--dropdown-bg)] shadow-[0_18px_48px_rgba(20,20,20,0.2)] backdrop-blur-xl dark:shadow-[0_18px_48px_rgba(0,0,0,0.55)]">
+            <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)]">
                 {isAiToast ? (
                   <Sparkles className="h-4 w-4" />
@@ -831,7 +831,7 @@ export function NotificationProvider({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-sm font-semibold text-foreground">
+                  <p className="truncate text-xs font-semibold text-foreground sm:text-sm">
                     {toast.action}
                   </p>
                   {toast.withSound ? (
@@ -847,7 +847,7 @@ export function NotificationProvider({
                 {toast.href ? (
                   <Link
                     href={toast.href}
-                    className="mt-2 inline-block text-xs font-semibold text-foreground underline underline-offset-4 hover:opacity-80"
+                    className="mt-1.5 inline-flex min-h-8 items-center text-xs font-semibold text-[var(--primary)] underline underline-offset-4 hover:opacity-80"
                     onClick={() => setToast(null)}
                   >
                     {toast.ctaLabel || (isAiToast ? "View answer" : "Open planner")}
@@ -857,7 +857,7 @@ export function NotificationProvider({
               <button
                 type="button"
                 aria-label="Dismiss notification"
-                className="rounded-lg p-1 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
                 onClick={() => dismissNotification(toast.id)}
               >
                 <X className="h-4 w-4" />

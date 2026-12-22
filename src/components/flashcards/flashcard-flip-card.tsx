@@ -60,7 +60,7 @@ export function FlashcardFlipCard({
         }
         onClick={onFlip}
         onKeyDown={handleKeyDown}
-        className="flashcard-scene group relative h-[290px] w-full min-w-0 cursor-pointer rounded-[28px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[360px]"
+        className="flashcard-scene group relative h-[270px] w-full min-w-0 cursor-pointer touch-manipulation rounded-[28px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[360px]"
       >
         <div
           data-flipped={flipped ? "true" : "false"}
@@ -69,7 +69,7 @@ export function FlashcardFlipCard({
           <div
             aria-hidden={flipped}
             className={cn(
-              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-[28px] p-5 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:p-8",
+              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-[28px] p-4 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:p-8",
               flipped ? "pointer-events-none" : "pointer-events-auto"
             )}
           >
@@ -93,7 +93,7 @@ export function FlashcardFlipCard({
             </div>
 
             <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-4 text-center scrollbar-thin sm:px-2">
-              <h2 className="max-w-xl text-balance text-lg font-semibold leading-snug tracking-tight text-foreground sm:text-2xl">
+              <h2 className="max-w-xl text-balance break-words text-lg font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-2xl">
                 {question}
               </h2>
             </div>
@@ -113,7 +113,7 @@ export function FlashcardFlipCard({
           <div
             aria-hidden={!flipped}
             className={cn(
-              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-5 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:p-8",
+              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-4 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:p-8",
               flipped ? "pointer-events-auto" : "pointer-events-none"
             )}
           >
@@ -137,7 +137,7 @@ export function FlashcardFlipCard({
             </div>
 
             <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-4 text-center scrollbar-thin sm:px-2">
-              <p className="max-w-xl text-balance text-base font-medium leading-relaxed text-foreground sm:text-xl">
+              <p className="max-w-xl text-balance break-words text-base font-medium leading-relaxed text-foreground [overflow-wrap:anywhere] sm:text-xl">
                 {answer}
               </p>
             </div>

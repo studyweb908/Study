@@ -118,7 +118,7 @@ export function QuizPerformanceOverlay({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.25 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/90 p-4 backdrop-blur-xl"
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/90 p-3 backdrop-blur-xl sm:items-center sm:p-4"
         >
           {/* Ambient radial glow */}
           <motion.div
@@ -164,14 +164,14 @@ export function QuizPerformanceOverlay({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 260, damping: 24 }}
-            className="relative w-full max-w-xl rounded-3xl border border-white/15 bg-slate-900/95 p-6 text-white shadow-2xl sm:p-8"
+            className="relative my-auto w-full max-w-xl rounded-3xl border border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl sm:p-8"
           >
             <button
               type="button"
               data-testid="quiz-overlay-close"
               onClick={onClose}
               aria-label="Close performance summary"
-              className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 transition hover:bg-white/15 hover:text-white"
+              className="absolute right-3.5 top-3.5 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 transition hover:bg-white/15 hover:text-white sm:right-4 sm:top-4 sm:h-9 sm:w-9"
             >
               <X className="h-4 w-4" />
             </button>
@@ -259,22 +259,22 @@ export function QuizPerformanceOverlay({
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 }}
-                className="mt-6 grid w-full grid-cols-3 gap-3"
+                className="mt-6 grid w-full grid-cols-3 gap-2 sm:gap-3"
               >
-                <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-center">
+                <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-center sm:p-3">
                   <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-400" />
-                  <p className="mt-1 text-xl font-bold text-white">{summary.correctCount}</p>
-                  <p className="text-[11px] font-medium text-emerald-300">Correct</p>
+                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.correctCount}</p>
+                  <p className="text-[11px] font-medium leading-tight text-emerald-300">Correct</p>
                 </div>
-                <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 p-3 text-center">
+                <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 p-2.5 text-center sm:p-3">
                   <Target className="mx-auto h-4 w-4 text-amber-400" />
-                  <p className="mt-1 text-xl font-bold text-white">{summary.partialCount}</p>
-                  <p className="text-[11px] font-medium text-amber-300">Partial</p>
+                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.partialCount}</p>
+                  <p className="text-[11px] font-medium leading-tight text-amber-300">Partial</p>
                 </div>
-                <div className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-3 text-center">
+                <div className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-center sm:p-3">
                   <XCircle className="mx-auto h-4 w-4 text-rose-400" />
-                  <p className="mt-1 text-xl font-bold text-white">{summary.incorrectCount}</p>
-                  <p className="text-[11px] font-medium text-rose-300">Needs Review</p>
+                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.incorrectCount}</p>
+                  <p className="text-[11px] font-medium leading-tight text-rose-300">Needs Review</p>
                 </div>
               </motion.div>
 
@@ -283,13 +283,13 @@ export function QuizPerformanceOverlay({
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.36 }}
-                className="mt-7 flex w-full flex-col gap-3 sm:flex-row"
+                className="mt-6 flex w-full flex-col gap-2.5 sm:mt-7 sm:flex-row sm:gap-3"
               >
                 <button
                   type="button"
                   data-testid="quiz-overlay-review"
                   onClick={onReviewAnswers}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-lg transition hover:bg-slate-100"
+                  className="inline-flex min-h-12 flex-1 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-lg transition hover:bg-slate-100"
                 >
                   <ClipboardCheck className="h-4 w-4" />
                   Review Answers
@@ -298,7 +298,7 @@ export function QuizPerformanceOverlay({
                   type="button"
                   data-testid="quiz-overlay-retake"
                   onClick={onRetake}
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                  className="inline-flex min-h-12 flex-1 touch-manipulation items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Retake Quiz

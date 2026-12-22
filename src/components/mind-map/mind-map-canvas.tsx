@@ -349,7 +349,7 @@ export function MindMapCanvas({
         ref={stageRef}
         className={cn(
           "relative min-h-0 overflow-hidden rounded-2xl",
-          compact ? "h-[140px] bg-transparent" : "flex-1 bg-[var(--canvas-bg)]"
+          compact ? "h-[140px] bg-transparent" : "flex-1 touch-none bg-[var(--canvas-bg)]"
         )}
         onPointerDown={(e) => {
           if (compact) return;
@@ -373,7 +373,7 @@ export function MindMapCanvas({
         }}
       >
         {!compact && !hideToolbar ? (
-          <div className="glass-panel absolute right-3 top-3 z-30 flex items-center gap-0.5 rounded-xl p-1">
+          <div className="glass-panel absolute right-2.5 top-2.5 z-30 flex flex-wrap items-center gap-0.5 rounded-xl p-1 sm:right-3 sm:top-3">
             {[
               {
                 icon: ZoomIn,
@@ -413,9 +413,9 @@ export function MindMapCanvas({
                   onClick();
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="rounded-lg p-1.5 text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               </button>
             ))}
           </div>
@@ -644,7 +644,7 @@ export function MindMapOutline({
                       type="button"
                       onClick={() => onSelect?.(leaf.id)}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition",
+                        "flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition sm:min-h-0",
                         selectedId === leaf.id
                           ? "bg-[var(--surface-solid)] font-medium text-foreground shadow-xs"
                           : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"

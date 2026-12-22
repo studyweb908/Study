@@ -31,31 +31,31 @@ export const metadata: Metadata = {
 export default function FeaturesPage() {
   return (
     <PublicShell>
-      <section className="px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-3xl">
             <p className="text-sm font-medium text-muted">
               StudyWeb Features &middot; Verified Platform Modules
             </p>
-            <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+            <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
               Every Study Tool You Need, Connected in One Workspace
             </h1>
-            <p className="mt-5 text-base leading-relaxed text-muted sm:text-lg">
+            <p className="mt-4 text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
               StudyWeb combines contextual AI assistance, structured subject
               organization, active-recall practice, and progress analytics inside
               a single student workspace.
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center">
               <Link
                 href="/signup"
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 sm:w-auto"
               >
                 Start Learning Free
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="inline-flex h-11 items-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-5 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)] sm:w-auto"
               >
                 Login to StudyWeb
               </Link>
@@ -64,13 +64,13 @@ export default function FeaturesPage() {
 
           <nav
             aria-label="Feature categories"
-            className="mt-10 flex flex-wrap gap-2 border-t border-[var(--panel-divider)] pt-6"
+            className="mt-8 flex gap-2 overflow-x-auto border-t border-[var(--panel-divider)] pt-5 pb-1 scrollbar-none sm:mt-10 sm:flex-wrap sm:overflow-visible sm:pt-6"
           >
             {FEATURE_CATEGORIES.map((cat) => (
               <a
                 key={cat.id}
                 href={`#${cat.id}`}
-                className="inline-flex h-10 items-center whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-4 text-sm font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-3.5 text-sm font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-10 sm:px-4"
               >
                 {cat.title}
               </a>
@@ -87,7 +87,7 @@ export default function FeaturesPage() {
           <section
             key={category.id}
             id={category.id}
-            className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 lg:px-8"
+            className="scroll-mt-20 border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
           >
             <div className="mx-auto max-w-7xl">
               <div className="max-w-2xl">
@@ -99,18 +99,18 @@ export default function FeaturesPage() {
                 </p>
               </div>
 
-              <div className="mt-8 grid gap-6 lg:grid-cols-2">
+              <div className="mt-7 grid gap-5 sm:mt-8 sm:gap-6 lg:grid-cols-2">
                 {items.map((feature) => (
                   <article
                     key={feature.id}
-                    className="glass-panel flex flex-col justify-between rounded-2xl p-6 sm:p-7"
+                    className="glass-panel flex flex-col justify-between rounded-2xl p-5 sm:p-7"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-xl font-bold text-foreground">
                           {feature.name}
                         </h3>
-                        <span className="font-mono text-xs text-muted">
+                        <span className="shrink-0 font-mono text-xs text-muted">
                           {feature.appRoute}
                         </span>
                       </div>
@@ -152,13 +152,13 @@ export default function FeaturesPage() {
                       </ul>
                     </div>
 
-                    <div className="mt-6 flex items-center justify-between border-t border-[var(--panel-divider)] pt-4">
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-4">
                       <span className="text-xs text-muted">
                         Included in StudyWeb
                       </span>
                       <Link
                         href={`/signup?next=${encodeURIComponent(feature.appRoute)}`}
-                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground hover:underline"
+                        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-foreground hover:underline"
                       >
                         Open after sign up
                         <ArrowRight className="h-4 w-4" />

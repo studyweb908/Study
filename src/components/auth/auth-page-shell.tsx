@@ -100,18 +100,22 @@ export function AuthPageShell({ children }: { children: React.ReactNode }) {
         </p>
       </aside>
 
-      <main className="flex min-h-full flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:px-10">
+      <main className="flex min-h-full flex-1 flex-col justify-center px-3.5 py-6 sm:px-6 sm:py-8 lg:px-10">
         <div className="mx-auto w-full max-w-[460px]">
-          <div className="mb-6 flex items-center justify-between gap-4">
+          <div className="mb-5 flex items-center justify-between gap-3 sm:mb-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-sm font-medium text-muted transition hover:text-foreground"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-1 text-sm font-medium text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
             >
-              <ArrowLeft className="h-4 w-4" />
-              Back to StudyWeb Home
+              <ArrowLeft className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">Back to home</span>
+              <span className="hidden sm:inline">Back to StudyWeb Home</span>
             </Link>
-            <Link href="/" className="inline-flex items-center gap-2 lg:hidden">
-              <BrandEmblem className="h-7 w-7" />
+            <Link
+              href="/"
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-1 lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
+            >
+              <BrandEmblem className="h-7 w-7 shrink-0" />
               <span className="text-sm font-bold text-foreground">StudyWeb</span>
             </Link>
           </div>

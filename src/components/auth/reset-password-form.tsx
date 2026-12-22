@@ -75,7 +75,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="glass-panel rounded-2xl p-6 sm:p-8">
+    <div className="glass-panel rounded-2xl p-5 sm:p-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Set a new password
@@ -105,7 +105,7 @@ export function ResetPasswordForm() {
             <p>{successMessage}</p>
             <Link
               href="/login"
-              className="mt-2 inline-block font-semibold underline"
+              className="mt-2 inline-flex min-h-10 items-center font-semibold underline"
             >
               Proceed to Login &rarr;
             </Link>
@@ -132,7 +132,7 @@ export function ResetPasswordForm() {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Paste your password reset token"
-                className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 font-mono text-xs text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+                className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-3.5 font-mono text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-xs"
               />
             </div>
             {fieldErrors.token ? (
@@ -162,13 +162,13 @@ export function ResetPasswordForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
-              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-10 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-12 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-foreground"
+              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" />
@@ -215,7 +215,7 @@ export function ResetPasswordForm() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Re-enter your new password"
-              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-10 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-10 pr-12 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
             <button
               type="button"
@@ -223,7 +223,7 @@ export function ResetPasswordForm() {
               aria-label={
                 showConfirm ? "Hide confirm password" : "Show confirm password"
               }
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-foreground"
+              className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/40"
             >
               {showConfirm ? (
                 <EyeOff className="h-4 w-4" />
@@ -242,7 +242,7 @@ export function ResetPasswordForm() {
         <button
           type="submit"
           disabled={pending}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50"
         >
           {pending ? (
             <>
@@ -262,7 +262,7 @@ export function ResetPasswordForm() {
         Need a new reset link?{" "}
         <Link
           href="/forgot-password"
-          className="font-semibold text-foreground hover:underline"
+          className="inline-flex min-h-10 items-center font-semibold text-foreground hover:underline"
         >
           Request another one
         </Link>

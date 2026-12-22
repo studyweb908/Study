@@ -499,7 +499,7 @@ export function WelcomeBackOverlay() {
             : { y: 0, opacity: 1 }
         }
         transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed inset-0 z-[110] flex h-dvh w-screen flex-col overflow-x-hidden overflow-y-auto bg-[var(--background)] text-foreground"
+        className="fixed inset-0 z-[110] flex h-dvh w-full flex-col overflow-x-hidden overflow-y-auto bg-[var(--background)] text-foreground"
       >
         {/* Ambient architectural backdrop + interactive cursor spotlight */}
         <div
@@ -536,7 +536,7 @@ export function WelcomeBackOverlay() {
         />
 
         {/* Minimal Header: brand emblem + icon-only dismiss */}
-        <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 sm:px-8 sm:py-6">
+        <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-8 sm:py-6">
           <div className="flex items-center gap-2.5">
             <BrandEmblem className="h-9 w-9" />
             <span className="text-base font-bold tracking-tight text-foreground">
@@ -549,22 +549,22 @@ export function WelcomeBackOverlay() {
             onClick={() => handleDismiss(false)}
             data-testid="welcome-back-close-button"
             aria-label="Close welcome screen"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:border-[var(--section-border)] hover:text-foreground"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:border-[var(--section-border)] hover:text-foreground sm:h-9 sm:w-9"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
         {/* Asymmetric Two-Column Editorial Stage */}
-        <main className="relative z-10 mx-auto my-auto flex w-full max-w-6xl flex-1 items-center px-5 pb-10 pt-2 sm:px-8 sm:pb-12 sm:pt-4">
-          <div className="grid w-full grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+        <main className="relative z-10 mx-auto my-auto flex w-full max-w-6xl flex-1 items-center px-4 pb-8 pt-2 sm:px-8 sm:pb-12 sm:pt-4">
+          <div className="grid w-full grid-cols-1 items-center gap-7 sm:gap-8 lg:grid-cols-12 lg:gap-12">
             {/* Left Stage: Celebration Headline + Daily Quote + Single Primary CTA */}
-            <div className="lg:col-span-7">
+            <div className="min-w-0 lg:col-span-7">
               <motion.div
                 initial={prefersReduced ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-[var(--primary)]"
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--primary)] sm:tracking-[0.16em]"
               >
                 <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{celebration.eyebrow}</span>
@@ -583,7 +583,7 @@ export function WelcomeBackOverlay() {
                   delay: prefersReduced ? 0 : 0.05,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className="font-display mt-3.5 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.025em] text-foreground sm:text-5xl lg:text-[3.5rem]"
+                className="font-display mt-3.5 text-balance break-words text-3xl font-semibold leading-[1.08] tracking-[-0.025em] text-foreground min-[375px]:text-4xl sm:text-5xl lg:text-[3.5rem]"
               >
                 {celebration.headlinePrefix}{" "}
                 <span className="relative inline-block">
@@ -642,9 +642,9 @@ export function WelcomeBackOverlay() {
                   if ((e.target as HTMLElement).closest("button")) return;
                   spawnBurst(e.clientX, e.clientY, 12, 3.6);
                 }}
-                className="mt-6 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)]/85 p-5 shadow-[var(--glass-shadow)] backdrop-blur-md sm:mt-7 sm:p-6"
+                className="mt-6 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-elevated)]/85 p-4 shadow-[var(--glass-shadow)] backdrop-blur-md sm:mt-7 sm:p-6"
               >
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                     <Quote
                       className="h-4 w-4 text-[var(--primary)]"
@@ -657,7 +657,7 @@ export function WelcomeBackOverlay() {
                     type="button"
                     data-testid="welcome-fresh-quote-button"
                     onClick={handleFreshQuote}
-                    className="group inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                    className="group inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
                   >
                     <RefreshCw className="h-3.5 w-3.5 transition-transform duration-300 group-hover:rotate-180" />
                     <span>Fresh quote</span>
@@ -768,7 +768,7 @@ export function WelcomeBackOverlay() {
                     : "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
                   transformStyle: "preserve-3d",
                 }}
-                className="glass-stage relative overflow-hidden rounded-3xl p-6 sm:p-7"
+                className="glass-stage relative overflow-hidden rounded-3xl p-4 sm:p-7"
               >
                 {/* Cursor-reactive specular highlight */}
                 <div
@@ -878,7 +878,7 @@ export function WelcomeBackOverlay() {
                     </div>
 
                     <div
-                      className="mt-3 grid grid-cols-7 gap-1.5"
+                      className="mt-3 grid grid-cols-7 gap-1 sm:gap-1.5"
                       role="group"
                       aria-label="Weekly study activity constellation"
                     >
@@ -901,7 +901,7 @@ export function WelcomeBackOverlay() {
                                   : "no study logged"
                             }`}
                             className={cn(
-                              "flex flex-col items-center gap-1.5 rounded-xl py-2 text-center transition",
+                              "flex min-h-12 flex-col items-center justify-center gap-1.5 rounded-xl py-2 text-center transition",
                               isSelected
                                 ? "bg-[var(--panel-hover)] ring-1 ring-[var(--section-border)]"
                                 : "hover:bg-[var(--panel-subtle)]"

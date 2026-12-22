@@ -24,7 +24,7 @@ export function PlannerSubNav() {
   return (
     <div className="mb-4 border-b border-[var(--panel-divider)] pb-3.5">
       <nav
-        className="inline-flex items-center gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 backdrop-blur-xl"
+        className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 backdrop-blur-xl"
         aria-label="Study planner views"
       >
         {links.map((link) => {
@@ -34,7 +34,7 @@ export function PlannerSubNav() {
               key={link.href}
               href={link.href}
               className={cn(
-                "relative rounded-xl px-4 py-1.5 text-sm font-medium transition-colors",
+                "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-xl px-4 py-1.5 text-sm font-medium transition-colors sm:min-h-0",
                 active
                   ? "text-[var(--primary-fg)]"
                   : "text-muted hover:text-foreground"

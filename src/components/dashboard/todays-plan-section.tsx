@@ -77,8 +77,8 @@ export function TodaysPlanSection({
 
   return (
     <section aria-label="Today's plan" data-testid="todays-plan-section">
-      <GlassCard className="p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <GlassCard className="p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300">
               <CalendarClock className="h-4 w-4" />
@@ -95,14 +95,14 @@ export function TodaysPlanSection({
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <span className="font-mono text-xs font-medium tabular-nums text-muted">
               {percent}% complete
             </span>
             <Link
               href="/planner"
               prefetch={false}
-              className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700 transition hover:opacity-80 dark:text-emerald-300"
+              className="inline-flex min-h-10 items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700 transition hover:opacity-80 sm:min-h-0 dark:text-emerald-300"
             >
               Open planner
               <ArrowRight className="h-3.5 w-3.5" />
@@ -130,7 +130,7 @@ export function TodaysPlanSection({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Add a study session for today..."
             disabled={submitting}
-            className="min-h-11 flex-1 text-sm sm:h-10 sm:min-h-0"
+            className="min-h-11 flex-1 text-base sm:h-10 sm:min-h-0 sm:text-sm"
           />
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
@@ -142,7 +142,7 @@ export function TodaysPlanSection({
               value={scheduledTime}
               onChange={(e) => setScheduledTime(e.target.value)}
               disabled={submitting}
-              className="form-select min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 font-mono text-xs text-foreground sm:h-10 sm:min-h-0 sm:w-32"
+              className="form-select min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 font-mono text-base text-foreground sm:h-10 sm:min-h-0 sm:w-32 sm:text-xs"
             >
               <option value="09:00 AM">09:00 AM</option>
               <option value="11:00 AM">11:00 AM</option>
@@ -207,13 +207,13 @@ export function TodaysPlanSection({
                     </span>
                   </button>
 
-                  <div className="flex shrink-0 items-center gap-2.5 text-xs sm:gap-3">
+                  <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleToggle(task)}
                       className={cn(
-                        "rounded-lg px-2 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                        "inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-0 sm:px-2",
                         task.status === "Done"
                           ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                           : task.status === "In Progress"
@@ -223,7 +223,7 @@ export function TodaysPlanSection({
                     >
                       {task.status}
                     </button>
-                    <span className="min-w-[4.5rem] text-right font-mono text-[11px] tabular-nums text-muted">
+                    <span className="min-w-[4.25rem] text-right font-mono text-[11px] tabular-nums text-muted">
                       {task.scheduledTime}
                     </span>
                   </div>

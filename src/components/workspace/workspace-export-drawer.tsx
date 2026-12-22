@@ -177,19 +177,19 @@ export function WorkspaceExportDrawer({
                 aria-label="Close export drawer"
                 onClick={onClose}
                 disabled={busyFormat !== null}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5">
               {/* Included sections */}
               <div>
                 <p className="mb-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                   Included Sections
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
                   {sections.map((sec) => {
                     const checked = options[sec.key];
                     return (
@@ -198,7 +198,7 @@ export function WorkspaceExportDrawer({
                         type="button"
                         onClick={() => toggleSection(sec.key)}
                         className={cn(
-                          "flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition",
+                          "flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition",
                           checked
                             ? "border-[var(--primary)]/50 bg-[var(--accent-soft)] font-medium text-foreground"
                             : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"

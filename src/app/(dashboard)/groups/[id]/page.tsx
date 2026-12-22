@@ -17,9 +17,9 @@ export default function GroupDetailPage() {
       header={
         <Link
           href="/groups"
-          className="inline-flex items-center gap-1 text-xs text-violet-300/90 hover:underline"
+          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           All study groups
         </Link>
       }

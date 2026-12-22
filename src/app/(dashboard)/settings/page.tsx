@@ -102,14 +102,14 @@ function PasswordField({
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
-          className="pr-10"
+          className="pr-11 text-base sm:pr-10 sm:text-sm"
           autoComplete="new-password"
         />
         <button
           type="button"
           aria-label={show ? "Hide password" : "Show password"}
           onClick={() => setShow((s) => !s)}
-          className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+          className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:right-2 sm:h-8 sm:w-8"
         >
           {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
@@ -558,7 +558,7 @@ export default function SettingsPage() {
             size="sm"
             data-testid="settings-header-logout-button"
             onClick={handleLogout}
-            className="border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+            className="h-10 w-full border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-700 sm:h-8 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
           >
             <LogOut className="h-4 w-4" />
             Log out
@@ -597,7 +597,7 @@ export default function SettingsPage() {
                         aria-label="Upload profile photo"
                         disabled={uploading}
                         onClick={() => fileRef.current?.click()}
-                        className="absolute -bottom-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60"
+                        className="absolute -bottom-1.5 -right-1.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60 sm:-bottom-1 sm:-right-1 sm:h-8 sm:w-8"
                       >
                         <Camera className="h-3.5 w-3.5" />
                       </button>
@@ -641,7 +641,7 @@ export default function SettingsPage() {
                         type="button"
                         size="sm"
                         variant="secondary"
-                        className="mt-2.5"
+                        className="mt-2.5 h-10 sm:h-8"
                         disabled={uploading}
                         onClick={() => fileRef.current?.click()}
                       >
@@ -686,7 +686,7 @@ export default function SettingsPage() {
 
                     <Link
                       href="/progress"
-                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                      className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
                     >
                       Progress
                       <ArrowUpRight className="h-3.5 w-3.5 text-muted" />
@@ -705,11 +705,11 @@ export default function SettingsPage() {
                             : "Upload material, complete a quiz, or finish a study task today to start your streak."}
                   </p>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2.5">
+                  <div className="mt-4 grid grid-cols-1 gap-2 min-[360px]:grid-cols-3 sm:gap-2.5">
                     <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <Trophy className="h-3.5 w-3.5 text-amber-500" />
-                        <span>Best streak</span>
+                        <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <span className="truncate">Best streak</span>
                       </div>
                       <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
                         {streakLoading
@@ -722,8 +722,8 @@ export default function SettingsPage() {
 
                     <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <CalendarDays className="h-3.5 w-3.5 text-emerald-500" />
-                        <span>This month</span>
+                        <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <span className="truncate">This month</span>
                       </div>
                       <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
                         {streakLoading
@@ -736,8 +736,8 @@ export default function SettingsPage() {
 
                     <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <Flame className="h-3.5 w-3.5 text-orange-500" />
-                        <span>Total active</span>
+                        <Flame className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+                        <span className="truncate">Total active</span>
                       </div>
                       <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
                         {streakLoading
@@ -750,7 +750,7 @@ export default function SettingsPage() {
                   </div>
 
                   {/* Compact Mon-Sun weekly activity strip */}
-                  <div className="mt-3.5 grid grid-cols-7 gap-1.5">
+                  <div className="mt-3.5 grid grid-cols-7 gap-1 sm:gap-1.5">
                     {streakSummary.weekDays.map((day) => (
                       <div
                         key={day.dateKey}
@@ -792,13 +792,14 @@ export default function SettingsPage() {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your name"
+                        className="text-base sm:text-sm"
                       />
                     </div>
                     <div>
                       <label className="mb-1.5 block text-xs font-medium text-muted">
                         Email
                       </label>
-                      <Input value={user?.email || ""} disabled />
+                      <Input value={user?.email || ""} disabled className="text-base sm:text-sm" />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
@@ -806,6 +807,7 @@ export default function SettingsPage() {
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         placeholder="A short note about your study goals"
+                        className="text-base sm:text-sm"
                       />
                     </div>
                   </div>
@@ -970,6 +972,7 @@ export default function SettingsPage() {
                   data-testid="reset-mobile-nav-button"
                   onClick={() => void handleResetMobileNav()}
                   disabled={savingNav}
+                  className="h-10 w-full sm:h-8 sm:w-auto"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset default
@@ -1075,7 +1078,7 @@ export default function SettingsPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <select
                             aria-label={`Bottom bar slot ${idx + 1}`}
                             data-testid={`mobile-nav-slot-${idx + 1}`}
@@ -1083,7 +1086,7 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               handleSlotChange(idx, e.target.value)
                             }
-                            className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:w-52 sm:flex-none"
+                            className="h-11 min-w-[160px] flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-10 sm:w-52 sm:flex-none sm:text-sm"
                           >
                             {mainNav.map((navOption) => {
                               const shortLabel =
@@ -1104,13 +1107,13 @@ export default function SettingsPage() {
                             })}
                           </select>
 
-                          <div className="flex shrink-0 items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             <button
                               type="button"
                               aria-label={`Move slot ${idx + 1} left`}
                               disabled={idx === 0}
                               onClick={() => handleMoveSlot(idx, -1)}
-                              className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40 sm:h-10 sm:w-9"
                             >
                               <ChevronLeft className="h-4 w-4" />
                             </button>
@@ -1119,7 +1122,7 @@ export default function SettingsPage() {
                               aria-label={`Move slot ${idx + 1} right`}
                               disabled={idx === previewTabs.length - 1}
                               onClick={() => handleMoveSlot(idx, 1)}
-                              className="flex h-10 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40 sm:h-10 sm:w-9"
                             >
                               <ChevronRight className="h-4 w-4" />
                             </button>
@@ -1198,13 +1201,14 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
               {pushSupported && (!pushSubscribed || permissionStatus !== "granted") ? (
                 <Button
                   type="button"
                   data-testid="enable-push-button"
                   disabled={pushBusy || permissionStatus === "denied"}
                   onClick={() => void handleEnablePush()}
+                  className="h-11 w-full sm:h-10 sm:w-auto"
                 >
                   <Bell className="h-4 w-4" />
                   {pushAction === "enable"
@@ -1220,6 +1224,7 @@ export default function SettingsPage() {
                   data-testid="disable-push-button"
                   disabled={pushBusy}
                   onClick={() => void handleDisablePush()}
+                  className="h-11 w-full sm:h-10 sm:w-auto"
                 >
                   {pushAction === "disable"
                     ? "Turning off…"
@@ -1233,6 +1238,7 @@ export default function SettingsPage() {
                 data-testid="test-push-button"
                 disabled={pushBusy}
                 onClick={() => void handleTestPush()}
+                className="h-11 w-full sm:h-10 sm:w-auto"
               >
                 <Send className="h-4 w-4" />
                 {pushAction === "test" ? "Sending…" : "Send test notification"}
@@ -1312,7 +1318,7 @@ export default function SettingsPage() {
                       aria-label={`${item.title}: ${on ? "On" : "Off"}`}
                       onClick={() => toggleNotif(item.key)}
                       className={cn(
-                        "relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors",
+                        "relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors sm:h-6 sm:w-11",
                         on
                           ? "border-[var(--primary)] bg-[var(--primary)]"
                           : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
@@ -1320,7 +1326,7 @@ export default function SettingsPage() {
                     >
                       <span
                         className={cn(
-                          "inline-block h-4 w-4 rounded-full shadow-sm transition-transform duration-150",
+                          "inline-block h-5 w-5 rounded-full shadow-sm transition-transform duration-150 sm:h-4 sm:w-4",
                           on
                             ? "translate-x-5 bg-[var(--primary-fg)]"
                             : "translate-x-0 bg-foreground/45"

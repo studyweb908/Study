@@ -30,7 +30,7 @@ export default function PricingPage() {
 
   return (
     <PublicShell>
-      <section className="relative overflow-hidden px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/15 via-sky-500/12 to-emerald-500/15 blur-3xl"
@@ -39,10 +39,10 @@ export default function PricingPage() {
           <p className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
             Pricing &middot; Built for students
           </p>
-          <h1 className="mt-3 max-w-3xl text-balance text-4xl font-extrabold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 max-w-3xl text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl">
             Simple, Transparent Plans for Every Stage of Your Studies
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
             Start for $0 with full access to your personal StudyWeb workspace,
             AI Tutor, quizzes, and flashcards—then scale effortlessly when exams
             ramp up.
@@ -50,7 +50,7 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <section className="border-t border-[var(--panel-divider)] px-4 py-14 sm:px-6 lg:px-8">
+      <section className="border-t border-[var(--panel-divider)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <div className="mx-auto max-w-6xl">
           <PricingInteractive
             proPriceOverride={billingConfigured ? proPlan?.priceLabel : undefined}

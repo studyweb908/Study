@@ -116,7 +116,7 @@ export function GuestStudyTools() {
   return (
     <section
       id="try-tools"
-      className="px-4 py-20 sm:px-6 lg:px-8"
+      className="px-4 py-14 sm:px-6 sm:py-20 lg:px-8"
       aria-labelledby="guest-tools-heading"
     >
       <div className="mx-auto max-w-7xl">
@@ -128,7 +128,7 @@ export function GuestStudyTools() {
             </p>
             <h2
               id="guest-tools-heading"
-              className="font-display mt-2.5 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl"
+              className="font-display mt-2.5 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl"
             >
               Try StudyWeb tools on your own notes.
             </h2>
@@ -140,19 +140,19 @@ export function GuestStudyTools() {
           </div>
           <Link
             href="/signup"
-            className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-4 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-4 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-10 sm:w-auto"
           >
             Save full decks in StudyWeb
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-12">
+        <div className="mt-8 grid gap-5 sm:gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleRun}
-            className="glass-panel flex flex-col rounded-2xl p-5 sm:p-6 lg:col-span-6"
+            className="glass-panel flex flex-col rounded-2xl p-4 sm:p-6 lg:col-span-6"
           >
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:flex min-[420px]:flex-wrap">
               {(
                 [
                   { id: "summarise", label: "Text Summariser", icon: Sparkles },
@@ -171,13 +171,13 @@ export function GuestStudyTools() {
                       setError(null);
                     }}
                     className={cn(
-                      "inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-medium transition-colors",
+                      "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-medium transition-colors sm:min-h-10",
                       active
                         ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                         : "border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground hover:bg-[var(--panel-hover)]"
                     )}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     {item.label}
                   </button>
                 );
@@ -197,14 +197,14 @@ export function GuestStudyTools() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Paste a paragraph of lecture notes or reading material..."
-              className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+              className="mt-2 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3.5 text-base leading-relaxed text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
             />
-            <div className="mt-2 flex items-center justify-between text-xs text-muted">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span className="tabular-nums">{text.length} / 2,000 characters</span>
               <button
                 type="button"
                 onClick={() => setText(SAMPLE_NOTES)}
-                className="font-medium text-foreground hover:underline"
+                className="inline-flex min-h-9 items-center font-medium text-foreground hover:underline"
               >
                 Load sample biology notes
               </button>
@@ -219,11 +219,11 @@ export function GuestStudyTools() {
               </p>
             ) : null}
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <button
                 type="submit"
                 disabled={loading || remaining <= 0}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50 sm:w-auto"
               >
                 {loading ? (
                   <>
@@ -237,13 +237,13 @@ export function GuestStudyTools() {
                   </>
                 )}
               </button>
-              <span className="text-xs text-muted">
+              <span className="text-center text-xs text-muted sm:text-left">
                 Processed securely server-side
               </span>
             </div>
           </form>
 
-          <div className="glass-panel flex flex-col justify-between rounded-2xl p-5 sm:p-6 lg:col-span-6">
+          <div className="glass-panel flex flex-col justify-between rounded-2xl p-4 sm:p-6 lg:col-span-6">
             {!result ? (
               <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] text-foreground">
@@ -310,7 +310,7 @@ export function GuestStudyTools() {
                           [idx]: !prev[idx],
                         }))
                       }
-                      className="mt-2 text-xs font-semibold text-foreground underline underline-offset-4"
+                      className="mt-2 inline-flex min-h-10 items-center text-xs font-semibold text-foreground underline underline-offset-4"
                     >
                       {revealedAnswers[idx] ? "Hide answer" : "Show answer"}
                     </button>
@@ -340,7 +340,7 @@ export function GuestStudyTools() {
                         }
                         className="flex min-h-[128px] flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-4 text-left transition hover:border-[var(--primary)]/40"
                       >
-                        <span className="flex items-center justify-between text-xs text-muted">
+                        <span className="flex w-full items-center justify-between text-xs text-muted">
                           <span>{flipped ? "Answer" : `Card ${idx + 1}`}</span>
                           <RotateCw className="h-3.5 w-3.5" />
                         </span>
@@ -360,7 +360,7 @@ export function GuestStudyTools() {
               </p>
               <Link
                 href="/signup"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
               >
                 Create Free Account
                 <ArrowRight className="h-3.5 w-3.5" />

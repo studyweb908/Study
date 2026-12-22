@@ -37,7 +37,7 @@ export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps)
 
   return (
     <GlassCard interactive className="relative h-full p-5">
-      <div ref={menuRef} className="absolute right-3 top-3 z-20">
+      <div ref={menuRef} className="absolute right-2.5 top-2.5 z-20 sm:right-3 sm:top-3">
         <button
           type="button"
           aria-label="Group options"
@@ -47,16 +47,16 @@ export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps)
             e.stopPropagation();
             setMenuOpen((o) => !o);
           }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
         {menuOpen ? (
-          <div className="absolute right-0 top-full mt-1.5 min-w-[10rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
+          <div className="absolute right-0 top-full mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
             <button
               type="button"
               className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition",
+                "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs transition sm:min-h-0",
                 confirming
                   ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
                   : "text-red-600 hover:bg-red-500/10 dark:text-red-400"

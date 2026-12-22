@@ -206,6 +206,7 @@ export function StudyProfileSection() {
             size="sm"
             data-testid="edit-study-profile-button"
             onClick={startEdit}
+            className="h-10 w-full sm:h-8 sm:w-auto"
           >
             <Pencil className="h-3.5 w-3.5" />
             {profile ? "Edit study profile" : "Add study profile"}
@@ -248,12 +249,12 @@ export function StudyProfileSection() {
               <button
                 type="button"
                 onClick={() => setCustomAgeMode((prev) => !prev)}
-                className="text-[11px] font-semibold text-[var(--primary)] hover:underline"
+                className="min-h-8 text-[11px] font-semibold text-[var(--primary)] hover:underline"
               >
                 {customAgeMode ? "Use age group cards" : "Enter exact age"}
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            <div className="grid grid-cols-2 gap-1.5 min-[340px]:grid-cols-3 sm:grid-cols-6">
               {AGE_OPTIONS.map((option) => {
                 const active = values.age === option.value;
                 return (
@@ -266,7 +267,7 @@ export function StudyProfileSection() {
                       updateField("age", option.value);
                     }}
                     className={cn(
-                      "rounded-xl border px-2 py-2 text-center text-xs font-semibold transition",
+                      "min-h-10 rounded-xl border px-2 py-2 text-center text-xs font-semibold transition",
                       active
                         ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                         : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)]"
@@ -287,6 +288,7 @@ export function StudyProfileSection() {
                   value={isPresetAgeOption(values.age) ? "" : values.age}
                   onChange={(e) => updateField("age", e.target.value)}
                   placeholder="Exact age (e.g. 19)"
+                  className="text-base sm:text-sm"
                 />
               </div>
             ) : null}
@@ -325,6 +327,7 @@ export function StudyProfileSection() {
                 value={values.school}
                 onChange={(e) => updateField("school", e.target.value)}
                 placeholder="School, College, or University"
+                className="text-base sm:text-sm"
               />
               {errors.school ? (
                 <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -346,8 +349,9 @@ export function StudyProfileSection() {
                 value={values.studying}
                 onChange={(e) => updateField("studying", e.target.value)}
                 placeholder="Major, degree, or subjects"
+                className="text-base sm:text-sm"
               />
-              <div className="mt-1.5 flex flex-wrap gap-1">
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {STUDYING_SUGGESTIONS.slice(0, 4).map((item) => {
                   const active =
                     values.studying.trim().toLowerCase() === item.toLowerCase();
@@ -358,7 +362,7 @@ export function StudyProfileSection() {
                       aria-pressed={active}
                       onClick={() => updateField("studying", item)}
                       className={cn(
-                        "rounded-md border px-2 py-0.5 text-[11px] transition",
+                        "min-h-8 rounded-md border px-2.5 py-1 text-[11px] transition sm:min-h-0 sm:px-2 sm:py-0.5",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
@@ -395,7 +399,7 @@ export function StudyProfileSection() {
                       aria-pressed={active}
                       onClick={() => updateField("biggestBlocker", item)}
                       className={cn(
-                        "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
+                        "min-h-9 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition sm:min-h-0",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
@@ -411,7 +415,7 @@ export function StudyProfileSection() {
                 value={values.biggestBlocker}
                 onChange={(e) => updateField("biggestBlocker", e.target.value)}
                 placeholder="What gets in the way of your studying?"
-                className="min-h-[72px]"
+                className="min-h-[72px] text-base sm:text-sm"
               />
               {errors.biggestBlocker ? (
                 <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -442,7 +446,7 @@ export function StudyProfileSection() {
                         )
                       }
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
+                        "inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition sm:min-h-0",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
@@ -460,6 +464,7 @@ export function StudyProfileSection() {
                 value={values.studyWebHelp}
                 onChange={(e) => updateField("studyWebHelp", e.target.value)}
                 placeholder="How would you like StudyWeb to support your learning?"
+                className="text-base sm:text-sm"
               />
               {errors.studyWebHelp ? (
                 <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -472,7 +477,7 @@ export function StudyProfileSection() {
               <span className="mb-1.5 block text-xs font-medium text-muted">
                 Which AI tool you use for studying?
               </span>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
                 {AI_TOOL_OPTIONS.map((tool) => {
                   const active = hasCommaSeparatedTag(
                     values.aiToolUsed,
@@ -497,7 +502,7 @@ export function StudyProfileSection() {
                         )
                       }
                       className={cn(
-                        "flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition",
+                        "flex min-h-11 items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition sm:min-h-0",
                         active
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:border-[var(--section-border)]"
@@ -513,7 +518,7 @@ export function StudyProfileSection() {
                   aria-pressed={customAiMode || customAiTags.length > 0}
                   onClick={() => setCustomAiMode((prev) => !prev)}
                   className={cn(
-                    "rounded-xl border border-dashed px-3 py-2 text-left text-xs font-semibold transition",
+                    "min-h-11 rounded-xl border border-dashed px-3 py-2 text-left text-xs font-semibold transition sm:min-h-0",
                     customAiMode || customAiTags.length > 0
                       ? "border-[var(--primary)] bg-[var(--section-tint)] text-foreground"
                       : "border-[var(--panel-border)] bg-[var(--surface-solid)]/60 text-muted hover:text-foreground"
@@ -530,6 +535,7 @@ export function StudyProfileSection() {
                     value={values.aiToolUsed}
                     onChange={(e) => updateField("aiToolUsed", e.target.value)}
                     placeholder="Type any other AI study tool"
+                    className="text-base sm:text-sm"
                   />
                 </div>
               ) : null}
@@ -541,13 +547,14 @@ export function StudyProfileSection() {
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={cancelEdit}
               disabled={saving}
+              className="h-10 w-full sm:h-8 sm:w-auto"
             >
               <X className="h-3.5 w-3.5" />
               Cancel
@@ -557,6 +564,7 @@ export function StudyProfileSection() {
               size="sm"
               disabled={saving}
               data-testid="save-study-profile-button"
+              className="h-10 w-full sm:h-8 sm:w-auto"
             >
               {saving ? (
                 <>

@@ -64,13 +64,13 @@ export function TopBarActions() {
 
   return (
     <>
-      <div className="flex items-center gap-1.5 sm:gap-2.5">
+      <div className="flex items-center gap-1 sm:gap-2">
         <Button
           type="button"
           variant="secondary"
           size="sm"
           data-testid="global-search-trigger"
-          className="h-9 w-9 shrink-0 gap-1.5 px-0 sm:w-auto sm:px-3"
+          className="h-10 w-10 shrink-0 gap-1.5 px-0 sm:h-9 sm:w-auto sm:px-3"
           aria-label="Global search (Ctrl+K)"
           title="Search across all workspaces (Ctrl+K / Cmd+K)"
           onClick={() => setSearchOpen(true)}
@@ -86,7 +86,7 @@ export function TopBarActions() {
           type="button"
           variant="secondary"
           size="icon"
-          className="h-9 w-9 shrink-0"
+          className="hidden h-10 w-10 shrink-0 min-[390px]:inline-flex sm:h-9 sm:w-9"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
           onClick={toggleTheme}
@@ -101,7 +101,7 @@ export function TopBarActions() {
         }}
       >
         <DropdownMenu.Trigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="relative h-9 w-9 shrink-0" aria-label="Notifications">
+          <Button type="button" variant="secondary" size="icon" className="relative h-10 w-10 shrink-0 sm:h-9 sm:w-9" aria-label="Notifications">
             <Bell className="h-4 w-4" />
             {unreadCount > 0 ? (
               <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-fg)]">
@@ -111,13 +111,18 @@ export function TopBarActions() {
           </Button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className={cn(menuContent, "w-[min(92vw,22rem)] max-w-sm")} align="end" sideOffset={8}>
+          <DropdownMenu.Content
+            className={cn(menuContent, "w-[min(92vw,22rem)] max-w-sm")}
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+          >
             <div className="flex items-center justify-between gap-2 px-3 py-2">
               <p className="text-xs font-medium text-muted">Notifications</p>
               {notifications.length > 0 ? (
                 <button
                   type="button"
-                  className="text-[10px] font-medium text-accent hover:underline"
+                  className="min-h-8 px-1 text-xs font-medium text-accent hover:underline sm:text-[10px]"
                   onClick={() => markAllAsRead()}
                 >
                   Mark all as read
@@ -127,40 +132,42 @@ export function TopBarActions() {
             {pushSupported && permissionStatus !== "denied" && !pushSubscribed ? (
               <div className="mx-2 mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-2">
                 <span className="text-[11px] leading-snug text-muted">
-                  Get alerts even when Chrome is closed
+                  Get alerts even when browser is closed
                 </span>
                 <button
                   type="button"
                   disabled={pushBusy}
                   onClick={() => void enableBrowserNotifications()}
-                  className="shrink-0 rounded-lg bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-fg)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                  className="min-h-8 shrink-0 rounded-lg bg-[var(--primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--primary-fg)] transition-opacity hover:opacity-90 disabled:opacity-60"
                 >
                   {pushBusy ? "Enabling..." : "Enable"}
                 </button>
               </div>
             ) : null}
-            {notifications.length === 0 ? (
-              <p className="px-3 pb-3 text-sm text-muted">No notifications yet.</p>
-            ) : (
-              notifications.map((n) => (
-                <DropdownMenu.Item
-                  key={n.id}
-                  className="dropdown-item px-3 py-2 text-sm"
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    openNotification(n.id, n.href || "/activity");
-                  }}
-                >
-                  <p className="font-medium">{n.action}</p>
-                  <p className="line-clamp-1 text-xs text-muted">{n.subject}</p>
-                  <p className="mt-0.5 text-[10px] text-muted">{timeAgo(n.time)}</p>
-                </DropdownMenu.Item>
-              ))
-            )}
+            <div className="max-h-[55dvh] overflow-y-auto">
+              {notifications.length === 0 ? (
+                <p className="px-3 pb-3 text-sm text-muted">No notifications yet.</p>
+              ) : (
+                notifications.map((n) => (
+                  <DropdownMenu.Item
+                    key={n.id}
+                    className="dropdown-item px-3 py-2.5 text-sm"
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      openNotification(n.id, n.href || "/activity");
+                    }}
+                  >
+                    <p className="font-medium">{n.action}</p>
+                    <p className="line-clamp-1 text-xs text-muted">{n.subject}</p>
+                    <p className="mt-0.5 text-[10px] text-muted">{timeAgo(n.time)}</p>
+                  </DropdownMenu.Item>
+                ))
+              )}
+            </div>
             <DropdownMenu.Item asChild>
               <Link
                 href="/activity"
-                className="dropdown-item block px-3 py-2 text-center text-xs text-accent"
+                className="dropdown-item flex min-h-10 items-center justify-center border-t border-[var(--panel-divider)] px-3 py-2 text-center text-xs font-medium text-accent"
               >
                 View all activity
               </Link>
@@ -173,25 +180,37 @@ export function TopBarActions() {
         <DropdownMenu.Trigger asChild>
           <button
             type="button"
-            className="rounded-full ring-2 ring-transparent transition hover:ring-foreground/25"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2 ring-transparent transition hover:ring-foreground/25"
             aria-label="Profile and account"
           >
             <UserAvatar name={user?.name} avatar={user?.avatar} />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content className={menuContent} align="end" sideOffset={8}>
+          <DropdownMenu.Content
+            className={cn(menuContent, "w-[min(86vw,15rem)]")}
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+          >
             <div className="border-b border-[var(--panel-divider)] px-3 py-2">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-medium">{user?.name || "Demo Student"}</p>
+                <p className="truncate text-sm font-medium">{user?.name || "Demo Student"}</p>
                 {isDemoEmail(user?.email) ? (
-                  <span className="rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted">
+                  <span className="shrink-0 rounded-md border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-muted">
                     Demo
                   </span>
                 ) : null}
               </div>
-              <p className="text-xs text-muted">{user?.email}</p>
+              <p className="truncate text-xs text-muted">{user?.email}</p>
             </div>
+            <DropdownMenu.Item
+              className={cn(menuItem, "min-[390px]:hidden")}
+              onSelect={() => toggleTheme()}
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === "dark" ? "Light theme" : "Dark theme"}
+            </DropdownMenu.Item>
             <DropdownMenu.Item asChild>
               <Link
                 href="/settings"

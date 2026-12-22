@@ -115,7 +115,7 @@ export function ContactForm() {
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="glass-panel space-y-5 rounded-2xl p-6 sm:p-8"
+      className="glass-panel space-y-5 rounded-2xl p-5 sm:p-8"
     >
       {/* Honeypot anti-spam trap hidden from real users */}
       <div className="hidden" aria-hidden="true">
@@ -148,7 +148,7 @@ export function ContactForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your full name"
-            className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+            className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
           />
           {fieldErrors.name ? (
             <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -173,7 +173,7 @@ export function ContactForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+            className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
           />
           {fieldErrors.email ? (
             <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -198,7 +198,7 @@ export function ContactForm() {
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           placeholder="How can we help?"
-          className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+          className="mt-1.5 h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-base text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
         />
         {fieldErrors.subject ? (
           <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -222,7 +222,7 @@ export function ContactForm() {
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Share your question, feedback, or technical details..."
-          className="mt-1.5 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20"
+          className="mt-1.5 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-3.5 text-base leading-relaxed text-foreground placeholder:text-muted focus:border-[var(--primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/20 sm:text-sm"
         />
         {fieldErrors.message ? (
           <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -264,7 +264,7 @@ export function ContactForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-50"
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 active:scale-[0.99] disabled:opacity-50 sm:w-auto"
       >
         {submitting ? (
           <>

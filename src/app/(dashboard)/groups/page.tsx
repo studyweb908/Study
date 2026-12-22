@@ -91,12 +91,12 @@ export default function GroupsPage() {
           </div>
         ) : null}
 
-        <GlassCard className="p-5">
+        <GlassCard className="p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-3 border-b border-[var(--panel-divider)] pb-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
               <Plus className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-foreground">Start a study group</h2>
               <p className="mt-0.5 text-xs text-muted">
                 Give your workspace a name and a short focus summary for classmates.
@@ -112,6 +112,7 @@ export default function GroupsPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void createGroup()}
+                className="text-base sm:text-sm"
               />
             </div>
             <div className="sm:col-span-2">
@@ -119,7 +120,7 @@ export default function GroupsPage() {
                 Description (optional)
               </label>
               <Textarea
-                className="min-h-[72px]"
+                className="min-h-[72px] text-base sm:text-sm"
                 placeholder="Topics, exam dates, or weekly cadence"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
@@ -128,7 +129,11 @@ export default function GroupsPage() {
           </div>
 
           <div className="mt-4 flex justify-end">
-            <Button onClick={() => void createGroup()} disabled={creating || !name.trim()}>
+            <Button
+              onClick={() => void createGroup()}
+              disabled={creating || !name.trim()}
+              className="h-11 w-full sm:h-10 sm:w-auto"
+            >
               {creating ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />

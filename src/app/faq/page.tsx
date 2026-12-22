@@ -47,13 +47,13 @@ export default function FaqPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
 
-      <section className="px-4 pb-12 pt-16 sm:px-6 lg:px-8">
+      <section className="px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div className="mx-auto max-w-4xl">
           <p className="text-sm font-medium text-muted">FAQ</p>
-          <h1 className="mt-3 text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl">
+          <h1 className="mt-3 text-balance text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
             Frequently Asked Questions
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
             Clear answers about StudyWeb&apos;s tools, student accounts, data
             security, and how the platform connects to your personal study
             dashboard.
@@ -61,11 +61,11 @@ export default function FaqPage() {
         </div>
       </section>
 
-      <section className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 lg:px-8">
+      <section className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
         <div className="mx-auto max-w-4xl">
           <FaqAccordion showFilters />
 
-          <div className="glass-panel mt-12 flex flex-col items-start justify-between gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:p-8">
+          <div className="glass-panel mt-10 flex flex-col items-stretch justify-between gap-4 rounded-2xl p-5 sm:mt-12 sm:flex-row sm:items-center sm:p-8">
             <div>
               <h2 className="text-lg font-bold text-foreground">
                 Still have a question?
@@ -75,16 +75,16 @@ export default function FaqPage() {
                 account to explore StudyWeb firsthand.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href="/contact"
-                className="inline-flex h-10 items-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-4 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] px-4 text-sm font-semibold text-foreground transition hover:bg-[var(--panel-hover)] sm:h-10 sm:w-auto"
               >
                 Contact Us
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-fg)] transition hover:opacity-90 sm:h-10 sm:w-auto"
               >
                 Start Learning Free
                 <ArrowRight className="h-4 w-4" />

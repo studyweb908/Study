@@ -40,7 +40,7 @@ export default function PlannerWeekPage() {
           </div>
         ) : null}
 
-        <GlassCard className="p-5">
+        <GlassCard className="p-4 sm:p-5">
           <PlannerSubNav />
 
           <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
