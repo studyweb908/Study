@@ -33,6 +33,7 @@ export function PlannerSubNav() {
             <Link
               key={link.href}
               href={link.href}
+              prefetch={false}
               className={cn(
                 "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-xl px-4 py-1.5 text-sm font-medium transition-colors sm:min-h-0",
                 active

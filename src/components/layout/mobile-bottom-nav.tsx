@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import {
   DEFAULT_MOBILE_NAV_ROUTES,
@@ -20,7 +20,6 @@ const ALLOWED_ROUTES = mainNav.map((item) => item.href);
 
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const router = useRouter();
   const { user } = useAuth();
   const [customRoutes, setCustomRoutes] = useState<string[]>([
     ...DEFAULT_MOBILE_NAV_ROUTES,
@@ -65,17 +64,6 @@ export function MobileBottomNav() {
     [customRoutes]
   );
 
-  const warmRoute = useCallback(
-    (href: string) => {
-      try {
-        router.prefetch(href);
-      } catch {
-        // Ignore prefetch errors
-      }
-    },
-    [router]
-  );
-
   return (
     <nav
       data-testid="mobile-bottom-nav"
@@ -94,8 +82,6 @@ export function MobileBottomNav() {
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               data-testid={`mobile-bottom-tab-${idx}`}
-              onPointerDown={() => warmRoute(item.href)}
-              onMouseEnter={() => warmRoute(item.href)}
               className={cn(
                 "relative flex min-h-[46px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[11px]",
                 active

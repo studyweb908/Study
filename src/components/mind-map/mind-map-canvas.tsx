@@ -1,231 +1,48 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Copy, Download, Focus, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
+  Download,
+  Focus,
+  Maximize2,
+  Minus,
+  Plus,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import type { MindMapRecord } from "@/lib/api";
+import {
+  buildRichMindMapTree,
+  computeNotebookLmLayout,
+  formatMindMapMarkdownOutline,
+  getDefaultCollapsedNodeIds,
+  type MindMapTreeNode,
+} from "@/lib/mind-map-layout";
 import { cn } from "@/lib/utils";
 
 export type MindMapNode = MindMapRecord["nodes"][number] & {
   detail?: string;
+  keyPoints?: string[];
+  examples?: string[];
   children?: MindMapNode[];
 };
 
 export const BRANCH_COLORS = [
   { fill: "#334155", stroke: "#475569", line: "#64748b", name: "Mineral Slate" },
-  { fill: "#0f766e", stroke: "#0d9488", line: "#0f766e", name: "Deep Teal" },
-  { fill: "#3f6212", stroke: "#4d7c0f", line: "#4d7c0f", name: "Moss Olive" },
-  { fill: "#9a3412", stroke: "#c2410c", line: "#9a3412", name: "Terracotta Rust" },
+  { fill: "#0f766e", stroke: "#0d9488", line: "#14b8a6", name: "Deep Teal" },
+  { fill: "#3f6212", stroke: "#4d7c0f", line: "#65a30d", name: "Moss Olive" },
+  { fill: "#9a3412", stroke: "#c2410c", line: "#ea580c", name: "Terracotta Rust" },
+  { fill: "#1d4ed8", stroke: "#2563eb", line: "#3b82f6", name: "Cobalt Blue" },
+  { fill: "#6d28d9", stroke: "#7c3aed", line: "#8b5cf6", name: "Royal Iris" },
 ] as const;
 
 export function buildMindMapTree(nodes: MindMapRecord["nodes"]): MindMapNode | null {
-  if (!nodes.length) return null;
-
-  const enriched: MindMapNode[] = nodes.map((n) => ({ ...n, children: [] }));
-  const byId = new Map(enriched.map((n) => [n.id, n]));
-
-  let root: MindMapNode | null =
-    enriched.find((n) => n.id === "root") ?? enriched.find((n) => !n.parentId) ?? null;
-
-  for (const node of enriched) {
-    if (node === root) continue;
-    if (!node.parentId) {
-      if (!root) root = node;
-      continue;
-    }
-    const parent = byId.get(node.parentId);
-    if (parent) parent.children!.push(node);
-    else if (root) root.children!.push(node);
-  }
-
-  return root ?? enriched[0];
-}
-
-type PlacedNode = {
-  id: string;
-  label: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  role: "root" | "branch" | "leaf";
-  colorIndex: number;
-  order?: string;
-};
-
-type Edge = {
-  id: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  colorIndex: number;
-};
-
-type LayoutResult = {
-  placed: PlacedNode[];
-  edges: Edge[];
-  width: number;
-  height: number;
-};
-
-function shortLabel(text: string, max: number) {
-  const t = text.trim();
-  if (t.length <= max) return t;
-  return `${t.slice(0, max - 1)}…`;
-}
-
-function measure(label: string, role: PlacedNode["role"], compact: boolean) {
-  const maxChars = compact
-    ? role === "root"
-      ? 12
-      : 10
-    : role === "root"
-      ? 28
-      : role === "branch"
-        ? 18
-        : 20;
-  const shown = shortLabel(label, maxChars);
-  const charW = compact ? 5.5 : 6.4;
-  const pad = compact ? 16 : 28;
-  const minW = compact
-    ? role === "root"
-      ? 64
-      : 54
-    : role === "root"
-      ? 140
-      : role === "branch"
-        ? 110
-        : 100;
-  const maxW = compact ? 80 : role === "root" ? 220 : 160;
-  const w = Math.min(maxW, Math.max(minW, shown.length * charW + pad));
-  const h = compact ? (role === "root" ? 26 : 20) : role === "root" ? 44 : 40;
-  return { w, h, shown };
-}
-
-function computeLayout(root: MindMapNode, compact: boolean): LayoutResult {
-  const W = compact ? 340 : 960;
-  const H = compact ? 170 : 480;
-  const pad = compact ? 10 : 36;
-  const leafGap = compact ? 22 : 42;
-  const cx = W / 2;
-  const cy = H / 2;
-
-  const branches = (root.children ?? []).slice(0, 4);
-
-  const placed: PlacedNode[] = [];
-  const edges: Edge[] = [];
-
-  const rootM = measure(root.label, "root", compact);
-  placed.push({
-    id: root.id,
-    label: rootM.shown,
-    x: cx,
-    y: cy,
-    w: rootM.w,
-    h: rootM.h,
-    role: "root",
-    colorIndex: -1,
-  });
-
-  const quadrants: Array<{
-    side: "left" | "right";
-    vertical: "top" | "bottom";
-    branchX: number;
-    leafX: number;
-  }> = [
-    {
-      side: "left",
-      vertical: "top",
-      branchX: compact ? 110 : 300,
-      leafX: compact ? 48 : 132,
-    },
-    {
-      side: "right",
-      vertical: "top",
-      branchX: compact ? W - 110 : W - 300,
-      leafX: compact ? W - 48 : W - 120,
-    },
-    {
-      side: "left",
-      vertical: "bottom",
-      branchX: compact ? 110 : 300,
-      leafX: compact ? 48 : 132,
-    },
-    {
-      side: "right",
-      vertical: "bottom",
-      branchX: compact ? W - 110 : W - 300,
-      leafX: compact ? W - 48 : W - 120,
-    },
-  ];
-
-  branches.forEach((branch, qi) => {
-    const q = quadrants[qi];
-    const colorIndex = qi % BRANCH_COLORS.length;
-    const maxLeaves = compact ? 3 : 5;
-    const leaves = (branch.children ?? []).slice(0, maxLeaves);
-    const bm = measure(branch.label, "branch", compact);
-    const leafBlockH = Math.max(leaves.length - 1, 0) * leafGap;
-    const quadrantMidY =
-      q.vertical === "top" ? pad + 48 + leafBlockH / 2 : H - pad - 48 - leafBlockH / 2;
-
-    const branchY = quadrantMidY;
-
-    placed.push({
-      id: branch.id,
-      label: bm.shown,
-      x: q.branchX,
-      y: branchY,
-      w: bm.w,
-      h: bm.h,
-      role: "branch",
-      colorIndex,
-      order: String(qi + 1),
-    });
-
-    const rootEdgeX = q.side === "left" ? cx - rootM.w / 2 : cx + rootM.w / 2;
-    const branchInnerX = q.side === "left" ? q.branchX + bm.w / 2 : q.branchX - bm.w / 2;
-    edges.push({
-      id: `r-${branch.id}`,
-      x1: rootEdgeX,
-      y1: cy,
-      x2: branchInnerX,
-      y2: branchY,
-      colorIndex,
-    });
-
-    if (leaves.length === 0) return;
-
-    const startY = branchY - leafBlockH / 2;
-    leaves.forEach((leaf, li) => {
-      const lm = measure(leaf.label, "leaf", compact);
-      const leafY = startY + li * leafGap;
-      placed.push({
-        id: leaf.id,
-        label: lm.shown,
-        x: q.leafX,
-        y: leafY,
-        w: lm.w,
-        h: lm.h,
-        role: "leaf",
-        colorIndex,
-        order: `${qi + 1}.${li + 1}`,
-      });
-
-      const branchOuterX = q.side === "left" ? q.branchX - bm.w / 2 : q.branchX + bm.w / 2;
-      const leafInnerX = q.side === "left" ? q.leafX + lm.w / 2 : q.leafX - lm.w / 2;
-      edges.push({
-        id: `${branch.id}-${leaf.id}`,
-        x1: branchOuterX,
-        y1: branchY,
-        x2: leafInnerX,
-        y2: leafY,
-        colorIndex,
-      });
-    });
-  });
-
-  return { placed, edges, width: W, height: H };
+  return buildRichMindMapTree(nodes);
 }
 
 type MindMapCanvasProps = {
@@ -245,33 +62,93 @@ export function MindMapCanvas({
   hideToolbar = false,
   className,
 }: MindMapCanvasProps) {
-  const root = useMemo(() => buildMindMapTree(map.nodes), [map.nodes]);
-  const layout = useMemo(() => (root ? computeLayout(root, compact) : null), [root, compact]);
+  const root = useMemo(() => buildRichMindMapTree(map.nodes), [map.nodes]);
+  const defaultCollapsed = useMemo(
+    () => new Set(compact ? [] : getDefaultCollapsedNodeIds(map.nodes)),
+    [compact, map.nodes]
+  );
+
+  const [collapseOverride, setCollapseOverride] = useState<{
+    mapId: string;
+    collapsed: Set<string>;
+  } | null>(null);
+
+  const collapsedIds = useMemo(() => {
+    if (compact) return new Set<string>();
+    if (collapseOverride && collapseOverride.mapId === map._id) {
+      return collapseOverride.collapsed;
+    }
+    return defaultCollapsed;
+  }, [compact, collapseOverride, map._id, defaultCollapsed]);
+
+  const layout = useMemo(
+    () => (root ? computeNotebookLmLayout(root, collapsedIds, compact) : null),
+    [root, collapsedIds, compact]
+  );
+
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [toolbarMsg, setToolbarMsg] = useState("");
   const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 900, h: 480 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number; moved: boolean } | null>(
     null
   );
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize({ w: rect.width, h: rect.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const flashToolbarMsg = useCallback((msg: string) => {
     setToolbarMsg(msg);
     window.setTimeout(() => setToolbarMsg(""), 1800);
   }, []);
 
+  const toggleNodeCollapse = useCallback(
+    (nodeId: string) => {
+      const next = new Set(collapsedIds);
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
+      setCollapseOverride({ mapId: map._id, collapsed: next });
+    },
+    [collapsedIds, map._id]
+  );
+
+  const expandAllBranches = useCallback(() => {
+    setCollapseOverride({ mapId: map._id, collapsed: new Set() });
+    flashToolbarMsg("Expanded all branches");
+  }, [map._id, flashToolbarMsg]);
+
+  const collapseSubtopics = useCallback(() => {
+    const next = new Set<string>();
+    function walk(node: MindMapTreeNode) {
+      if (node.depth >= 1 && node.children.length > 0) {
+        next.add(node.id);
+        return;
+      }
+      node.children.forEach(walk);
+    }
+    if (root) walk(root);
+    setCollapseOverride({ mapId: map._id, collapsed: next });
+    flashToolbarMsg("Collapsed subtopics");
+  }, [map._id, root, flashToolbarMsg]);
+
   const copyOutline = useCallback(async () => {
-    const tree = buildMindMapTree(map.nodes);
-    if (!tree) return;
-    const lines: string[] = [map.title, ""];
-    tree.children?.slice(0, 4).forEach((b, i) => {
-      lines.push(`${i + 1}. ${b.label}`);
-      b.children?.slice(0, 5).forEach((c, j) => lines.push(`   ${i + 1}.${j + 1} ${c.label}`));
-    });
-    const text = lines.join("\n");
+    const text = formatMindMapMarkdownOutline(map.title, map.nodes);
     try {
       await navigator.clipboard.writeText(text);
-      flashToolbarMsg("Copied outline");
+      flashToolbarMsg("Copied Markdown outline");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -281,33 +158,22 @@ export function MindMapCanvas({
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      flashToolbarMsg("Copied outline");
+      flashToolbarMsg("Copied Markdown outline");
     }
   }, [map, flashToolbarMsg]);
 
   const downloadText = useCallback(() => {
-    const tree = buildMindMapTree(map.nodes);
-    const lines: string[] = [map.title, ""];
-    if (tree) {
-      tree.children?.slice(0, 4).forEach((b, i) => {
-        lines.push(`${i + 1}. ${b.label}${b.detail ? ` — ${b.detail}` : ""}`);
-        b.children?.slice(0, 5).forEach((c, j) => {
-          lines.push(`   ${i + 1}.${j + 1} ${c.label}${c.detail ? ` — ${c.detail}` : ""}`);
-        });
-      });
-    } else {
-      map.nodes.forEach((n) => lines.push(`${n.label}${n.detail ? `: ${n.detail}` : ""}`));
-    }
-    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const content = formatMindMapMarkdownOutline(map.title, map.nodes);
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(map.title || "mindmap").replace(/\s+/g, "-").toLowerCase()}-mindmap.txt`;
+    a.download = `${(map.title || "mindmap").replace(/\s+/g, "-").toLowerCase()}-mindmap.md`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    flashToolbarMsg("Downloaded");
+    flashToolbarMsg("Downloaded .md");
   }, [map, flashToolbarMsg]);
 
   const fitView = useCallback(() => {
@@ -340,13 +206,17 @@ export function MindMapCanvas({
   }
 
   const { placed, edges, width, height } = layout;
-  const uid = compact ? "mmc" : "mm";
-  const stageScale = compact ? Math.min(1, 300 / width, 120 / height) : zoom;
+  const baseFit = compact
+    ? Math.min(1, 300 / width, 124 / height)
+    : Math.min(1.05, Math.max(0.45, Math.min((stageSize.w - 32) / width, (stageSize.h - 48) / height)));
+  const stageScale = baseFit * (compact ? 1 : zoom);
+  const hasCollapsibleNodes = placed.some((p) => p.childCount > 0 && p.depth >= 1);
 
   return (
     <div className={cn("relative flex h-full min-h-0 flex-col", className)}>
       <div
         ref={stageRef}
+        data-testid={compact ? undefined : "mindmap-interactive-stage"}
         className={cn(
           "relative min-h-0 overflow-hidden rounded-2xl",
           compact ? "h-[140px] bg-transparent" : "flex-1 touch-none bg-[var(--canvas-bg)]"
@@ -354,7 +224,7 @@ export function MindMapCanvas({
         onPointerDown={(e) => {
           if (compact) return;
           const target = e.target as HTMLElement;
-          if (target.closest("[data-map-node], button")) return;
+          if (target.closest("[data-map-node], [data-map-toggle], button")) return;
           dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y, moved: false };
           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         }}
@@ -378,14 +248,28 @@ export function MindMapCanvas({
               {
                 icon: ZoomIn,
                 label: "Zoom in",
-                onClick: () => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2))),
+                onClick: () => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2))),
               },
               {
                 icon: ZoomOut,
                 label: "Zoom out",
-                onClick: () => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2))),
+                onClick: () => setZoom((z) => Math.max(0.65, +(z - 0.15).toFixed(2))),
               },
               { icon: Focus, label: "Fit view", onClick: fitView },
+              ...(hasCollapsibleNodes
+                ? [
+                    {
+                      icon: ChevronsUpDown,
+                      label: "Expand all branches",
+                      onClick: expandAllBranches,
+                    },
+                    {
+                      icon: ChevronsDownUp,
+                      label: "Collapse subtopics",
+                      onClick: collapseSubtopics,
+                    },
+                  ]
+                : []),
               {
                 icon: Maximize2,
                 label: "Full page",
@@ -395,12 +279,12 @@ export function MindMapCanvas({
               },
               {
                 icon: Copy,
-                label: "Copy outline",
+                label: "Copy Markdown outline",
                 onClick: () => {
                   void copyOutline();
                 },
               },
-              { icon: Download, label: "Download text", onClick: downloadText },
+              { icon: Download, label: "Download Markdown", onClick: downloadText },
             ].map(({ icon: Icon, label, onClick }) => (
               <button
                 key={label}
@@ -445,36 +329,19 @@ export function MindMapCanvas({
             role="img"
             aria-label={`Mind map: ${map.title}`}
           >
-            <defs>
-              {BRANCH_COLORS.map((c, i) => (
-                <marker
-                  key={i}
-                  id={`${uid}-arrow-${i}`}
-                  markerWidth="7"
-                  markerHeight="7"
-                  refX="6"
-                  refY="3.5"
-                  orient="auto"
-                >
-                  <path d="M0,0 L7,3.5 L0,7 Z" fill={c.line} />
-                </marker>
-              ))}
-            </defs>
             {edges.map((e) => {
-              const color = BRANCH_COLORS[e.colorIndex] ?? BRANCH_COLORS[0];
-              const midX = (e.x1 + e.x2) / 2;
-              const d = `M ${e.x1} ${e.y1} L ${midX} ${e.y1} L ${midX} ${e.y2} L ${e.x2} ${e.y2}`;
+              const color = BRANCH_COLORS[e.colorIndex % BRANCH_COLORS.length] ?? BRANCH_COLORS[0];
+              const dx = Math.max(20, (e.x2 - e.x1) * 0.52);
+              const d = `M ${e.x1} ${e.y1} C ${e.x1 + dx} ${e.y1}, ${e.x2 - dx} ${e.y2}, ${e.x2} ${e.y2}`;
               return (
                 <path
                   key={e.id}
                   d={d}
                   fill="none"
                   stroke={color.line}
-                  strokeWidth={compact ? 1.2 : 1.75}
+                  strokeWidth={compact ? 1.3 : 2}
                   strokeLinecap="round"
-                  strokeLinejoin="round"
                   opacity={0.78}
-                  markerEnd={`url(#${uid}-arrow-${e.colorIndex})`}
                 />
               );
             })}
@@ -484,38 +351,97 @@ export function MindMapCanvas({
             const selected = selectedId === p.id;
             const isRoot = p.role === "root";
             const color = isRoot
-              ? { fill: "#141414", stroke: "#3f3f46" }
-              : BRANCH_COLORS[p.colorIndex] ?? BRANCH_COLORS[0];
+              ? { fill: "#18181b", stroke: "#3f3f46" }
+              : BRANCH_COLORS[p.colorIndex % BRANCH_COLORS.length] ?? BRANCH_COLORS[0];
+            const showToggle = !compact && p.childCount > 0 && p.depth >= 1;
 
             return (
               <div
                 key={p.id}
-                data-map-node={p.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  if (dragRef.current?.moved) return;
-                  onSelect?.(p.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") onSelect?.(p.id);
-                }}
-                className={cn(
-                  "absolute flex items-center justify-center rounded-xl px-2.5 text-[#f6f3ef] shadow-sm transition",
-                  onSelect && !compact ? "cursor-pointer hover:brightness-110" : "cursor-default",
-                  selected && "ring-2 ring-white/85 shadow-md"
-                )}
                 style={{
                   left: p.x - p.w / 2,
                   top: p.y - p.h / 2,
                   width: p.w,
                   height: p.h,
-                  background: color.fill,
-                  fontSize: compact ? (isRoot ? 8 : 7) : isRoot ? 13 : 11,
-                  fontWeight: isRoot ? 600 : 500,
                 }}
+                className="absolute"
               >
-                <span className="min-w-0 truncate text-center leading-none">{p.label}</span>
+                <button
+                  type="button"
+                  data-map-node={p.id}
+                  onClick={() => {
+                    if (dragRef.current?.moved) return;
+                    onSelect?.(p.id);
+                  }}
+                  style={{
+                    background: color.fill,
+                    borderColor: selected ? "#ffffff" : color.stroke,
+                  }}
+                  className={cn(
+                    "flex h-full w-full flex-col items-center justify-center rounded-2xl border px-3 py-1.5 text-center text-[#f8fafc] shadow-sm transition",
+                    onSelect && !compact ? "cursor-pointer hover:brightness-110" : "cursor-default",
+                    selected && "ring-2 ring-white/90 shadow-lg"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "block w-full break-words leading-tight",
+                      compact
+                        ? isRoot
+                          ? "text-[9px] font-semibold"
+                          : "text-[8px] font-medium"
+                        : isRoot
+                          ? "text-[13px] font-bold"
+                          : "text-[12px] font-semibold"
+                    )}
+                  >
+                    {p.lines.map((line, idx) => (
+                      <span key={idx} className="block">
+                        {line}
+                      </span>
+                    ))}
+                  </span>
+
+                  {!compact && (p.keyPoints.length > 0 || p.detail) ? (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-medium text-white/90">
+                      {p.keyPoints.length > 0
+                        ? `${p.keyPoints.length} key pts`
+                        : "Concept note"}
+                    </span>
+                  ) : null}
+                </button>
+
+                {showToggle ? (
+                  <button
+                    type="button"
+                    data-map-toggle={p.id}
+                    aria-label={
+                      p.isCollapsed
+                        ? `Expand ${p.descendantCount} subtopics of ${p.label}`
+                        : `Collapse subtopics of ${p.label}`
+                    }
+                    title={
+                      p.isCollapsed
+                        ? `Expand ${p.descendantCount} subtopic${p.descendantCount === 1 ? "" : "s"}`
+                        : "Collapse branch"
+                    }
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleNodeCollapse(p.id);
+                    }}
+                    className="absolute -right-3 top-1/2 z-20 flex h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] px-1 font-mono text-[10px] font-bold text-foreground shadow-md transition hover:scale-105 hover:border-[var(--primary)]"
+                  >
+                    {p.isCollapsed ? (
+                      <span className="inline-flex items-center gap-0.5">
+                        <Plus className="h-2.5 w-2.5" />
+                        {p.descendantCount}
+                      </span>
+                    ) : (
+                      <Minus className="h-3 w-3" />
+                    )}
+                  </button>
+                ) : null}
               </div>
             );
           })}
@@ -525,33 +451,93 @@ export function MindMapCanvas({
   );
 }
 
-function flattenTree(root: MindMapNode): MindMapRecord["nodes"] {
-  const out: MindMapRecord["nodes"] = [];
-  function walk(n: MindMapNode, parentId: string | null) {
-    out.push({ id: n.id, label: n.label, parentId, detail: n.detail });
-    n.children?.forEach((c) => walk(c, n.id));
-  }
-  walk(root, null);
-  return out;
-}
-
 export function MindMapCardPreview({ map }: { map: MindMapRecord }) {
-  const root = buildMindMapTree(map.nodes);
+  const root = useMemo(() => buildRichMindMapTree(map.nodes), [map.nodes]);
   if (!root) return null;
-  const previewRoot: MindMapNode = {
-    ...root,
-    children: (root.children ?? []).slice(0, 4).map((c) => ({
-      ...c,
-      children: (c.children ?? []).slice(0, 3),
-    })),
-  };
   return (
     <div className="pointer-events-none select-none">
-      <MindMapCanvas
-        map={{ ...map, nodes: flattenTree(previewRoot) }}
-        compact
-        className="h-[132px]"
-      />
+      <MindMapCanvas map={map} compact className="h-[132px]" />
+    </div>
+  );
+}
+
+function OutlineBranch({
+  node,
+  prefix,
+  colorIndex,
+  selectedId,
+  onSelect,
+}: {
+  node: MindMapTreeNode;
+  prefix: string;
+  colorIndex: number;
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const color = BRANCH_COLORS[colorIndex % BRANCH_COLORS.length] ?? BRANCH_COLORS[0];
+  const hasChildren = node.children.length > 0;
+  const isSelected = selectedId === node.id;
+
+  return (
+    <div className="space-y-1">
+      <div
+        className={cn(
+          "flex items-center gap-1 rounded-xl border px-2 py-1.5 transition",
+          isSelected
+            ? "border-[var(--primary)]/50 bg-[var(--surface-solid)] shadow-xs"
+            : "border-transparent hover:bg-[var(--panel-hover)]"
+        )}
+      >
+        {hasChildren ? (
+          <button
+            type="button"
+            aria-label={expanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
+            onClick={() => setExpanded((v) => !v)}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-subtle)] hover:text-foreground"
+          >
+            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
+        ) : (
+          <span className="h-7 w-4 shrink-0" />
+        )}
+
+        <button
+          type="button"
+          onClick={() => onSelect?.(node.id)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span
+            className="flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1 font-mono text-[10px] font-bold text-white"
+            style={{ backgroundColor: color.fill }}
+          >
+            {prefix}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+            {node.label}
+          </span>
+          {node.keyPoints.length > 0 ? (
+            <span className="shrink-0 rounded-md bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-muted">
+              {node.keyPoints.length}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {hasChildren && expanded ? (
+        <div className="ml-4 space-y-1 border-l border-[var(--panel-divider)] pl-2">
+          {node.children.map((child, idx) => (
+            <OutlineBranch
+              key={child.id}
+              node={child}
+              prefix={`${prefix}.${idx + 1}`}
+              colorIndex={colorIndex}
+              selectedId={selectedId}
+              onSelect={onSelect}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -565,106 +551,56 @@ export function MindMapOutline({
   selectedId?: string | null;
   onSelect?: (id: string) => void;
 }) {
-  const root = useMemo(() => buildMindMapTree(map.nodes), [map.nodes]);
+  const root = useMemo(() => buildRichMindMapTree(map.nodes), [map.nodes]);
   if (!root) return null;
 
   return (
     <div className="space-y-2">
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => onSelect?.(root.id)}
+      <button
+        type="button"
+        onClick={() => onSelect?.(root.id)}
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition",
+          selectedId === root.id
+            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+            : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
+        )}
+      >
+        <span
           className={cn(
-            "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition",
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
             selectedId === root.id
-              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
-              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
+              ? "bg-[var(--primary-fg)]/15 text-[var(--primary-fg)]"
+              : "bg-[var(--surface-solid)] text-foreground"
           )}
         >
-          <span
+          ●
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{root.label}</p>
+          <p
             className={cn(
-              "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold",
-              selectedId === root.id
-                ? "bg-[var(--primary-fg)]/15 text-[var(--primary-fg)]"
-                : "bg-[var(--surface-solid)] text-foreground"
+              "text-[11px]",
+              selectedId === root.id ? "opacity-80" : "text-muted"
             )}
           >
-            ●
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{root.label}</p>
-            <p
-              className={cn(
-                "text-[11px]",
-                selectedId === root.id ? "opacity-75" : "text-muted"
-              )}
-            >
-              Central topic
-            </p>
-          </div>
-        </button>
-      </div>
+            Central topic · {root.children.length} branches
+          </p>
+        </div>
+      </button>
 
-      {root.children?.slice(0, 4).map((branch, i) => {
-        const color = BRANCH_COLORS[i % BRANCH_COLORS.length];
-        const leaves = branch.children?.slice(0, 5) ?? [];
-        return (
-          <div
+      <div className="space-y-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 p-2">
+        {root.children.map((branch, i) => (
+          <OutlineBranch
             key={branch.id}
-            className="relative overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]"
-          >
-            <button
-              type="button"
-              onClick={() => onSelect?.(branch.id)}
-              className={cn(
-                "flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition",
-                selectedId === branch.id
-                  ? "bg-[var(--surface-solid)] font-medium text-foreground"
-                  : "hover:bg-[var(--panel-hover)]"
-              )}
-            >
-              <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-[#f6f3ef]"
-                style={{ backgroundColor: color.fill }}
-              >
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{branch.label}</p>
-                <p className="text-[11px] text-muted">
-                  {leaves.length} subtopic{leaves.length === 1 ? "" : "s"}
-                </p>
-              </div>
-            </button>
-            {leaves.length > 0 ? (
-              <ul className="space-y-0.5 border-t border-[var(--panel-divider)] px-2 py-1.5">
-                {leaves.map((leaf, j) => (
-                  <li key={leaf.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect?.(leaf.id)}
-                      className={cn(
-                        "flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition sm:min-h-0",
-                        selectedId === leaf.id
-                          ? "bg-[var(--surface-solid)] font-medium text-foreground shadow-xs"
-                          : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
-                      )}
-                    >
-                      <span
-                        className="w-7 shrink-0 font-mono font-medium tabular-nums"
-                        style={{ color: color.stroke }}
-                      >
-                        {i + 1}.{j + 1}
-                      </span>
-                      <span className="truncate">{leaf.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        );
-      })}
+            node={branch}
+            prefix={`${i + 1}`}
+            colorIndex={i}
+            selectedId={selectedId}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
     </div>
   );
 }

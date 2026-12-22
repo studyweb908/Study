@@ -40,6 +40,7 @@ import {
   formatRelativeTime,
   isSafeExternalUrl,
 } from "@/components/workspace/workspace-theme";
+import { useWorkspaceUploads } from "@/components/providers/workspace-upload-provider";
 import { workspacesApi } from "@/lib/api";
 import type { WorkspaceNoteRecord } from "@/lib/workspace-types";
 
@@ -88,8 +89,13 @@ export function WorkspaceNotesSection({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const { enqueueFileUpload, jobs: backgroundUploadJobs } = useWorkspaceUploads();
   const [uploadError, setUploadError] = useState("");
+  const uploading = backgroundUploadJobs.some(
+    (job) =>
+      job.workspaceId === workspaceId &&
+      (job.status === "uploading" || job.status === "analyzing")
+  );
   const [tagInput, setTagInput] = useState("");
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkLabel, setLinkLabel] = useState("");
@@ -242,16 +248,17 @@ export function WorkspaceNotesSection({
   }, [workspaceId, notes.length, flushSave, onWorkspaceMutated]);
 
   const handleUploadFile = async (file: File) => {
-    setUploading(true);
     setUploadError("");
-    try {
-      const res = await workspacesApi.uploadMaterial(workspaceId, file);
+    const result = await enqueueFileUpload({
+      workspaceId,
+      workspaceName: "Workspace",
+      file,
+    });
+    if (result.status === "completed") {
       await onWorkspaceMutated();
-      setSelectedNoteId(res.note.id);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "File upload failed");
-    } finally {
-      setUploading(false);
+      if (result.noteId) setSelectedNoteId(result.noteId);
+    } else if (result.status === "error" && result.errorMessage && result.errorMessage !== "Cancelled") {
+      setUploadError(result.errorMessage);
     }
   };
 

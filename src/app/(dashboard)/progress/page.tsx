@@ -94,6 +94,7 @@ export default function ProgressPage() {
             </div>
             <Link
               href="/progress/weak-topics"
+              prefetch={false}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
               aria-label="View all weak topics"
               title="View all weak topics"
@@ -113,6 +114,7 @@ export default function ProgressPage() {
                   <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
                     <Link
                       href={`/quizzes/${t.quizId}`}
+                      prefetch={false}
                       className="min-w-0 flex-1 truncate font-medium text-foreground underline-offset-4 hover:underline"
                     >
                       {t.topic}
@@ -120,6 +122,7 @@ export default function ProgressPage() {
                     <div className="flex shrink-0 items-center gap-2.5">
                       <Link
                         href="/progress/weak-topics"
+                        prefetch={false}
                         className="inline-flex min-h-9 items-center px-1 text-xs font-medium text-[var(--primary)] hover:underline sm:min-h-0 sm:px-0"
                       >
                         Practice

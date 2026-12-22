@@ -167,6 +167,7 @@ export function TopBarActions() {
             <DropdownMenu.Item asChild>
               <Link
                 href="/activity"
+                prefetch={false}
                 className="dropdown-item flex min-h-10 items-center justify-center border-t border-[var(--panel-divider)] px-3 py-2 text-center text-xs font-medium text-accent"
               >
                 View all activity
@@ -214,6 +215,7 @@ export function TopBarActions() {
             <DropdownMenu.Item asChild>
               <Link
                 href="/settings"
+                prefetch={false}
                 className={menuItem}
               >
                 <User className="h-4 w-4" />
@@ -223,6 +225,7 @@ export function TopBarActions() {
             <DropdownMenu.Item asChild>
               <Link
                 href="/settings"
+                prefetch={false}
                 className={menuItem}
               >
                 <Settings className="h-4 w-4" />

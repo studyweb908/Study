@@ -62,6 +62,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
             <div className="flex items-center justify-between border-b border-[var(--panel-divider)] pb-4">
               <Link
                 href="/dashboard"
+                prefetch={false}
                 onClick={onClose}
                 className="flex items-center gap-2.5"
               >
@@ -93,6 +94,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                   <Fragment key={item.href}>
                     <Link
                       href={item.href}
+                      prefetch={false}
                       onClick={onClose}
                       className={cn(
                         "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
@@ -125,6 +127,7 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
             <div className="space-y-2 border-t border-[var(--panel-divider)] pb-[env(safe-area-inset-bottom)] pt-3">
               <Link
                 href="/settings"
+                prefetch={false}
                 onClick={onClose}
                 className="flex min-h-11 items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[var(--panel-hover)]"
               >

@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildCreationNotificationPayload,
+  buildDailyStudyNotificationPayload,
   buildOnOpenNotificationSummary,
   buildReminderNotificationPayload,
   buildStreakRiskNotificationPayload,
   DEFAULT_NOTIFICATION_PREFS,
   evaluateDailyStreakReminder,
+  evaluateDailyStudyNotification,
   findDuePlannerReminders,
   mergeUniqueNotifications,
   normalizeNotificationPrefs,
@@ -303,3 +305,82 @@ test("evaluateDailyStreakReminder fires only once per day after threshold when u
   assert.equal(alreadySent.shouldSend, false);
   assert.equal(alreadySent.reason, "already_sent_today");
 });
+
+test("evaluateDailyStudyNotification fires automatically once per day when background push is enabled", () => {
+  const morningUtcMs = new Date("2026-12-22T10:15:00.000Z").getTime();
+  const earlyUtcMs = new Date("2026-12-22T06:00:00.000Z").getTime();
+
+  const due = evaluateDailyStudyNotification({
+    nowMs: morningUtcMs,
+    sentDateKeys: ["2026-12-21"],
+    studyRemindersEnabled: true,
+    browserPushEnabled: true,
+    hasPushSubscription: true,
+    timezoneOffsetMinutes: 0,
+  });
+  assert.equal(due.shouldSend, true);
+  assert.equal(due.reason, "due");
+  assert.equal(due.todayKey, "2026-12-22");
+
+  const early = evaluateDailyStudyNotification({
+    nowMs: earlyUtcMs,
+    sentDateKeys: [],
+    studyRemindersEnabled: true,
+    browserPushEnabled: true,
+    hasPushSubscription: true,
+    timezoneOffsetMinutes: 0,
+  });
+  assert.equal(early.shouldSend, false);
+  assert.equal(early.reason, "before_daily_hour");
+
+  const alreadySent = evaluateDailyStudyNotification({
+    nowMs: morningUtcMs,
+    sentDateKeys: ["2026-12-22"],
+    studyRemindersEnabled: true,
+    browserPushEnabled: true,
+    hasPushSubscription: true,
+  });
+  assert.equal(alreadySent.shouldSend, false);
+  assert.equal(alreadySent.reason, "already_sent_today");
+
+  const disabledPush = evaluateDailyStudyNotification({
+    nowMs: morningUtcMs,
+    sentDateKeys: [],
+    studyRemindersEnabled: true,
+    browserPushEnabled: false,
+    hasPushSubscription: true,
+  });
+  assert.equal(disabledPush.shouldSend, false);
+  assert.equal(disabledPush.reason, "push_disabled");
+
+  const withTasksPayload = buildDailyStudyNotificationPayload({
+    todayKey: "2026-12-22",
+    nowIso: "2026-12-22T10:15:00.000Z",
+    pendingTasks: [
+      {
+        _id: "t-1",
+        title: "Neurobiology flashcards",
+        status: "Pending",
+        scheduledTime: "11:00 AM",
+      },
+      {
+        _id: "t-2",
+        title: "Practice quiz",
+        status: "Pending",
+        scheduledTime: "04:00 PM",
+      },
+    ],
+  });
+  assert.equal(withTasksPayload.id, "daily-study-2026-12-22");
+  assert.equal(withTasksPayload.href, "/planner");
+  assert.match(withTasksPayload.subject, /Neurobiology flashcards/);
+
+  const emptyPayload = buildDailyStudyNotificationPayload({
+    todayKey: "2026-12-22",
+    nowIso: "2026-12-22T10:15:00.000Z",
+    pendingTasks: [],
+  });
+  assert.equal(emptyPayload.href, "/dashboard");
+  assert.match(emptyPayload.subject, /daily study session/i);
+});
+

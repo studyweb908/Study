@@ -9,9 +9,11 @@ import {
 } from "web-push";
 import {
   buildCreationNotificationPayload,
+  buildDailyStudyNotificationPayload,
   buildReminderNotificationPayload,
   buildStreakRiskNotificationPayload,
   evaluateDailyStreakReminder,
+  evaluateDailyStudyNotification,
   findDuePlannerReminders,
   getCalendarDateKeyForOffset,
   normalizeNotificationPrefs,
@@ -165,6 +167,13 @@ function readStreakReminderDates(user: DbUser): string[] {
   return raw.filter((v): v is string => typeof v === "string");
 }
 
+function readDailyNotificationDates(user: DbUser): string[] {
+  const prefs = (user.preferences || {}) as Record<string, unknown>;
+  const raw = prefs._dailyNotificationDates;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is string => typeof v === "string");
+}
+
 export function registerUserForReminderScheduler(userId: string): void {
   if (!userId) return;
   getPushState().activeUserIds.add(userId);
@@ -259,8 +268,16 @@ export async function savePushSubscriptionForUser(
       : readTimezoneOffsetMinutes(latestUser);
   const todayKey = getCalendarDateKeyForOffset(Date.now(), resolvedTz);
 
+  const normalizedNotifPrefs = normalizeNotificationPrefs(
+    currentPrefs.notificationPrefs
+  );
+
   const nextPrefs = {
     ...currentPrefs,
+    notificationPrefs: {
+      ...normalizedNotifPrefs,
+      browserPushEnabled: true,
+    },
     _pushSubscriptions: nextSubs,
     _clientTimezoneOffsetMinutes: resolvedTz,
     ...(currentPrefs._lastLoginDateKey ? {} : { _lastLoginDateKey: todayKey }),
@@ -285,8 +302,19 @@ export async function removePushSubscriptionForUser(
     : [];
 
   const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+  const normalizedNotifPrefs = normalizeNotificationPrefs(
+    currentPrefs.notificationPrefs
+  );
   const nextPrefs = {
     ...currentPrefs,
+    ...(nextSubs.length === 0
+      ? {
+          notificationPrefs: {
+            ...normalizedNotifPrefs,
+            browserPushEnabled: false,
+          },
+        }
+      : {}),
     _pushSubscriptions: nextSubs,
   };
   await db.updateUser(user.id, {
@@ -528,6 +556,87 @@ export async function checkAndSendDailyStreakReminderForUser(
   }
 }
 
+export async function checkAndSendDailyStudyNotificationForUser(
+  db: DbAdapter,
+  user: DbUser,
+  options?: { minHourLocal?: number; pendingTasks?: PlannerTaskRecord[] }
+): Promise<{
+  sent: boolean;
+  reason: string;
+  sentPushCount: number;
+}> {
+  try {
+    const latestUser = (await db.findUserById(user.id)) || user;
+    const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+    const notifPrefs = normalizeNotificationPrefs(currentPrefs.notificationPrefs);
+    const subs = readPrivateSubs(latestUser);
+    const tzOffset = readTimezoneOffsetMinutes(latestUser);
+    const sentDateKeys = readDailyNotificationDates(latestUser);
+    const envDailyHour = process.env.DAILY_NOTIFICATION_HOUR
+      ? Number(process.env.DAILY_NOTIFICATION_HOUR)
+      : undefined;
+    const minHourLocal =
+      options?.minHourLocal ??
+      (envDailyHour !== undefined && Number.isFinite(envDailyHour)
+        ? envDailyHour
+        : 9);
+
+    const evaluation = evaluateDailyStudyNotification({
+      nowMs: Date.now(),
+      sentDateKeys,
+      studyRemindersEnabled: notifPrefs.studyReminders,
+      browserPushEnabled: notifPrefs.browserPushEnabled,
+      hasPushSubscription: subs.length > 0,
+      timezoneOffsetMinutes: tzOffset,
+      minHourLocal,
+    });
+
+    if (!evaluation.shouldSend) {
+      return { sent: false, reason: evaluation.reason, sentPushCount: 0 };
+    }
+
+    const nextSentDates = [
+      evaluation.todayKey,
+      ...sentDateKeys.filter((d) => d !== evaluation.todayKey),
+    ].slice(0, 14);
+
+    const updatedPrefs = {
+      ...currentPrefs,
+      _dailyNotificationDates: nextSentDates,
+    };
+    await db.updateUser(latestUser.id, {
+      preferences: updatedPrefs as DbUser["preferences"],
+    });
+    latestUser.preferences = updatedPrefs as DbUser["preferences"];
+
+    const tasks =
+      options?.pendingTasks ??
+      (await db.listPlannerTasks(latestUser.id)).filter(
+        (t) =>
+          (t.dueDate || "").slice(0, 10) === evaluation.todayKey &&
+          t.status !== "Done"
+      );
+
+    const payload = buildDailyStudyNotificationPayload({
+      todayKey: evaluation.todayKey,
+      nowIso: new Date().toISOString(),
+      pendingTasks: tasks,
+    });
+    const res = await dispatchNotificationToUser(db, latestUser, payload);
+    return {
+      sent: true,
+      reason: "sent",
+      sentPushCount: res.sentPushCount,
+    };
+  } catch (err) {
+    console.warn(
+      "[StudyWeb daily notification skipped]",
+      err instanceof Error ? err.message : String(err)
+    );
+    return { sent: false, reason: "error", sentPushCount: 0 };
+  }
+}
+
 export async function syncUserDueRemindersAndNotifications(
   db: DbAdapter,
   user: DbUser,
@@ -579,6 +688,16 @@ export async function syncUserDueRemindersAndNotifications(
     } catch {
       // Isolate individual reminder failure
     }
+  }
+
+  const dailyRes = await checkAndSendDailyStudyNotificationForUser(
+    db,
+    currentUser,
+    { pendingTasks: todayTasks }
+  );
+  if (dailyRes.sent) {
+    newlyTriggeredCount += 1;
+    currentUser = (await db.findUserById(user.id)) || currentUser;
   }
 
   const notifications = readPrivateNotifications(currentUser);
@@ -639,10 +758,11 @@ async function bootstrapSubscribedUsers(db: DbAdapter): Promise<void> {
 
 export async function runScheduledNotificationSweep(
   db: DbAdapter,
-  options?: { minHourLocal?: number }
+  options?: { minHourLocal?: number; dailyMinHourLocal?: number }
 ): Promise<{
   checkedUsers: number;
   streakRemindersSent: number;
+  dailyNotificationsSent: number;
   plannerRemindersTriggered: number;
 }> {
   await bootstrapSubscribedUsers(db);
@@ -650,6 +770,7 @@ export async function runScheduledNotificationSweep(
   const ids = Array.from(state.activeUserIds);
 
   let streakRemindersSent = 0;
+  let dailyNotificationsSent = 0;
   let plannerRemindersTriggered = 0;
 
   await Promise.allSettled(
@@ -689,12 +810,33 @@ export async function runScheduledNotificationSweep(
       if (streakRes.sent) {
         streakRemindersSent += 1;
       }
+
+      const todayKey = getCalendarDateKeyForOffset(
+        Date.now(),
+        readTimezoneOffsetMinutes(user)
+      );
+      const todayTasks = tasks.filter(
+        (t) =>
+          (t.dueDate || "").slice(0, 10) === todayKey && t.status !== "Done"
+      );
+      const dailyRes = await checkAndSendDailyStudyNotificationForUser(
+        db,
+        user,
+        {
+          minHourLocal: options?.dailyMinHourLocal,
+          pendingTasks: todayTasks,
+        }
+      );
+      if (dailyRes.sent) {
+        dailyNotificationsSent += 1;
+      }
     })
   );
 
   return {
     checkedUsers: ids.length,
     streakRemindersSent,
+    dailyNotificationsSent,
     plannerRemindersTriggered,
   };
 }

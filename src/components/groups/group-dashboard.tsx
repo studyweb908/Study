@@ -574,6 +574,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className="glass-panel glass-interactive flex min-h-[136px] flex-col rounded-3xl p-4 sm:h-[156px]"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">

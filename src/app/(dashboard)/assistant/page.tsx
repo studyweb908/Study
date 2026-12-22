@@ -544,6 +544,7 @@ function AssistantPageContent() {
                         No workspaces yet —{" "}
                         <Link
                           href="/workspace"
+                          prefetch={false}
                           className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
                         >
                           create a workspace and upload materials
@@ -565,6 +566,7 @@ function AssistantPageContent() {
                   {selectedWorkspace ? (
                     <Link
                       href={`/workspace/${selectedWorkspace.id}`}
+                      prefetch={false}
                       className="hidden items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground sm:inline-flex"
                     >
                       <span>
@@ -833,6 +835,7 @@ function AssistantPageContent() {
                           ? `/voice-tutor?workspace=${encodeURIComponent(workspaceId)}`
                           : "/voice-tutor"
                       }
+                      prefetch={false}
                       aria-label="Open Voice Tutor"
                     >
                       <Mic className="h-4 w-4" />

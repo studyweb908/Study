@@ -422,6 +422,7 @@ export default function FlashcardsPage() {
                     <div className="flex min-w-0 items-center gap-2">
                       <Link
                         href={`/workspace/${activeDueCard.workspaceId}?tab=flashcards&item=${activeDueCard.deckId}`}
+                        prefetch={false}
                         className="inline-flex items-center gap-1.5 truncate font-semibold text-foreground hover:text-[var(--primary)]"
                       >
                         <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
@@ -574,7 +575,7 @@ export default function FlashcardsPage() {
                       </Button>
                     ) : null}
                     <Button asChild size="sm">
-                      <Link href="/workspace">Open Workspaces</Link>
+                      <Link href="/workspace" prefetch={false}>Open Workspaces</Link>
                     </Button>
                   </div>
                 </GlassCard>
@@ -711,6 +712,7 @@ export default function FlashcardsPage() {
                   </div>
                   <Link
                     href="/progress/weak-topics"
+                    prefetch={false}
                     className="text-xs font-medium text-[var(--primary)] hover:underline"
                   >
                     View all
@@ -760,6 +762,7 @@ export default function FlashcardsPage() {
                         >
                           <Link
                             href={buildWeakTopicTutorHref(topic)}
+                            prefetch={false}
                             aria-label={`Ask AI Tutor about ${topic.topic}`}
                           >
                             <Bot className="h-4 w-4 sm:h-3.5 sm:w-3.5" />

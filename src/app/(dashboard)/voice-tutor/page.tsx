@@ -761,6 +761,7 @@ function VoiceTutorContent() {
                       General study mode —{" "}
                       <Link
                         href="/workspace"
+                        prefetch={false}
                         className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
                       >
                         create a workspace to ground answers in your notes
@@ -814,6 +815,7 @@ function VoiceTutorContent() {
                 {selectedWorkspace ? (
                   <Link
                     href={`/workspace/${selectedWorkspace.id}`}
+                    prefetch={false}
                     className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-foreground sm:min-h-8 sm:rounded-lg"
                   >
                     <span>
@@ -830,6 +832,7 @@ function VoiceTutorContent() {
                         ? `/assistant?workspace=${encodeURIComponent(workspaceId)}`
                         : "/assistant"
                     }
+                    prefetch={false}
                   >
                     Text chat
                   </Link>

@@ -19,7 +19,7 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
@@ -265,12 +265,35 @@ function QuizAttemptContent() {
     return extractMissedQuizItems(quiz.questions, answers, results);
   }, [quiz, answers, results]);
 
+  const [matchSelections, setMatchSelections] = useState<Record<string, string>>({});
+
   function setAnswer(index: number, value: string) {
     setAnswers((prev) => {
       const next = [...prev];
       next[index] = value;
       return next;
     });
+  }
+
+  function handleMatchSelect(
+    qIndex: number,
+    leftKey: string,
+    rightVal: string,
+    pairs: { left: string; right: string }[]
+  ) {
+    const nextSelections = {
+      ...matchSelections,
+      [`${qIndex}:${leftKey}`]: rightVal,
+    };
+    setMatchSelections(nextSelections);
+    const encoded = pairs
+      .map((p) => {
+        const picked = nextSelections[`${qIndex}:${p.left}`] || "";
+        return picked ? `${p.left}=${picked}` : "";
+      })
+      .filter(Boolean)
+      .join("; ");
+    setAnswer(qIndex, encoded);
   }
 
   function renderInput(q: QuizQuestion, index: number) {
@@ -292,6 +315,53 @@ function QuizAttemptContent() {
           ]}
           value={answers[index]}
           onChange={(v) => setAnswer(index, v)}
+        />
+      );
+    }
+    if (q.type === "match" && q.matchPairs?.length) {
+      const rightOptions = [...q.matchPairs.map((p) => p.right)].sort((a, b) =>
+        a.localeCompare(b)
+      );
+      return (
+        <div className="mt-4 space-y-2.5">
+          {q.matchPairs.map((pair) => {
+            const key = `${index}:${pair.left}`;
+            return (
+              <div
+                key={pair.left}
+                className="grid items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 sm:grid-cols-2"
+              >
+                <span className="break-words text-sm font-medium text-foreground">
+                  {pair.left}
+                </span>
+                <select
+                  aria-label={`Match for ${pair.left}`}
+                  value={matchSelections[key] || ""}
+                  onChange={(e) =>
+                    handleMatchSelect(index, pair.left, e.target.value, q.matchPairs!)
+                  }
+                  className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-9 sm:text-xs"
+                >
+                  <option value="">Choose match...</option>
+                  {rightOptions.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+    if (q.type === "fill_blank") {
+      return (
+        <Input
+          className="mt-4 h-11 text-base sm:h-10 sm:text-sm"
+          placeholder="Fill in the blank…"
+          value={answers[index] ?? ""}
+          onChange={(e) => setAnswer(index, e.target.value)}
         />
       );
     }
@@ -331,6 +401,40 @@ function QuizAttemptContent() {
         />
       );
     }
+    if (q.type === "match" && q.matchPairs?.length) {
+      return (
+        <div className="mt-4 space-y-2">
+          {q.matchPairs.map((pair) => {
+            const chosen = matchSelections[`${index}:${pair.left}`] || "";
+            const isPairRight =
+              normalizeAnswer(chosen) === normalizeAnswer(pair.right);
+            return (
+              <div
+                key={pair.left}
+                className={cn(
+                  "flex flex-col justify-between gap-1 rounded-xl border px-3.5 py-2.5 text-sm sm:flex-row sm:items-center",
+                  isPairRight
+                    ? "border-emerald-500/40 bg-emerald-500/10"
+                    : "border-amber-500/40 bg-amber-500/10"
+                )}
+              >
+                <span className="font-medium text-foreground">{pair.left}</span>
+                <div className="text-xs sm:text-right">
+                  <p className="text-foreground">
+                    Your match: <span className="font-semibold">{chosen || "—"}</span>
+                  </p>
+                  {!isPairRight ? (
+                    <p className="text-emerald-700 dark:text-emerald-400">
+                      Correct: <span className="font-semibold">{pair.right}</span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
     return (
       <AnswerReviewBlock userAnswer={userAnswer} correctAnswer={expected} status={status} />
     );
@@ -339,6 +443,7 @@ function QuizAttemptContent() {
   function retakeSameQuiz() {
     if (!quiz) return;
     setAnswers(quiz.questions.map(() => ""));
+    setMatchSelections({});
     setScore(null);
     setResults(null);
     setShowPerformanceOverlay(false);
@@ -353,6 +458,7 @@ function QuizAttemptContent() {
       const { quiz: next } = await quizzesApi.regenerate(id);
       setQuiz(next);
       setAnswers(next.questions.map(() => ""));
+      setMatchSelections({});
       setScore(null);
       setResults(null);
       setShowPerformanceOverlay(false);
@@ -448,6 +554,7 @@ function QuizAttemptContent() {
             <div className="min-w-0 flex-1">
               <Link
                 href="/quizzes"
+                prefetch={false}
                 className="mb-1 inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground sm:mb-2 sm:min-h-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -596,6 +703,7 @@ function QuizAttemptContent() {
                       {status !== "correct" && quiz ? (
                         <Button asChild size="sm" variant="secondary" className="h-10 gap-1.5 px-3 text-xs sm:h-8">
                           <Link
+                            prefetch={false}
                             href={buildQuestionReviewTutorHref({
                               quizTitle: quiz.title,
                               prompt: q.prompt,

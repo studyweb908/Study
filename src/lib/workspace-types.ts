@@ -48,6 +48,85 @@ export const QUIZ_QUESTION_TYPES: { value: QuizQuestionType; label: string }[] =
   { value: "conceptual", label: "Conceptual" },
 ];
 
+export type QuizFormatPresetId =
+  | "mixed"
+  | "all"
+  | "mcq"
+  | "true_false"
+  | "fill_blank"
+  | "match"
+  | "short"
+  | "deep"
+  | "custom";
+
+export const QUIZ_FORMAT_PRESETS: {
+  id: Exclude<QuizFormatPresetId, "custom">;
+  label: string;
+  description: string;
+  types: QuizQuestionType[];
+}[] = [
+  {
+    id: "mixed",
+    label: "Mixed Interactive",
+    description: "MCQs, True/False, Fill in the Blanks & Match the Following",
+    types: ["mcq", "true_false", "fill_blank", "match"],
+  },
+  {
+    id: "all",
+    label: "All 7 Types",
+    description: "Full blend including Short Answer, Scenario & Conceptual",
+    types: ["mcq", "true_false", "fill_blank", "match", "short", "scenario", "conceptual"],
+  },
+  {
+    id: "mcq",
+    label: "Only MCQs",
+    description: "Classic 4-option multiple choice",
+    types: ["mcq"],
+  },
+  {
+    id: "true_false",
+    label: "Only True / False",
+    description: "Rapid conceptual statement checks",
+    types: ["true_false"],
+  },
+  {
+    id: "fill_blank",
+    label: "Only Fill in Blanks",
+    description: "Recall key terms & formulas verbatim",
+    types: ["fill_blank"],
+  },
+  {
+    id: "match",
+    label: "Only Match Following",
+    description: "Pair related terms, mechanisms, and definitions",
+    types: ["match"],
+  },
+  {
+    id: "short",
+    label: "Only Short Answer",
+    description: "Concise written recall explanations",
+    types: ["short"],
+  },
+  {
+    id: "deep",
+    label: "Scenario & Conceptual",
+    description: "Applied case-based & deep reasoning questions",
+    types: ["scenario", "conceptual"],
+  },
+];
+
+export const QUIZ_COUNT_OPTIONS = [3, 5, 8, 10, 12, 15, 20] as const;
+
+export function inferQuizFormatPreset(types: QuizQuestionType[]): QuizFormatPresetId {
+  const normalized = [...new Set(types)].sort().join(",");
+  for (const preset of QUIZ_FORMAT_PRESETS) {
+    if ([...preset.types].sort().join(",") === normalized) {
+      return preset.id;
+    }
+  }
+  return "custom";
+}
+
 export type WorkspaceAnalysisRecord = {
   overview: string;
   keyTopics: string[];
@@ -199,6 +278,8 @@ export type WorkspaceMindMapNode = {
   label: string;
   parentId: string | null;
   detail?: string;
+  keyPoints?: string[];
+  examples?: string[];
 };
 
 export type WorkspaceMindMapRecord = {

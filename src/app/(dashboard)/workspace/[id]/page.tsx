@@ -33,6 +33,7 @@ import { WorkspaceMindMapsSection } from "@/components/workspace/workspace-mindm
 import { WorkspaceProgressSection } from "@/components/workspace/workspace-progress-section";
 import { WorkspaceHistorySection } from "@/components/workspace/workspace-history-section";
 import { workspacesApi } from "@/lib/api";
+import { STUDYWEB_WORKSPACE_UPLOAD_COMPLETED_EVENT } from "@/lib/workspace-uploads";
 import type {
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
@@ -109,6 +110,27 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    function handleUploadCompleted(event: Event) {
+      const detail = (
+        event as CustomEvent<{ workspaceId?: string }>
+      ).detail;
+      if (detail?.workspaceId === id) {
+        void loadWorkspace();
+      }
+    }
+    window.addEventListener(
+      STUDYWEB_WORKSPACE_UPLOAD_COMPLETED_EVENT,
+      handleUploadCompleted
+    );
+    return () => {
+      window.removeEventListener(
+        STUDYWEB_WORKSPACE_UPLOAD_COMPLETED_EVENT,
+        handleUploadCompleted
+      );
+    };
+  }, [id, loadWorkspace]);
 
   useEffect(() => {
     if (!tabParam && !itemParam && !materialParam) return;

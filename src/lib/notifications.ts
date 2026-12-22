@@ -505,3 +505,103 @@ export function buildStreakRiskNotificationPayload(
   };
 }
 
+export const DAILY_STUDY_NOTIFICATION_DEFAULT_HOUR = 9;
+
+export function evaluateDailyStudyNotification(params: {
+  nowMs: number;
+  sentDateKeys?: readonly string[];
+  studyRemindersEnabled: boolean;
+  browserPushEnabled: boolean;
+  hasPushSubscription: boolean;
+  timezoneOffsetMinutes?: number;
+  minHourLocal?: number;
+}): {
+  shouldSend: boolean;
+  todayKey: string;
+  localHour: number;
+  reason:
+    | "push_disabled"
+    | "reminders_disabled"
+    | "before_daily_hour"
+    | "already_sent_today"
+    | "due";
+} {
+  const tzOffset = params.timezoneOffsetMinutes ?? 0;
+  const todayKey = getCalendarDateKeyForOffset(params.nowMs, tzOffset);
+  const localHour = getLocalHourForOffset(params.nowMs, tzOffset);
+  const minHour = params.minHourLocal ?? DAILY_STUDY_NOTIFICATION_DEFAULT_HOUR;
+
+  if (!params.browserPushEnabled || !params.hasPushSubscription) {
+    return { shouldSend: false, todayKey, localHour, reason: "push_disabled" };
+  }
+
+  if (!params.studyRemindersEnabled) {
+    return {
+      shouldSend: false,
+      todayKey,
+      localHour,
+      reason: "reminders_disabled",
+    };
+  }
+
+  if (localHour < minHour) {
+    return {
+      shouldSend: false,
+      todayKey,
+      localHour,
+      reason: "before_daily_hour",
+    };
+  }
+
+  if ((params.sentDateKeys || []).includes(todayKey)) {
+    return {
+      shouldSend: false,
+      todayKey,
+      localHour,
+      reason: "already_sent_today",
+    };
+  }
+
+  return { shouldSend: true, todayKey, localHour, reason: "due" };
+}
+
+export function buildDailyStudyNotificationPayload(params: {
+  todayKey: string;
+  nowIso: string;
+  pendingTasks?: readonly ReminderCandidateTask[];
+}): StoredNotificationRecord {
+  const activeTasks = (params.pendingTasks || []).filter(
+    (t) => t.status !== "Done"
+  );
+
+  if (activeTasks.length > 0) {
+    const first = activeTasks[0];
+    const timeNote = first.scheduledTime?.trim()
+      ? ` (${first.scheduledTime.trim()})`
+      : "";
+    return {
+      id: `daily-study-${params.todayKey}`,
+      action: "Daily study check-in",
+      subject:
+        activeTasks.length === 1
+          ? `You have 1 task planned today: ${first.title}${timeNote}.`
+          : `You have ${activeTasks.length} tasks planned today — start with ${first.title}${timeNote}.`,
+      href: "/planner",
+      kind: "reminder",
+      ctaLabel: "View today's plan",
+      time: params.nowIso,
+    };
+  }
+
+  return {
+    id: `daily-study-${params.todayKey}`,
+    action: "Daily study check-in",
+    subject:
+      "Your daily study session is ready. Review flashcards, explore a mind map, or take a quick quiz today.",
+    href: "/dashboard",
+    kind: "reminder",
+    ctaLabel: "Start studying",
+    time: params.nowIso,
+  };
+}
+

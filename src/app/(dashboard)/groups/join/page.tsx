@@ -75,6 +75,7 @@ function JoinForm() {
       </Button>
       <Link
         href="/groups"
+        prefetch={false}
         className="mt-2 inline-flex min-h-10 w-full items-center justify-center text-sm font-medium text-muted underline-offset-4 transition hover:text-foreground hover:underline"
       >
         Back to groups

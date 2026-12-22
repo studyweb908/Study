@@ -19,9 +19,10 @@ import {
   workspacesApi,
   type QuizRecord,
 } from "@/lib/api";
-import type { WorkspaceCardSummary } from "@/lib/workspace-types";
+import type { QuizQuestionType, WorkspaceCardSummary } from "@/lib/workspace-types";
 import { loadChatThreads } from "@/lib/chat-history";
 import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
+import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
@@ -33,12 +34,6 @@ const difficultyVariant = {
   Hard: "default",
 } as const;
 
-const DIFFICULTY_OPTIONS: { value: Difficulty; label: string }[] = [
-  { value: "Easy", label: "Easy" },
-  { value: "Medium", label: "Medium" },
-  { value: "Hard", label: "Hard" },
-];
-
 export default function QuizzesPage() {
   const { user } = useAuth();
   const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
@@ -47,6 +42,13 @@ export default function QuizzesPage() {
   const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
   const [selectedChatId, setSelectedChatId] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
+  const [questionCount, setQuestionCount] = useState<number>(8);
+  const [selectedTypes, setSelectedTypes] = useState<QuizQuestionType[]>([
+    "mcq",
+    "true_false",
+    "fill_blank",
+    "match",
+  ]);
   const [filter, setFilter] = useState<QuizFilter>("all");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -115,6 +117,8 @@ export default function QuizzesPage() {
       await aiApi.generateQuiz({
         workspaceId: workspaceId || undefined,
         difficulty,
+        questionCount,
+        questionTypes: selectedTypes,
         chatContext: activeChatContext?.contextText,
         chatThreadTitle: activeChatContext?.threadTitle,
       });
@@ -171,11 +175,11 @@ export default function QuizzesPage() {
       }
     >
       <div className="space-y-4 pb-3 sm:pb-2">
-        <GlassCard className="p-4 sm:p-5">
+        <GlassCard className="space-y-4 p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
               {workspaces.length > 0 ? (
-                <div className="w-full sm:max-w-xs sm:flex-1">
+                <div className="w-full sm:max-w-sm sm:flex-1">
                   <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                     Source workspace
                   </label>
@@ -195,30 +199,18 @@ export default function QuizzesPage() {
                   <span>No active workspaces yet.</span>
                   <Link
                     href="/workspace"
+                    prefetch={false}
                     className="font-medium text-[var(--primary)] hover:underline"
                   >
                     Create a workspace
                   </Link>
                 </div>
               ) : null}
-
-              <div>
-                <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Difficulty
-                </p>
-                <SlidingTabs<Difficulty>
-                  layoutId="quiz-difficulty-pill"
-                  value={difficulty}
-                  onChange={setDifficulty}
-                  size="sm"
-                  ariaLabel="Quiz difficulty"
-                  items={DIFFICULTY_OPTIONS}
-                />
-              </div>
             </div>
 
             <Button
               className="w-full shrink-0 sm:w-auto"
+              data-testid="quizzes-generate-button"
               onClick={() => void generateQuiz()}
               disabled={generating}
             >
@@ -230,11 +222,21 @@ export default function QuizzesPage() {
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  Generate quiz
+                  Generate {questionCount}-Question Quiz
                 </>
               )}
             </Button>
           </div>
+
+          <QuizOptionsControls
+            difficulty={difficulty}
+            onDifficultyChange={setDifficulty}
+            questionCount={questionCount}
+            onQuestionCountChange={setQuestionCount}
+            selectedTypes={selectedTypes}
+            onSelectedTypesChange={setSelectedTypes}
+            testIdPrefix="quizzes-page-options"
+          />
 
           <div
             data-testid="quiz-chat-context-panel"
@@ -276,6 +278,7 @@ export default function QuizzesPage() {
               ) : (
                 <Link
                   href="/assistant"
+                  prefetch={false}
                   className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary)] hover:underline"
                 >
                   Start an AI Tutor chat
@@ -373,7 +376,7 @@ export default function QuizzesPage() {
                           </Badge>
                           <div className="flex items-center gap-1.5 sm:gap-2">
                             <Button size="sm" className="h-10 px-4 sm:h-8 sm:px-3" asChild>
-                              <Link href={`/quizzes/${quiz._id}`}>
+                              <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
                                 {hasScore ? "Retake" : "Attempt"}
                                 <ArrowRight className="h-3.5 w-3.5" />
                               </Link>

@@ -24,7 +24,7 @@ export default function MindMapDetailPage() {
   if (error) {
     return (
       <PageShell inset header={<TopBarMini title="Mind map" />}>
-        <Link href="/mind-maps" className="text-sm text-violet-300 hover:underline">
+        <Link href="/mind-maps" prefetch={false} className="text-sm text-violet-300 hover:underline">
           ← Back to mind maps
         </Link>
         <p className="mt-3 text-sm text-red-400">{error}</p>
@@ -57,6 +57,7 @@ function TopBarMini({ title }: { title: string }) {
     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
       <Link
         href="/mind-maps"
+        prefetch={false}
         className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
       >
         <ArrowLeft className="mr-1 inline h-3.5 w-3.5" />

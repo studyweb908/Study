@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  BookOpen,
   Check,
   GitBranch,
   Loader2,
@@ -14,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { MindMapCanvas, MindMapOutline } from "@/components/mind-map/mind-map-canvas";
+import { MindMapNodeDetailModal } from "@/components/mind-map/mind-map-node-detail";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -97,6 +99,7 @@ export function WorkspaceMindMapsSection({
   const [draftTitle, setDraftTitle] = useState("");
   const [draftNodes, setDraftNodes] = useState<WorkspaceMindMapNode[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string>("root");
+  const [modalNodeId, setModalNodeId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
@@ -247,6 +250,8 @@ export function WorkspaceMindMapsSection({
       label: "New Concept",
       parentId,
       detail: "",
+      keyPoints: [],
+      examples: [],
     };
     setDraftNodes((prev) => [...prev, nextNode]);
     setSelectedNodeId(newId);
@@ -269,9 +274,16 @@ export function WorkspaceMindMapsSection({
     setSaving(true);
     setSaveMsg("");
     try {
+      const cleanedNodes: WorkspaceMindMapNode[] = draftNodes.map((n) => ({
+        ...n,
+        label: n.label.trim() || "Untitled concept",
+        detail: n.detail?.trim() || "",
+        keyPoints: (n.keyPoints || []).map((k) => k.trim()).filter(Boolean),
+        examples: (n.examples || []).map((ex) => ex.trim()).filter(Boolean),
+      }));
       await workspacesApi.updateMindMap(workspaceId, activeMap.id, {
         title: draftTitle.trim() || activeMap.title,
-        nodes: draftNodes,
+        nodes: cleanedNodes,
       });
       setDirty(false);
       setSaveMsg("Saved to workspace");
@@ -312,6 +324,14 @@ export function WorkspaceMindMapsSection({
         : null,
     [activeMap, draftTitle, draftNodes]
   );
+
+  const openModalNodeId =
+    modalNodeId && draftNodes.some((n) => n.id === modalNodeId) ? modalNodeId : null;
+
+  const handleInspectNode = (id: string) => {
+    setSelectedNodeId(id);
+    setModalNodeId(id);
+  };
 
   return (
     <div className="space-y-4">
@@ -578,11 +598,11 @@ export function WorkspaceMindMapsSection({
               </div>
             </div>
 
-            <div className="h-[340px] min-w-0 sm:h-[480px]">
+            <div className="h-[380px] min-w-0 sm:h-[540px]">
               <MindMapCanvas
                 map={canvasRecord}
                 selectedId={selectedNode?.id || null}
-                onSelect={(id) => setSelectedNodeId(id)}
+                onSelect={handleInspectNode}
               />
             </div>
           </GlassCard>
@@ -591,13 +611,31 @@ export function WorkspaceMindMapsSection({
           <GlassCard className="flex min-w-0 flex-col gap-4">
             {selectedNode ? (
               <div className="space-y-3 border-b border-[var(--panel-divider)] pb-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                     Node Inspector
                   </h3>
-                  <Button type="button" size="sm" variant="outline" onClick={handleAddChildNode} className="h-9 sm:h-8">
-                    <Plus className="h-3 w-3" /> Add Child
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-testid="workspace-open-mindmap-guide"
+                      onClick={() => setModalNodeId(selectedNode.id)}
+                      className="h-9 sm:h-8"
+                    >
+                      <BookOpen className="h-3 w-3" /> Read Guide
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleAddChildNode}
+                      className="h-9 sm:h-8"
+                    >
+                      <Plus className="h-3 w-3" /> Add Child
+                    </Button>
+                  </div>
                 </div>
 
                 <div>
@@ -611,13 +649,43 @@ export function WorkspaceMindMapsSection({
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-muted">
-                    Concept Detail / Note
+                    Concept Detail / Overview
+                  </label>
+                  <Textarea
+                    rows={3}
+                    value={selectedNode.detail || ""}
+                    onChange={(e) => updateSelectedNode({ detail: e.target.value })}
+                    placeholder="Detailed 2-4 sentence explanation for this concept..."
+                    className="text-base sm:text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">
+                    Key Points (one per line)
+                  </label>
+                  <Textarea
+                    rows={3}
+                    value={(selectedNode.keyPoints || []).join("\n")}
+                    onChange={(e) =>
+                      updateSelectedNode({ keyPoints: e.target.value.split("\n") })
+                    }
+                    placeholder={"Primary mechanism or definition\nCrucial relationship or rule"}
+                    className="text-base sm:text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-muted">
+                    Examples (one per line)
                   </label>
                   <Textarea
                     rows={2}
-                    value={selectedNode.detail || ""}
-                    onChange={(e) => updateSelectedNode({ detail: e.target.value })}
-                    placeholder="Key definition or note for this concept..."
+                    value={(selectedNode.examples || []).join("\n")}
+                    onChange={(e) =>
+                      updateSelectedNode({ examples: e.target.value.split("\n") })
+                    }
+                    placeholder="Concrete example or practical application..."
                     className="text-base sm:text-xs"
                   />
                 </div>
@@ -659,12 +727,12 @@ export function WorkspaceMindMapsSection({
 
             <div className="min-h-0 flex-1 overflow-y-auto">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-                Structure Outline
+                Structure Outline (click to read)
               </p>
               <MindMapOutline
                 map={canvasRecord}
                 selectedId={selectedNode?.id || null}
-                onSelect={(id) => setSelectedNodeId(id)}
+                onSelect={handleInspectNode}
               />
             </div>
           </GlassCard>
@@ -705,6 +773,18 @@ export function WorkspaceMindMapsSection({
           </div>
         </div>
       ) : null}
+      <MindMapNodeDetailModal
+        open={Boolean(openModalNodeId)}
+        mapTitle={draftTitle || activeMap?.title || "Mind Map"}
+        nodes={draftNodes}
+        nodeId={openModalNodeId}
+        onSelectNode={(id) => {
+          setSelectedNodeId(id);
+          setModalNodeId(id);
+        }}
+        onEditNode={(id) => setSelectedNodeId(id)}
+        onClose={() => setModalNodeId(null)}
+      />
     </div>
   );
 }

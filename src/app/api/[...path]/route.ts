@@ -51,6 +51,7 @@ import {
 import { gradeQuizAnswer } from "@/lib/study-validation";
 import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
+import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
 import { DEMO_USER_PROFILE, isDemoEmail } from "@/lib/demo-seed";
 import { sanitizeStudyProfile } from "@/lib/onboarding-profile";
 import {
@@ -75,6 +76,7 @@ import type {
   StudyGroupRecord,
   StudySummary,
 } from "@/lib/api";
+import type { QuizQuestionType } from "@/lib/workspace-types";
 import {
   checkAndSendDailyStreakReminderForUser,
   clearUserStoredNotifications,
@@ -1362,8 +1364,9 @@ async function handleRequest(
           const expected = String(q.answer || "").trim();
           const graded = gradeQuizAnswer(
             {
-              type: (q.type as "mcq" | "true_false" | "fill_blank" | "short" | "match" | "scenario" | "conceptual") || "short",
+              type: (q.type as QuizQuestionType) || "short",
               answer: expected,
+              matchPairs: q.matchPairs,
             },
             submitted
           );
@@ -1411,29 +1414,55 @@ async function handleRequest(
           (note?.extractedText ? `Study Note "${note.title}":\n${note.extractedText}` : "") ||
           `Topic: ${quiz.title}\nPrevious questions:\n${quiz.questions.map((q) => `- ${q.prompt} (Answer: ${q.answer})`).join("\n")}`;
 
+        const allowedSet = new Set<QuizQuestionType>([
+          "mcq",
+          "true_false",
+          "fill_blank",
+          "short",
+          "match",
+          "scenario",
+          "conceptual",
+        ]);
+        const existingTypes = Array.from(
+          new Set(
+            quiz.questions
+              .map((q) => q.type as QuizQuestionType)
+              .filter((t) => allowedSet.has(t))
+          )
+        );
+        const requestedTypes: QuizQuestionType[] =
+          existingTypes.length > 0 ? existingTypes : ["mcq", "true_false", "fill_blank", "match"];
+        const targetCount = Math.max(3, Math.min(20, quiz.questions.length || 5));
+
         const aiResult = await callStudyAiJson<{
           questions?: {
             type?: string;
             prompt?: string;
             options?: string[];
+            matchPairs?: { left: string; right: string }[];
             answer?: string;
             explanation?: string;
           }[];
         }>(
-          `You are StudyWeb's expert assessment designer. Generate ${Math.max(5, quiz.questions.length)} brand-new ${quiz.difficulty}-level questions testing the same study material from fresh angles—do NOT repeat any previous question verbatim.
-Return ONLY valid JSON: {"questions": [{"type": "mcq" | "true_false" | "short", "prompt": string, "options"?: string[], "answer": string, "explanation": string}]}
+          `You are StudyWeb's expert assessment designer. Generate ${targetCount} brand-new ${quiz.difficulty}-level questions testing the same study material from fresh angles—do NOT repeat any previous question verbatim.
+Allowed question types: ${requestedTypes.join(", ")}.
+${requestedTypes.length === 1 ? `ALL questions MUST use type "${requestedTypes[0]}".` : `Distribute questions across ONLY: ${requestedTypes.join(", ")}.`}
+Return ONLY valid JSON: {"questions": [{"type": string, "prompt": string, "options"?: string[], "matchPairs"?: [{"left": string, "right": string}], "answer": string, "explanation": string}]}
 Rules:
 - For "mcq", include 4 distinct, plausible options and set "answer" to match one option verbatim.
 - For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
+- For "fill_blank", include "____" in "prompt" for the key term and set "answer" to the exact missing term/phrase.
+- For "match", provide "matchPairs": 3-4 {"left": string, "right": string} pairs and "answer": "left1=right1; left2=right2; ...".
 - Include a concise "explanation" for every question.`,
           `${sourceText.slice(0, 14000)}\n\nAvoid repeating these previous prompts:\n${quiz.questions.map((q) => `- ${q.prompt}`).join("\n")}`,
-          2600,
+          targetCount > 10 ? 4800 : 2800,
           { thinkingLevel: "medium" }
         );
 
         const regenerated = normalizeAiQuizQuestions(
           aiResult?.questions,
-          Math.max(5, quiz.questions.length)
+          targetCount,
+          requestedTypes
         );
         if (regenerated.length === 0) {
           return NextResponse.json(
@@ -1447,6 +1476,7 @@ Rules:
             type: q.type,
             prompt: q.prompt,
             options: q.options,
+            matchPairs: q.matchPairs,
             answer: q.answer,
             explanation: q.explanation,
           })),
@@ -1989,6 +2019,7 @@ Return ONLY valid JSON:
           noteId?: string;
           difficulty?: string;
           questionCount?: number;
+          questionTypes?: string[];
           chatContext?: string;
           chatThreadTitle?: string;
         };
@@ -2039,7 +2070,25 @@ Return ONLY valid JSON:
 
         const difficulty =
           body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
-        const questionCount = Math.max(4, Math.min(10, Number(body.questionCount) || 6));
+        const questionCount = Math.max(3, Math.min(20, Number(body.questionCount) || 6));
+        const validQTypeSet = new Set<QuizQuestionType>([
+          "mcq",
+          "true_false",
+          "fill_blank",
+          "short",
+          "match",
+          "scenario",
+          "conceptual",
+        ]);
+        const filteredTypes = Array.isArray(body.questionTypes)
+          ? body.questionTypes.filter((t): t is QuizQuestionType =>
+              validQTypeSet.has(t as QuizQuestionType)
+            )
+          : [];
+        const requestedTypes: QuizQuestionType[] =
+          filteredTypes.length > 0
+            ? filteredTypes
+            : ["mcq", "true_false", "fill_blank", "match"];
 
         const sourceBlocks: string[] = [];
         if (wsCtx) {
@@ -2058,41 +2107,57 @@ Return ONLY valid JSON:
         }
         const combinedSource = sourceBlocks.join("\n\n---\n\n");
 
+        const distributionInstruction =
+          requestedTypes.length === 1
+            ? `ALL ${questionCount} questions MUST use "type": "${requestedTypes[0]}". Do NOT generate any other question type.`
+            : `Create a well-balanced mix distributed across ONLY these allowed question types: ${requestedTypes.join(", ")}. Do NOT include any other question type.`;
+
         const aiResult = await callStudyAiJson<{
           title?: string;
           questions?: {
             type?: string;
             prompt?: string;
             options?: string[];
+            matchPairs?: { left: string; right: string }[];
             answer?: string;
             explanation?: string;
           }[];
         }>(
           `You are StudyWeb's expert university-level quiz designer. Carefully analyze the student's workspace study materials (key concepts, mechanisms, definitions, distinctions, and applications) and create ${questionCount} thoughtful, topic-specific ${difficulty}-level practice questions.
+Allowed question types: ${requestedTypes.join(", ")}.
+${distributionInstruction}
 Return ONLY valid JSON:
 {
   "title": "Descriptive quiz title reflecting the specific topics tested",
   "questions": [
     {
-      "type": "mcq" | "true_false" | "short",
+      "type": "${requestedTypes[0]}",
       "prompt": "Clear, unambiguous question testing real understanding (never generic filler like 'Explain concept 1')",
       "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
-      "answer": "Exact full text of the correct option (or 'True'/'False', or concise model answer for short)",
+      "matchPairs": [{"left": "Term A", "right": "Definition A"}],
+      "answer": "Exact full text of the correct option (or 'True'/'False', blank term, 'left=right; ...', or model answer)",
       "explanation": "Concise 1-2 sentence explanation of why the answer is correct"
     }
   ]
 }
 Strict Rules:
-- Include a mix of mostly "mcq" (4 plausible, distinct options with realistic domain distractors) plus 1-2 "true_false" or "short" questions.
-- For "mcq", set "answer" to match one of the 4 options verbatim (not just "A" or "B").
+- Difficulty "${difficulty}": ${difficulty === "Easy" ? "focus on foundational recall, core definitions, and clear facts." : difficulty === "Hard" ? "focus on multi-step synthesis, edge cases, tricky distinctions, and applied scenarios." : "balance solid conceptual understanding with practical application."}
+- For "mcq", write 4 plausible, distinct options (no "All of the above") and set "answer" to match one option verbatim (not just "A" or "B").
 - For "true_false", set "options" to ["True", "False"] and "answer" to "True" or "False".
+- For "fill_blank", include "____" in "prompt" where the key term belongs and set "answer" to the exact missing term/phrase (omit "options").
+- For "match", provide "matchPairs" with 3-4 distinct {"left": string, "right": string} pairs from the material and set "answer" to "left1=right1; left2=right2; ..." (omit "options").
+- For "short", "scenario", and "conceptual", provide a clear prompt and concise model answer in "answer" (omit "options").
 - Never copy raw sentences as lazy prompts; test reasoning, cause-and-effect, comparisons, and application.`,
           combinedSource.slice(0, 18000),
-          2800,
+          questionCount > 10 ? 5200 : 3200,
           { thinkingLevel: "medium" }
         );
 
-        const normalized = normalizeAiQuizQuestions(aiResult?.questions, questionCount);
+        const normalized = normalizeAiQuizQuestions(
+          aiResult?.questions,
+          questionCount,
+          requestedTypes
+        );
         if (normalized.length === 0) {
           const detail = getLastStudyAiError();
           return NextResponse.json(
@@ -2124,6 +2189,7 @@ Strict Rules:
             type: q.type,
             prompt: q.prompt,
             options: q.options,
+            matchPairs: q.matchPairs,
             answer: q.answer,
             explanation: q.explanation,
           })),
@@ -2332,52 +2398,55 @@ Rules:
 
         const aiResult = await callStudyAiJson<{
           title?: string;
-          nodes?: { id?: string; label?: string; parentId?: string | null; detail?: string }[];
+          nodes?: {
+            id?: string;
+            label?: string;
+            parentId?: string | null;
+            detail?: string;
+            keyPoints?: string[];
+            examples?: string[];
+          }[];
         }>(
-          `You are StudyWeb's visual concept-mapping architect. Analyze the student's uploaded workspace materials and construct a clear, hierarchical mind map grounded strictly in those materials.
+          `You are StudyWeb's NotebookLM-style visual concept-mapping architect. Thoroughly analyze the student's uploaded workspace materials and construct a rich, descriptive, multi-level hierarchical mind map grounded strictly in those materials.
 Return ONLY valid JSON:
 {
   "title": "Concise Mind Map title",
   "nodes": [
-    { "id": "root", "label": "Central Topic", "parentId": null, "detail": "1-sentence overview" },
-    { "id": "b1", "label": "Key Theme", "parentId": "root", "detail": "Concise explanation from the material" },
-    { "id": "b1-1", "label": "Specific Concept", "parentId": "b1", "detail": "Concrete fact, formula, or mechanism" }
+    {
+      "id": "root",
+      "label": "Central Topic",
+      "parentId": null,
+      "detail": "2-3 sentence comprehensive overview explaining the central theme and scope.",
+      "keyPoints": ["Core takeaway 1", "Core takeaway 2", "Core takeaway 3"],
+      "examples": ["Concrete example or application from the material"]
+    },
+    {
+      "id": "b1",
+      "label": "Key Theme",
+      "parentId": "root",
+      "detail": "2-3 sentence detailed explanation of this branch and how it connects to the root.",
+      "keyPoints": ["Specific fact/mechanism 1", "Specific fact/mechanism 2", "Key distinction 3"],
+      "examples": ["Specific real-world case, formula, or scenario"]
+    },
+    {
+      "id": "b1-1",
+      "label": "Specific Concept",
+      "parentId": "b1",
+      "detail": "2-3 sentence deep-dive explanation with mechanisms, conditions, or cause-and-effect.",
+      "keyPoints": ["Takeaway A", "Takeaway B", "Takeaway C"],
+      "examples": ["Concrete example"]
+    }
   ]
 }
-Rules:
-- Create 10 to 16 well-connected nodes (1 root, 3-5 main branches, 2-3 sub-branches each).
-- Every node must reflect real concepts from the workspace materials — never invent unrelated topics.
-- Keep labels concise (2-6 words) and details clear (1-2 sentences).`,
-          sourceText.slice(0, 16000),
-          2400,
-          { thinkingLevel: "low" }
+Strict Quality Rules:
+- Create 14 to 22 well-connected nodes spanning 3-4 levels (1 root, 4-5 main branches, 2-3 sub-branches each, plus deeper detail nodes where topics naturally break down).
+- EVERY node must include a crisp "label" (2-7 words), a rich 2-4 sentence "detail", 3-5 specific "keyPoints", and 1-2 "examples" grounded strictly in the uploaded workspace materials.`,
+          sourceText.slice(0, 18000),
+          3800,
+          { thinkingLevel: "medium" }
         );
 
-        const rawNodes = Array.isArray(aiResult?.nodes) ? aiResult.nodes : [];
-        const validNodes: MindMapRecord["nodes"] = [];
-        const seenIds = new Set<string>();
-        for (let i = 0; i < rawNodes.length; i += 1) {
-          const item = rawNodes[i];
-          if (!item || typeof item.label !== "string" || !item.label.trim()) continue;
-          const nodeId =
-            typeof item.id === "string" && item.id.trim() && !seenIds.has(item.id.trim())
-              ? item.id.trim()
-              : i === 0
-                ? "root"
-                : `n-${i + 1}`;
-          seenIds.add(nodeId);
-          validNodes.push({
-            id: nodeId,
-            label: item.label.trim().slice(0, 80),
-            parentId:
-              i === 0
-                ? null
-                : typeof item.parentId === "string" && item.parentId.trim()
-                  ? item.parentId.trim()
-                  : "root",
-            detail: typeof item.detail === "string" ? item.detail.trim().slice(0, 320) : "",
-          });
-        }
+        const validNodes: MindMapRecord["nodes"] = normalizeAiMindMapNodes(aiResult?.nodes, 28);
 
         if (validNodes.length < 3) {
           const detail = getLastStudyAiError();
@@ -2389,14 +2458,6 @@ Rules:
             },
             { status: 502 }
           );
-        }
-
-        const rootId = validNodes[0].id;
-        validNodes[0].parentId = null;
-        for (let i = 1; i < validNodes.length; i += 1) {
-          if (!validNodes[i].parentId || !seenIds.has(validNodes[i].parentId!)) {
-            validNodes[i].parentId = rootId;
-          }
         }
 
         const map = await db.createMindMap({

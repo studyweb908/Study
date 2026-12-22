@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
+import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
 import { useAuth } from "@/components/providers/auth-provider";
 import { formatRelativeTime } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
@@ -109,15 +110,12 @@ export function WorkspaceQuizzesSection({
   const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
   const [selectedChatId, setSelectedChatId] = useState("");
   const [difficulty, setDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
-  const [questionCount, setQuestionCount] = useState(6);
+  const [questionCount, setQuestionCount] = useState(8);
   const [selectedTypes, setSelectedTypes] = useState<QuizQuestionType[]>([
     "mcq",
     "true_false",
     "fill_blank",
-    "short",
     "match",
-    "scenario",
-    "conceptual",
   ]);
   const [aiTitle, setAiTitle] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -213,16 +211,6 @@ export function WorkspaceQuizzesSection({
     setSubmitError("");
     const found = quizzes.find((q) => q.id === quizId);
     setReviewAttempt(found?.attempts[0] || null);
-  };
-
-  const toggleQuestionType = (type: QuizQuestionType) => {
-    setSelectedTypes((prev) => {
-      if (prev.includes(type)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((t) => t !== type);
-      }
-      return [...prev, type];
-    });
   };
 
   const handleGenerateAiQuiz = async () => {
@@ -600,73 +588,32 @@ export function WorkspaceQuizzesSection({
               </div>
             ) : null}
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted">
-                Question Types Included
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {QUIZ_QUESTION_TYPES.map((qt) => {
-                  const active = selectedTypes.includes(qt.value);
-                  return (
-                    <button
-                      key={qt.value}
-                      type="button"
-                      onClick={() => toggleQuestionType(qt.value)}
-                      className={`min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-0 ${
-                        active
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {qt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <QuizOptionsControls
+              difficulty={difficulty}
+              onDifficultyChange={setDifficulty}
+              questionCount={questionCount}
+              onQuestionCountChange={setQuestionCount}
+              selectedTypes={selectedTypes}
+              onSelectedTypesChange={setSelectedTypes}
+              testIdPrefix="workspace-quiz-options"
+            />
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">Difficulty</label>
-                <select
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value as "Easy" | "Medium" | "Hard")}
-                  className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-9 sm:text-xs"
-                >
-                  <option value="Easy">Easy</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Hard">Hard</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
-                  Questions ({questionCount})
-                </label>
-                <input
-                  type="range"
-                  min={4}
-                  max={12}
-                  value={questionCount}
-                  onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="mt-2 h-8 w-full accent-foreground"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted">
-                  Quiz Title (optional)
-                </label>
-                <Input
-                  value={aiTitle}
-                  onChange={(e) => setAiTitle(e.target.value)}
-                  placeholder="Auto-titled if blank"
-                  className="h-11 text-base sm:h-9 sm:text-xs"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-muted">
+                Quiz Title (optional)
+              </label>
+              <Input
+                value={aiTitle}
+                onChange={(e) => setAiTitle(e.target.value)}
+                placeholder="Auto-titled if blank"
+                className="h-11 max-w-md text-base sm:h-9 sm:text-xs"
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="button"
+                data-testid="workspace-quiz-generate-button"
                 disabled={generating}
                 onClick={() => void handleGenerateAiQuiz()}
               >
@@ -676,7 +623,7 @@ export function WorkspaceQuizzesSection({
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" /> Generate Quiz
+                    <Sparkles className="h-4 w-4" /> Generate {questionCount}-Question Quiz
                   </>
                 )}
               </Button>

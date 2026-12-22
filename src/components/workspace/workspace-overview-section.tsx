@@ -31,12 +31,15 @@ import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import { WorkspaceMaterialViewerModal } from "@/components/workspace/workspace-material-viewer-modal";
+import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
 import {
   formatRelativeTime,
   getWorkspaceColor,
 } from "@/components/workspace/workspace-theme";
+import { useWorkspaceUploads } from "@/components/providers/workspace-upload-provider";
 import { workspacesApi, type WorkspaceStudyPackResult } from "@/lib/api";
 import type {
+  QuizQuestionType,
   WorkspaceDetailPayload,
   WorkspaceResourceSection,
 } from "@/lib/workspace-types";
@@ -65,10 +68,13 @@ export function WorkspaceOverviewSection({
   const latestSummary = summaries[0] ?? null;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const {
+    jobs: backgroundUploadJobs,
+    enqueueFileUpload,
+    enqueueUrlImport,
+  } = useWorkspaceUploads();
   const [inputTab, setInputTab] = useState<MaterialInputTab>("file");
-  const [uploading, setUploading] = useState(false);
   const [urlInput, setUrlInput] = useState("");
-  const [urlLoading, setUrlLoading] = useState(false);
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteContent, setPasteContent] = useState("");
   const [savingPaste, setSavingPaste] = useState(false);
@@ -76,7 +82,31 @@ export function WorkspaceOverviewSection({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
+  const activeFileUploads = backgroundUploadJobs.filter(
+    (job) =>
+      job.workspaceId === workspace.id &&
+      job.kind === "file" &&
+      (job.status === "uploading" || job.status === "analyzing")
+  );
+  const activeUrlUploads = backgroundUploadJobs.filter(
+    (job) =>
+      job.workspaceId === workspace.id &&
+      job.kind === "url" &&
+      (job.status === "uploading" || job.status === "analyzing")
+  );
+  const uploading = activeFileUploads.length > 0;
+  const urlLoading = activeUrlUploads.length > 0;
+
   const [generatingType, setGeneratingType] = useState<string | null>(null);
+  const [showQuizCustomizer, setShowQuizCustomizer] = useState(false);
+  const [overviewQuizDifficulty, setOverviewQuizDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
+  const [overviewQuizCount, setOverviewQuizCount] = useState(8);
+  const [overviewQuizTypes, setOverviewQuizTypes] = useState<QuizQuestionType[]>([
+    "mcq",
+    "true_false",
+    "fill_blank",
+    "match",
+  ]);
   const [generatingPackNoteId, setGeneratingPackNoteId] = useState<string | null>(null);
   const [studyPackResult, setStudyPackResult] = useState<WorkspaceStudyPackResult | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -107,26 +137,34 @@ export function WorkspaceOverviewSection({
   async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (fileInputRef.current) fileInputRef.current.value = "";
     if (file.size > MAX_UPLOAD_BYTES) {
       setError("File exceeds the 15 MB limit. Please select a smaller file.");
       return;
     }
 
-    setUploading(true);
     setError("");
-    try {
-      const res = await workspacesApi.uploadMaterial(workspace.id, file);
+    setNotice(
+      `Uploading "${file.name}" in the background — feel free to browse other tabs.`
+    );
+    const result = await enqueueFileUpload({
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      file,
+    });
+    if (result.status === "completed") {
       setNotice(
-        res.summary
-          ? `Analyzed "${res.note.title}" and generated an AI summary in this workspace. AI Tutor, Flashcards, Quizzes, and Mind Maps are ready.`
-          : `Analyzed and saved as "${res.note.title}". Ready for AI Tutor, summaries, quizzes, flashcards, and mind maps.`
+        result.summaryCreated
+          ? `Analyzed "${result.noteTitle || file.name}" and generated an AI summary in this workspace. AI Tutor, Flashcards, Quizzes, and Mind Maps are ready.`
+          : `Analyzed and saved as "${result.noteTitle || file.name}". Ready for AI Tutor, summaries, quizzes, flashcards, and mind maps.`
       );
       await onWorkspaceMutated();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload and analyze file.");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    } else if (
+      result.status === "error" &&
+      result.errorMessage &&
+      result.errorMessage !== "Cancelled"
+    ) {
+      setError(result.errorMessage);
     }
   }
 
@@ -138,21 +176,29 @@ export function WorkspaceOverviewSection({
       return;
     }
 
-    setUrlLoading(true);
     setError("");
-    try {
-      const res = await workspacesApi.uploadUrl(workspace.id, trimmed);
+    setUrlInput("");
+    setNotice(
+      "Analyzing link in the background — you can switch tabs anytime."
+    );
+    const result = await enqueueUrlImport({
+      workspaceId: workspace.id,
+      workspaceName: workspace.name,
+      url: trimmed,
+    });
+    if (result.status === "completed") {
       setNotice(
-        res.summary
-          ? `Analyzed link "${res.note.title}" and generated an AI summary in this workspace.`
-          : `Analyzed and saved "${res.note.title}" to your workspace.`
+        result.summaryCreated
+          ? `Analyzed link "${result.noteTitle || trimmed}" and generated an AI summary in this workspace.`
+          : `Analyzed and saved "${result.noteTitle || trimmed}" to your workspace.`
       );
-      setUrlInput("");
       await onWorkspaceMutated();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to analyze URL link.");
-    } finally {
-      setUrlLoading(false);
+    } else if (
+      result.status === "error" &&
+      result.errorMessage &&
+      result.errorMessage !== "Cancelled"
+    ) {
+      setError(result.errorMessage);
     }
   }
 
@@ -279,11 +325,13 @@ export function WorkspaceOverviewSection({
         onNavigate("summaries");
       } else if (type === "quiz") {
         await workspacesApi.generateQuiz(workspace.id, {
-          difficulty: "Medium",
-          questionCount: 5,
-          title: `${workspace.name} — Practice Quiz`,
+          difficulty: overviewQuizDifficulty,
+          questionCount: overviewQuizCount,
+          questionTypes: overviewQuizTypes,
+          title: `${workspace.name} — ${overviewQuizDifficulty} Practice Quiz`,
         });
-        setNotice("Generated practice quiz from your analyzed materials!");
+        setNotice(`Generated ${overviewQuizCount}-question ${overviewQuizDifficulty} practice quiz!`);
+        setShowQuizCustomizer(false);
         onNavigate("quizzes");
       } else if (type === "flashcards") {
         await workspacesApi.generateFlashcards(workspace.id, {
@@ -416,6 +464,7 @@ export function WorkspaceOverviewSection({
           <Button asChild size="sm" className="min-h-10 shrink-0">
             <Link
               href={`/assistant?workspace=${workspace.id}`}
+              prefetch={false}
               data-testid="workspace-ask-tutor"
             >
               <Bot className="h-4 w-4" />
@@ -517,14 +566,14 @@ export function WorkspaceOverviewSection({
                 />
                 <Button
                   type="button"
+                  data-testid="workspace-upload-file-button"
                   className="min-h-11 w-full sm:w-auto"
-                  disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {uploading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Analyzing…
+                      Uploading ({activeFileUploads.length}) · Add More
                     </>
                   ) : (
                     <>
@@ -836,10 +885,11 @@ export function WorkspaceOverviewSection({
               </Button>
               <Button
                 size="sm"
-                variant="outline"
+                variant={showQuizCustomizer ? "default" : "outline"}
                 className="min-h-10"
+                data-testid="workspace-overview-quiz-toggle"
                 disabled={generatingType !== null}
-                onClick={() => void handleInstantGenerate("quiz")}
+                onClick={() => setShowQuizCustomizer((v) => !v)}
               >
                 <HelpCircle className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
@@ -873,6 +923,72 @@ export function WorkspaceOverviewSection({
             </div>
           ) : null}
         </div>
+
+        {showQuizCustomizer && notes.length > 0 ? (
+          <div
+            data-testid="workspace-overview-quiz-customizer"
+            className="space-y-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/75 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Customize Practice Quiz</h3>
+                <p className="text-xs text-muted">
+                  Pick difficulty, question count (3–20), and formats like MCQs, Fill in the Blanks, True/False, or Match.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close quiz customizer"
+                onClick={() => setShowQuizCustomizer(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <QuizOptionsControls
+              compact
+              difficulty={overviewQuizDifficulty}
+              onDifficultyChange={setOverviewQuizDifficulty}
+              questionCount={overviewQuizCount}
+              onQuestionCountChange={setOverviewQuizCount}
+              selectedTypes={overviewQuizTypes}
+              onSelectedTypesChange={setOverviewQuizTypes}
+              testIdPrefix="overview-quiz-options"
+            />
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowQuizCustomizer(false)}
+                disabled={generatingType === "quiz"}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                data-testid="workspace-overview-generate-quiz"
+                disabled={generatingType !== null}
+                onClick={() => void handleInstantGenerate("quiz")}
+              >
+                {generatingType === "quiz" ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Generating {overviewQuizCount} Qs…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Generate {overviewQuizCount}-Question Quiz
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {studyPackResult ? (
           <div

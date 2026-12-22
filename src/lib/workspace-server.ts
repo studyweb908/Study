@@ -13,6 +13,7 @@ import { computeWeakTopics } from "@/lib/weak-topics";
 import { searchAcrossWorkspaces } from "@/lib/global-search";
 import { sanitizeHighlights } from "@/lib/material-highlights";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
+import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
 import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
@@ -2155,7 +2156,13 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
 
       let quiz: WorkspaceQuizRecord | null = null;
       if (quizSettled.status === "fulfilled") {
-        const validQuestions = normalizeAiQuizQuestions(quizSettled.value.questions, questionCount);
+        const validQuestions = normalizeAiQuizQuestions(quizSettled.value.questions, questionCount, [
+          "mcq",
+          "true_false",
+          "fill_blank",
+          "short",
+          "conceptual",
+        ]);
         if (validQuestions.length > 0) {
           const quizTitle = (
             quizSettled.value.title?.trim() || `${sourceTitle} — Practice Quiz`
@@ -2169,6 +2176,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
               type: q.type,
               prompt: q.prompt,
               options: q.options,
+              matchPairs: q.matchPairs,
               answer: q.answer,
               explanation: q.explanation,
             })),
@@ -3571,11 +3579,11 @@ Return JSON with keys:
 
         const difficulty =
           body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
-        const count = Math.max(3, Math.min(12, Number(body.questionCount) || 6));
+        const count = Math.max(3, Math.min(20, Number(body.questionCount) || 6));
         const requestedTypes =
           Array.isArray(body.questionTypes) && body.questionTypes.length > 0
             ? body.questionTypes.filter((t) => VALID_Q_TYPES.has(t))
-            : (["mcq", "true_false", "fill_blank", "short", "scenario", "conceptual"] as QuizQuestionType[]);
+            : (["mcq", "true_false", "fill_blank", "match"] as QuizQuestionType[]);
 
         const detail = hydrateWorkspaceData(workspace, loaded);
         await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
@@ -3598,6 +3606,11 @@ Return JSON with keys:
           );
         }
 
+        const distributionNote =
+          requestedTypes.length === 1
+            ? `ALL ${count} questions MUST have "type": "${requestedTypes[0]}". Do NOT use any other question type.`
+            : `Distribute all ${count} questions balanced across ONLY these allowed types: ${requestedTypes.join(", ")}. Do NOT include any other question type.`;
+
         const ai = await callWorkspaceAiJson<{
           title?: string;
           questions?: {
@@ -3611,24 +3624,26 @@ Return JSON with keys:
         }>(
           `You are StudyWeb's expert university-level assessment designer. First carefully analyze the student's workspace materials (identifying mechanisms, definitions, cause-and-effect relationships, comparisons, edge cases, and practical applications), then write ${count} deeply grounded, original ${difficulty}-level quiz questions.
 Allowed question types for this quiz: ${requestedTypes.join(", ")}.
+${distributionNote}
 Strict Quality Rules:
 - Every question MUST test genuine comprehension, application, or synthesis of specific facts/concepts from the material—NEVER copy sentences blindly or write generic "Explain concept #1" / "What is the primary focus of..." filler.
-- Vary cognitive level (recall, conceptual contrast, why/how reasoning, scenario application) appropriate to "${difficulty}" difficulty.
+- Vary cognitive level (recall, conceptual contrast, why/how reasoning, scenario application) appropriate to "${difficulty}" difficulty (${difficulty === "Easy" ? "clear foundational concepts and definitions" : difficulty === "Hard" ? "complex multi-step reasoning, subtle distinctions, and edge cases" : "balanced comprehension and applied reasoning"}).
 - For "mcq", write 4 distinct, plausible options (similar length/style, realistic distractors from the domain, no "All of the above") and set "answer" to match the exact full text of the correct option verbatim.
 - For "true_false", write a clear factual or conceptual claim, set "options" to ["True", "False"], and set "answer" to "True" or "False".
 - For "fill_blank", include "____" in "prompt" for a key domain term and set "answer" to the exact term/phrase.
-- For "match", provide "matchPairs": array of 3-4 {"left": string, "right": string} pairs and set "answer" to "left1=right1; left2=right2; ...".
+- For "match", provide "matchPairs": array of 3-4 {"left": string, "right": string} pairs with distinct terms/definitions and set "answer" to "left1=right1; left2=right2; ...".
 - For "short", "scenario", and "conceptual", provide a crisp, accurate model answer in "answer".
 - Every question MUST include a concise "explanation" explaining why the answer is right and clarifying common misconceptions.
 Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "matchPairs"?, "answer", "explanation"}]}`,
           `Material:\n${sourceText}`,
-          3200,
+          count > 10 ? 5400 : 3400,
           { thinkingLevel: "medium" }
         );
 
         const validQuestions: WorkspaceQuizQuestion[] = normalizeAiQuizQuestions(
           ai.questions,
-          count
+          count,
+          requestedTypes
         );
 
         if (validQuestions.length === 0) {
@@ -3651,6 +3666,7 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
             type: q.type,
             prompt: q.prompt,
             options: q.options,
+            matchPairs: q.matchPairs,
             answer: q.answer,
             explanation: q.explanation,
           })),
@@ -3743,7 +3759,9 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
             type: q.type,
             prompt: q.prompt,
             options: q.options,
+            matchPairs: q.matchPairs,
             answer: q.answer,
+            explanation: q.explanation,
           })),
         });
         const now = new Date().toISOString();
@@ -4534,21 +4552,45 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           title?: string;
           nodes?: WorkspaceMindMapNode[];
         }>(
-          `You are StudyWeb's concept-mapping architect. Create an organized hierarchical mind map from the student's material with 1 central root node ("id": "root", "parentId": null), 3-4 main branch nodes pointing to "root", and 1-3 child leaf nodes under each branch (8-12 nodes total).
-Return JSON: {"title": string, "nodes": [{"id": string, "label": string, "parentId": string | null, "detail": string}]}`,
-          `Material:\n${sourceText}`
+          `You are StudyWeb's NotebookLM-style concept-mapping architect. Thoroughly analyze the student's uploaded workspace materials and construct a rich, descriptive, multi-level hierarchical mind map grounded strictly in those materials.
+Return ONLY valid JSON:
+{
+  "title": "Concise Mind Map Title",
+  "nodes": [
+    {
+      "id": "root",
+      "label": "Central Topic Title",
+      "parentId": null,
+      "detail": "2-3 sentence comprehensive overview synthesizing the entire subject and why it matters.",
+      "keyPoints": ["Core takeaway 1", "Core takeaway 2", "Core takeaway 3"],
+      "examples": ["Concrete real-world example or scenario from the material"]
+    },
+    {
+      "id": "b1",
+      "label": "Main Branch Theme",
+      "parentId": "root",
+      "detail": "2-3 sentences explaining this pillar concept, how it operates, and how it connects to the central topic.",
+      "keyPoints": ["Key fact/mechanism 1", "Key fact/mechanism 2", "Key distinction 3"],
+      "examples": ["Specific case study, formula, or application"]
+    }
+  ]
+}
+Strict Quality Rules:
+- Build 14 to 22 well-connected nodes spanning 3-4 levels: 1 "root", 4-5 main branches ("parentId": "root"), 2-3 child subtopics under each main branch, plus deeper child nodes where concepts naturally decompose.
+- EVERY single node MUST have:
+  1. "label": clear descriptive phrase (2-7 words, never truncated filler).
+  2. "detail": rich, informative 2-4 sentence explanation grounded strictly in the material (so clicking any node reads like an expert mini study guide).
+  3. "keyPoints": array of 3-5 specific, high-yield bullet takeaways from the material.
+  4. "examples": array of 1-2 concrete examples, definitions, equations, or clinical/practical applications when relevant.
+- Never invent unrelated content outside the uploaded materials.`,
+          `Material:\n${sourceText}`,
+          3800,
+          { thinkingLevel: "medium" }
         );
 
-        const nodes: WorkspaceMindMapNode[] = (Array.isArray(ai.nodes) ? ai.nodes : [])
-          .filter((n) => n && typeof n.id === "string" && typeof n.label === "string" && n.label.trim())
-          .map((n) => ({
-            id: String(n.id).trim(),
-            label: String(n.label).trim().slice(0, 80),
-            parentId: n.parentId ? String(n.parentId).trim() : null,
-            detail: typeof n.detail === "string" ? n.detail.trim().slice(0, 300) : "",
-          }));
+        const nodes: WorkspaceMindMapNode[] = normalizeAiMindMapNodes(ai.nodes, 28);
 
-        if (nodes.length < 2) {
+        if (nodes.length < 3) {
           throw new WorkspaceAiError(
             502,
             "AI mind map generation did not produce valid concept nodes. Please retry."
@@ -4624,18 +4666,24 @@ Return JSON: {"title": string, "nodes": [{"id": string, "label": string, "parent
                   label: (body.rootLabel || title).trim().slice(0, 80),
                   parentId: null,
                   detail: `Central topic for ${title}.`,
+                  keyPoints: [
+                    "Add main branches below to organize major themes.",
+                    "Click any node to read or edit its full notes and key points.",
+                  ],
                 },
                 {
                   id: "b1",
                   label: "Core Idea 1",
                   parentId: "root",
-                  detail: "Click to edit or add subtopics.",
+                  detail: "Use the Node Inspector to describe this concept and list key takeaways.",
+                  keyPoints: ["Summarize the primary principle here."],
                 },
                 {
                   id: "b2",
                   label: "Core Idea 2",
                   parentId: "root",
-                  detail: "Click to edit or connect concepts.",
+                  detail: "Connect supporting subtopics and concrete examples under this branch.",
+                  keyPoints: ["Add supporting subtopics with 'Add Child'."],
                 },
               ];
         const created = await db.createMindMap({

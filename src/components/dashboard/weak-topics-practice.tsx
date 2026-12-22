@@ -127,6 +127,7 @@ export function WeakTopicsPractice({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/flashcards?mode=due"
+            prefetch={false}
             data-testid="dashboard-due-flashcards-link"
             className={cn(
               "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0",
@@ -142,6 +143,7 @@ export function WeakTopicsPractice({
           </Link>
           <Link
             href="/progress/weak-topics"
+            prefetch={false}
             className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
           >
             Weak topics
@@ -173,6 +175,7 @@ export function WeakTopicsPractice({
                   <div className="flex items-start justify-between gap-2">
                     <Link
                       href={`/quizzes/${item.quizId}`}
+                      prefetch={false}
                       className="line-clamp-2 text-sm font-semibold leading-snug text-foreground underline-offset-4 hover:underline"
                     >
                       {item.topic}
@@ -231,7 +234,7 @@ export function WeakTopicsPractice({
                     )}
                   </Button>
                   <Button asChild type="button" size="sm" variant="outline" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
-                    <Link href={`/quizzes/${item.quizId}`} title="Retake original quiz">
+                    <Link href={`/quizzes/${item.quizId}`} prefetch={false} title="Retake original quiz">
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span className="sr-only sm:not-sr-only">Retake</span>
                     </Link>
@@ -239,6 +242,7 @@ export function WeakTopicsPractice({
                   <Button asChild type="button" size="sm" variant="ghost" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
                     <Link
                       href={buildWeakTopicTutorHref(item)}
+                      prefetch={false}
                       title="Review this topic with AI Tutor"
                       aria-label={`Ask AI Tutor about ${item.topic}`}
                     >
@@ -296,14 +300,14 @@ export function WeakTopicsPractice({
               </Button>
             ) : (
               <Button asChild size="sm" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
-                <Link href="/workspace">
+                <Link href="/workspace" prefetch={false}>
                   <FolderKanban className="h-3.5 w-3.5" />
                   Open workspaces
                 </Link>
               </Button>
             )}
             <Button asChild size="sm" variant="outline" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
-              <Link href="/flashcards?mode=due">
+              <Link href="/flashcards?mode=due" prefetch={false}>
                 <Layers className="h-3.5 w-3.5" />
                 {dueFlashcardCount > 0
                   ? `Review ${dueFlashcardCount} due`

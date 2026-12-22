@@ -847,6 +847,7 @@ export function NotificationProvider({
                 {toast.href ? (
                   <Link
                     href={toast.href}
+                    prefetch={false}
                     className="mt-1.5 inline-flex min-h-8 items-center text-xs font-semibold text-[var(--primary)] underline underline-offset-4 hover:opacity-80"
                     onClick={() => setToast(null)}
                   >

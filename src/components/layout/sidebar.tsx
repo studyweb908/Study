@@ -225,6 +225,7 @@ export function Sidebar() {
         <div className="shrink-0 pb-2">
           <Link
             href="/dashboard"
+            prefetch={false}
             aria-label="StudyWeb Home"
             title={isExpanded ? undefined : "StudyWeb"}
             className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"

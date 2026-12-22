@@ -99,6 +99,7 @@ export type QuizQuestion = {
   type: string;
   prompt: string;
   options?: string[];
+  matchPairs?: { left: string; right: string }[];
   answer: string;
   explanation?: string;
 };
@@ -139,7 +140,14 @@ export type PlannerTaskRecord = {
 export type MindMapRecord = {
   _id: string;
   title: string;
-  nodes: { id: string; label: string; parentId: string | null; detail?: string }[];
+  nodes: {
+    id: string;
+    label: string;
+    parentId: string | null;
+    detail?: string;
+    keyPoints?: string[];
+    examples?: string[];
+  }[];
   createdAt?: string;
   updatedAt?: string;
 };
@@ -499,11 +507,17 @@ export const aiApi = {
           noteId?: string;
           difficulty?: string;
           questionCount?: number;
+          questionTypes?: QuizQuestionType[];
           chatContext?: string;
           chatThreadTitle?: string;
         },
     difficulty?: string,
-    options?: { chatContext?: string; chatThreadTitle?: string }
+    options?: {
+      questionCount?: number;
+      questionTypes?: QuizQuestionType[];
+      chatContext?: string;
+      chatThreadTitle?: string;
+    }
   ) => {
     const payload =
       typeof noteIdOrOptions === "object" && noteIdOrOptions !== null
@@ -512,12 +526,15 @@ export const aiApi = {
             noteId: noteIdOrOptions.noteId || undefined,
             difficulty: noteIdOrOptions.difficulty,
             questionCount: noteIdOrOptions.questionCount,
+            questionTypes: noteIdOrOptions.questionTypes,
             chatContext: noteIdOrOptions.chatContext,
             chatThreadTitle: noteIdOrOptions.chatThreadTitle,
           }
         : {
             noteId: noteIdOrOptions || undefined,
             difficulty,
+            questionCount: options?.questionCount,
+            questionTypes: options?.questionTypes,
             chatContext: options?.chatContext,
             chatThreadTitle: options?.chatThreadTitle,
           };
@@ -898,7 +915,12 @@ export const workspacesApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  uploadMaterial: (workspaceId: string, file: File, title?: string) => {
+  uploadMaterial: (
+    workspaceId: string,
+    file: File,
+    title?: string,
+    signal?: AbortSignal
+  ) => {
     const form = new FormData();
     form.append("file", file);
     if (title) form.append("title", title);
@@ -909,9 +931,15 @@ export const workspacesApi = {
     }>(`/workspaces/${workspaceId}/notes/upload`, {
       method: "POST",
       body: form,
+      signal,
     });
   },
-  uploadUrl: (workspaceId: string, url: string, title?: string) =>
+  uploadUrl: (
+    workspaceId: string,
+    url: string,
+    title?: string,
+    signal?: AbortSignal
+  ) =>
     api<{
       note: WorkspaceNoteRecord;
       analysis?: WorkspaceAnalysisRecord | null;
@@ -919,6 +947,7 @@ export const workspacesApi = {
     }>(`/workspaces/${workspaceId}/notes/url`, {
       method: "POST",
       body: JSON.stringify({ url, title }),
+      signal,
     }),
   updateNote: (
     workspaceId: string,

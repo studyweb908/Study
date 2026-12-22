@@ -97,7 +97,7 @@ function MindMapListCard({
         ) : null}
       </div>
 
-      <Link href={`/mind-maps/${map._id}`} className="block">
+      <Link href={`/mind-maps/${map._id}`} prefetch={false} className="block">
         <div className="overflow-hidden rounded-xl border border-[var(--panel-divider)] bg-[var(--panel-subtle)]/70">
           <MindMapCardPreview map={map} />
         </div>
@@ -252,6 +252,7 @@ export default function MindMapsPage() {
                   Create a workspace and upload study materials to generate a mind map.{" "}
                   <Link
                     href="/workspace"
+                    prefetch={false}
                     className="font-medium text-[var(--primary)] hover:underline"
                   >
                     Open Workspaces

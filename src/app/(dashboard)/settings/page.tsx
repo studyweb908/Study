@@ -686,6 +686,7 @@ export default function SettingsPage() {
 
                     <Link
                       href="/progress"
+                      prefetch={false}
                       className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
                     >
                       Progress

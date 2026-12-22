@@ -86,7 +86,7 @@ export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps)
         ) : null}
       </div>
 
-      <Link href={`/groups/${group._id}`} className="block pr-8">
+      <Link href={`/groups/${group._id}`} prefetch={false} className="block pr-8">
         <div className="flex items-start gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
             <Users className="h-5 w-5" />

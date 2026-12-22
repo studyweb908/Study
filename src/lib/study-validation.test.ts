@@ -181,3 +181,76 @@ test("gradeQuizAnswer scores consistently on a 0..100 scale across all question 
   assert.equal(shortOk.correct, true);
   assert.ok(shortOk.points >= 60);
 });
+
+test("normalizeAiQuizQuestions enforces allowedTypes filter and supports up to 20 questions", () => {
+  const mixedSample = [
+    {
+      type: "mcq",
+      prompt: "Which enzyme fixes carbon during the Calvin cycle?",
+      options: ["RuBisCO", "Hexokinase", "Catalase", "Helicase"],
+      answer: "RuBisCO",
+    },
+    {
+      type: "true_false",
+      prompt: "DNA polymerase synthesizes the new strand in the 5' to 3' direction.",
+      answer: "True",
+    },
+    {
+      type: "fill_blank",
+      prompt: "The enzyme ____ unwinds the DNA double helix during replication.",
+      answer: "helicase",
+    },
+    {
+      type: "match",
+      prompt: "Match each replication enzyme to its role.",
+      matchPairs: [
+        { left: "Primase", right: "Synthesizes RNA primer" },
+        { left: "Ligase", right: "Joins Okazaki fragments" },
+      ],
+      answer: "Primase=Synthesizes RNA primer; Ligase=Joins Okazaki fragments",
+    },
+    {
+      type: "short",
+      prompt: "Why is lagging strand synthesis discontinuous?",
+      answer: "DNA polymerase only extends in the 5' to 3' direction.",
+    },
+  ];
+
+  const onlyTf = normalizeAiQuizQuestions(mixedSample, 10, ["true_false"]);
+  assert.equal(onlyTf.length, 1);
+  assert.equal(onlyTf[0].type, "true_false");
+
+  const mixedInteractive = normalizeAiQuizQuestions(mixedSample, 10, [
+    "mcq",
+    "true_false",
+    "fill_blank",
+    "match",
+  ]);
+  assert.equal(mixedInteractive.length, 4);
+  assert.ok(mixedInteractive.every((q) => q.type !== "short"));
+
+  // Malformed match when short is disallowed should be dropped rather than converted to short
+  const strictMatch = normalizeAiQuizQuestions(
+    [
+      {
+        type: "match",
+        prompt: "Match these two incomplete biology terms.",
+        matchPairs: [{ left: "Only one", right: "Pair" }],
+        answer: "Only one=Pair",
+      },
+    ],
+    5,
+    ["match"]
+  );
+  assert.equal(strictMatch.length, 0);
+
+  // Supports up to 20 questions
+  const twentyItems = Array.from({ length: 22 }, (_, i) => ({
+    type: "true_false",
+    prompt: `Statement number ${i + 1} verifies cellular respiration conservation laws.`,
+    answer: i % 2 === 0 ? "True" : "False",
+  }));
+  const normalizedTwenty = normalizeAiQuizQuestions(twentyItems, 20, ["true_false"]);
+  assert.equal(normalizedTwenty.length, 20);
+});
+

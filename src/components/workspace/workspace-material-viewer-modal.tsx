@@ -592,6 +592,7 @@ export function WorkspaceMaterialViewerModal({
                 <Button asChild size="sm" variant="secondary" className="h-10 gap-1.5 text-xs sm:h-8">
                   <Link
                     href={`/assistant?workspace=${encodeURIComponent(workspaceId)}&prompt=${encodeURIComponent(tutorPrompt)}`}
+                    prefetch={false}
                   >
                     <Bot className="h-3.5 w-3.5" />
                     Ask Tutor

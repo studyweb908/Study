@@ -103,13 +103,19 @@ export type NormalizedAiQuizQuestion = {
  */
 export function normalizeAiQuizQuestions(
   rawList: RawAiQuizQuestion[] | undefined | null,
-  maxCount = 12
+  maxCount = 12,
+  allowedTypes?: QuizQuestionType[]
 ): NormalizedAiQuizQuestion[] {
   if (!Array.isArray(rawList)) return [];
+  const cap = Math.max(1, Math.min(20, Math.round(maxCount) || 12));
+  const allowedSet =
+    Array.isArray(allowedTypes) && allowedTypes.length > 0
+      ? new Set<QuizQuestionType>(allowedTypes.filter((t) => VALID_Q_TYPES.has(t)))
+      : null;
   const results: NormalizedAiQuizQuestion[] = [];
 
   for (const q of rawList) {
-    if (results.length >= maxCount) break;
+    if (results.length >= cap) break;
     if (!q || typeof q.prompt !== "string" || typeof q.answer !== "string") continue;
     const prompt = q.prompt.trim();
     let answer = q.answer.trim();
@@ -118,9 +124,17 @@ export function normalizeAiQuizQuestions(
     const rawType = typeof q.type === "string" ? q.type.trim().toLowerCase() : "";
     let type: QuizQuestionType = VALID_Q_TYPES.has(rawType as QuizQuestionType)
       ? (rawType as QuizQuestionType)
-      : Array.isArray(q.options) && q.options.length >= 2
-        ? "mcq"
-        : "short";
+      : Array.isArray(q.matchPairs) && q.matchPairs.length >= 2
+        ? "match"
+        : Array.isArray(q.options) && q.options.length >= 2
+          ? "mcq"
+          : allowedSet && !allowedSet.has("short")
+            ? Array.from(allowedSet)[0]
+            : "short";
+
+    if (allowedSet && allowedSet.size > 0 && !allowedSet.has(type)) {
+      continue;
+    }
 
     let options: string[] | undefined;
     let matchPairs: { left: string; right: string }[] | undefined;
@@ -139,6 +153,7 @@ export function normalizeAiQuizQuestions(
           ].slice(0, 6)
         : [];
       if (cleanedOpts.length < 2) {
+        if (allowedSet && !allowedSet.has("short")) continue;
         type = "short";
       } else {
         options = cleanedOpts;
@@ -178,6 +193,7 @@ export function normalizeAiQuizQuestions(
         matchPairs = pairs;
         answer = pairs.map((p) => `${p.left}=${p.right}`).join("; ");
       } else {
+        if (allowedSet && !allowedSet.has("short")) continue;
         type = "short";
       }
     }
