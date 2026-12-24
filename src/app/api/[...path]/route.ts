@@ -37,7 +37,9 @@ import {
   mapFileType,
   prepareWorkspaceStudyContext,
   removeQuizFromWorkspaceEnvelope,
+  serveWorkspaceNoteMedia,
   stripPrivatePreferences,
+  verifyMediaAccess,
   WorkspaceAiError,
 } from "@/lib/workspace-server";
 import {
@@ -270,6 +272,7 @@ const memoryDb: DbAdapter = {
       ...existing,
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.extractedText !== undefined ? { extractedText: patch.extractedText } : {}),
+      ...(patch.fileUrl !== undefined ? { fileUrl: patch.fileUrl } : {}),
       ...(patch.pageCount !== undefined ? { pageCount: patch.pageCount } : {}),
     };
     getMemStore().notes.set(id, updated);
@@ -1274,6 +1277,31 @@ async function handleRequest(
       }
       const summary = await runScheduledNotificationSweep(db);
       return NextResponse.json({ ok: true, ...summary });
+    }
+
+    // Signed or authenticated streaming media endpoint for workspace uploads (video/audio/image/pdf)
+    if (
+      resource === "workspaces" &&
+      method === "GET" &&
+      segments.length === 5 &&
+      segments[2] === "notes" &&
+      segments[4] === "media"
+    ) {
+      const wsId = segments[1];
+      const noteId = segments[3];
+      const qUserId = req.nextUrl.searchParams.get("u") || "";
+      const qSig = req.nextUrl.searchParams.get("sig") || "";
+      let mediaUserId = "";
+      if (qUserId && qSig && verifyMediaAccess(qUserId, noteId, qSig)) {
+        mediaUserId = qUserId;
+      } else {
+        const authUser = await resolveUser(req, db);
+        if (authUser) mediaUserId = authUser.id;
+      }
+      if (!mediaUserId) {
+        return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+      }
+      return serveWorkspaceNoteMedia(req, wsId, noteId, db, mediaUserId);
     }
 
     // All remaining routes require a resolved user

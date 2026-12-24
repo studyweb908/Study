@@ -2,7 +2,7 @@
 
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
   BarChart3,
@@ -74,8 +74,8 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   const itemParam = searchParams.get("item") || undefined;
   const materialParam = searchParams.get("material") || undefined;
 
-  const [data, setData] = useState<WorkspaceDetailPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<WorkspaceDetailPayload | null>(() => workspacesApi.peekGet(id));
+  const [loading, setLoading] = useState(() => !workspacesApi.peekGet(id));
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<WorkspaceResourceSection>(() => {
     if (tabParam && VALID_TAB_VALUES.has(tabParam)) {
@@ -83,7 +83,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
     }
     return "overview";
   });
-  const [tabDirection, setTabDirection] = useState(1);
+
   const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(itemParam);
   const [urlMaterialId, setUrlMaterialId] = useState<string | undefined>(materialParam);
   const [prefillSource, setPrefillSource] = useState<{
@@ -97,11 +97,18 @@ function WorkspaceDetailContent({ id }: { id: string }) {
 
   const loadWorkspace = useCallback(async () => {
     setError("");
+    const cached = workspacesApi.peekGet(id);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    }
     try {
       const payload = await workspacesApi.get(id);
       setData(payload);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load workspace");
+      if (!cached) {
+        setError(e instanceof Error ? e.message : "Could not load workspace");
+      }
     } finally {
       setLoading(false);
     }
@@ -159,15 +166,10 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   const switchTab = useCallback(
     (next: WorkspaceResourceSection, resourceId?: string) => {
       const resolved: WorkspaceResourceSection = next === "notes" ? "overview" : next;
-      const prevIdx = PRIMARY_TABS.findIndex((t) => t.value === activeTab);
-      const nextIdx = PRIMARY_TABS.findIndex((t) => t.value === resolved);
-      if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
-        setTabDirection(nextIdx > prevIdx ? 1 : -1);
-      }
       setActiveTab(resolved);
       setSelectedResourceId(resourceId);
     },
-    [activeTab]
+    []
   );
 
   const handleDeleteWorkspace = useCallback(async () => {
@@ -345,15 +347,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
           </div>
         ) : null}
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, x: tabDirection * 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tabDirection * -14 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="min-w-0"
-          >
+        <div className="min-w-0">
             <FeatureErrorBoundary
               key={`boundary-${activeTab}`}
               title="This workspace section encountered an error"
@@ -447,8 +441,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 />
               ) : null}
             </FeatureErrorBoundary>
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
 
       <WorkspaceCreateModal

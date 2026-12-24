@@ -18,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { workspacesApi } from "@/lib/api";
+import { MaterialMediaPreviewPane } from "@/components/workspace/material-media-preview";
+import { classifyMaterialPreview } from "@/lib/media-preview";
 import {
   formatHighlightsForAi,
   removeHighlight,
@@ -95,11 +97,20 @@ export function WorkspaceMaterialViewerModal({
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
   const [mobilePane, setMobilePane] = useState<"reader" | "highlights">("reader");
+  const [readerMode, setReaderMode] = useState<"preview" | "text">("preview");
 
   const readerRef = useRef<HTMLDivElement>(null);
 
   const activeNoteId = note?.id ?? "";
   const activeNoteHighlights = note?.highlights;
+  const previewInfo = useMemo(() => classifyMaterialPreview(note), [note]);
+  const hasRichPreview =
+    previewInfo.kind === "image" ||
+    previewInfo.kind === "video" ||
+    previewInfo.kind === "audio" ||
+    previewInfo.kind === "pdf" ||
+    previewInfo.kind === "youtube" ||
+    previewInfo.kind === "link";
 
   useEffect(() => {
     if (!open || !activeNoteId) return;
@@ -110,7 +121,8 @@ export function WorkspaceMaterialViewerModal({
     setStatusMessage("");
     setError("");
     setMobilePane("reader");
-  }, [open, activeNoteId]);
+    setReaderMode(hasRichPreview ? "preview" : "text");
+  }, [open, activeNoteId, hasRichPreview]);
 
   useEffect(() => {
     if (!open || !activeNoteId) return;
@@ -333,50 +345,87 @@ export function WorkspaceMaterialViewerModal({
             )}
           >
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-4 py-2 text-xs text-muted sm:px-6">
-              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Highlighter className="h-3.5 w-3.5 text-[var(--primary)]" />
-                Drag across text to highlight &amp; annotate
-              </span>
+              {hasRichPreview ? (
+                <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setReaderMode("preview")}
+                    className={cn(
+                      "min-h-8 rounded-lg px-2.5 text-xs font-semibold transition sm:min-h-7",
+                      readerMode === "preview"
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "text-muted hover:text-foreground"
+                    )}
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReaderMode("text")}
+                    className={cn(
+                      "min-h-8 rounded-lg px-2.5 text-xs font-semibold transition sm:min-h-7",
+                      readerMode === "text"
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "text-muted hover:text-foreground"
+                    )}
+                  >
+                    Text &amp; Notes
+                  </button>
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <Highlighter className="h-3.5 w-3.5 text-[var(--primary)]" />
+                  Drag across text to highlight &amp; annotate
+                </span>
+              )}
               <span className="font-mono text-[11px]">
-                {note.fileType} · {note.pageCount} {note.pageCount === 1 ? "page" : "pages"}
+                {previewInfo.label} · {note.pageCount}{" "}
+                {note.tags.includes("Video") || note.tags.includes("Audio") ? "segment" : "page"}
+                {note.pageCount === 1 ? "" : "s"}
               </span>
             </div>
 
-            <div
-              ref={readerRef}
-              data-testid="material-viewer-reader"
-              onMouseUp={captureSelection}
-              onKeyUp={captureSelection}
-              onTouchEnd={captureSelection}
-              className="scrollbar-thin min-h-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-5 font-sans text-sm leading-7 text-foreground/95 sm:px-6"
-            >
-              {note.content.trim() ? (
-                segments.map((seg, idx) =>
-                  seg.highlight ? (
-                    <mark
-                      key={`${seg.highlight.id}-${idx}`}
-                      onClick={() => {
-                        setFocusedHighlightId(seg.highlight!.id);
-                        setMobilePane("highlights");
-                      }}
-                      title={seg.highlight.note || "Click to inspect highlight note"}
-                      className={cn(
-                        "cursor-pointer rounded px-1 py-0.5 transition",
-                        HIGHLIGHT_STYLES[seg.highlight.color].mark,
-                        focusedHighlightId === seg.highlight.id &&
-                          "ring-2 ring-[var(--primary)] ring-offset-1"
-                      )}
-                    >
-                      {seg.text}
-                    </mark>
-                  ) : (
-                    <span key={`plain-${idx}`}>{seg.text}</span>
+            {hasRichPreview && readerMode === "preview" ? (
+              <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-[var(--panel-subtle)]/30">
+                <MaterialMediaPreviewPane note={note} />
+              </div>
+            ) : (
+              <div
+                ref={readerRef}
+                data-testid="material-viewer-reader"
+                onMouseUp={captureSelection}
+                onKeyUp={captureSelection}
+                onTouchEnd={captureSelection}
+                className="scrollbar-thin min-h-0 flex-1 select-text overflow-y-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-5 font-sans text-sm leading-7 text-foreground/95 sm:px-6"
+              >
+                {note.content.trim() ? (
+                  segments.map((seg, idx) =>
+                    seg.highlight ? (
+                      <mark
+                        key={`${seg.highlight.id}-${idx}`}
+                        onClick={() => {
+                          setFocusedHighlightId(seg.highlight!.id);
+                          setMobilePane("highlights");
+                        }}
+                        title={seg.highlight.note || "Click to inspect highlight note"}
+                        className={cn(
+                          "cursor-pointer rounded px-1 py-0.5 transition",
+                          HIGHLIGHT_STYLES[seg.highlight.color].mark,
+                          focusedHighlightId === seg.highlight.id &&
+                            "ring-2 ring-[var(--primary)] ring-offset-1"
+                        )}
+                      >
+                        {seg.text}
+                      </mark>
+                    ) : (
+                      <span key={`plain-${idx}`}>{seg.text}</span>
+                    )
                   )
-                )
-              ) : (
-                <p className="text-muted">No text extracted for this material yet.</p>
-              )}
-            </div>
+                ) : (
+                  <p className="text-muted">No text extracted for this material yet.</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right: Inline Highlights & Notes Inspector */}

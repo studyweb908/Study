@@ -229,9 +229,6 @@ export function buildScopedQuizShareData(
 }
 
 function toBase64Url(jsonText: string): string {
-  if (typeof Buffer !== "undefined") {
-    return Buffer.from(jsonText, "utf8").toString("base64url");
-  }
   const bytes = new TextEncoder().encode(jsonText);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 1) {
@@ -242,9 +239,6 @@ function toBase64Url(jsonText: string): string {
 
 function fromBase64Url(token: string): string | null {
   try {
-    if (typeof Buffer !== "undefined") {
-      return Buffer.from(token, "base64url").toString("utf8");
-    }
     const normalized = token.replace(/-/g, "+").replace(/_/g, "/");
     const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
     const binary = atob(padded);

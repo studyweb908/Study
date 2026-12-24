@@ -1049,6 +1049,7 @@ function QuizAttemptContent() {
           quizTitle={quiz.title}
           score={score}
           results={results}
+          takenAt={quiz.attempts?.[quiz.attempts.length - 1]?.takenAt}
           onReviewAnswers={() => setShowPerformanceOverlay(false)}
           onRetake={retakeSameQuiz}
           onClose={() => setShowPerformanceOverlay(false)}

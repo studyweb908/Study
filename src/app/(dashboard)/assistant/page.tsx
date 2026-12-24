@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -94,6 +95,11 @@ function AssistantPageContent() {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => getAiSoundEnabled());
+  const [portalMounted, setPortalMounted] = useState(false);
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -530,13 +536,13 @@ function AssistantPageContent() {
 
           <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
             <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
-              <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-2.5">
+              <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
-                    <FolderKanban className="h-3.5 w-3.5" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground sm:h-8 sm:w-8 sm:rounded-lg">
+                    <FolderKanban className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted">
+                    <p className="hidden text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:block">
                       Workspace context
                     </p>
                     {workspaces.length === 0 ? (
@@ -556,14 +562,14 @@ function AssistantPageContent() {
                         value={workspaceId}
                         onChange={onWorkspaceChange}
                         placeholder="General study mode (no workspace)"
-                        triggerClassName="h-8 sm:h-9"
-                        className="mt-0.5 sm:max-w-sm"
+                        triggerClassName="h-10 sm:h-9"
+                        className="sm:mt-0.5 sm:max-w-sm"
                         testId="assistant-workspace-select"
                       />
                     )}
                   </div>
                 </div>
-                <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end">
+                <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
                   {selectedWorkspace ? (
                     <Link
                       href={`/workspace/${selectedWorkspace.id}`}
@@ -648,59 +654,106 @@ function AssistantPageContent() {
                 </div>
               </div>
 
-              <AnimatePresence initial={false}>
-                {mobileHistoryOpen ? (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                    className="overflow-hidden border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/85 backdrop-blur-xl lg:hidden"
-                  >
-                    <div className="p-3">
-                      <div className="mb-2 flex items-center justify-between">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                          Recent threads
-                        </p>
-                        <button
-                          type="button"
+              {portalMounted && typeof document !== "undefined"
+                ? createPortal(
+                    <AnimatePresence>
+                      {mobileHistoryOpen ? (
+                        <motion.div
+                          key="mobile-threads-backdrop"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.18 }}
                           onClick={() => setMobileHistoryOpen(false)}
-                          aria-label="Close chat history"
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
+                          className="fixed inset-0 z-[120] flex items-end bg-slate-950/60 backdrop-blur-xs lg:hidden"
                         >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <ul className="max-h-56 space-y-1 overflow-y-auto">
-                        {threads.map((t) => (
-                          <li key={t.id} className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openThread(t)}
-                              className={cn(
-                                "min-h-[42px] min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition",
-                                t.id === activeId
-                                  ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)]"
-                                  : "text-foreground/85 hover:bg-[var(--panel-hover)]"
-                              )}
-                            >
-                              <p className="truncate">{t.title}</p>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => deleteThread(t.id, e)}
-                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-red-500/10 hover:text-red-500 sm:h-8 sm:w-8"
-                              aria-label="Delete conversation"
-                            >
-                              <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
+                          <motion.div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label="Conversation threads"
+                            initial={{ y: "100%" }}
+                            animate={{ y: 0 }}
+                            exit={{ y: "100%" }}
+                            transition={{ type: "spring", stiffness: 320, damping: 32 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full max-h-[78dvh] overflow-hidden rounded-t-3xl border-t border-[var(--panel-border)] bg-[var(--surface-solid)] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+                          >
+                            <div className="flex justify-center pt-2.5 pb-1">
+                              <span className="h-1 w-10 rounded-full bg-[var(--panel-border)]" />
+                            </div>
+                            <div className="flex items-center justify-between border-b border-[var(--panel-divider)] px-4 py-2.5">
+                              <div>
+                                <p className="text-sm font-bold text-foreground">
+                                  Threads
+                                </p>
+                                <p className="text-[11px] text-muted">
+                                  {threads.length} saved {threads.length === 1 ? "conversation" : "conversations"}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-9 gap-1 rounded-xl px-3 text-xs"
+                                  onClick={() => {
+                                    startNewChat();
+                                    setMobileHistoryOpen(false);
+                                  }}
+                                >
+                                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                                  New
+                                </Button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMobileHistoryOpen(false)}
+                                  aria-label="Close chat history"
+                                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+                            <ul className="scrollbar-thin max-h-[56dvh] space-y-1.5 overflow-y-auto p-3">
+                              {threads.map((t) => (
+                                <li key={t.id} className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => openThread(t)}
+                                    className={cn(
+                                      "min-h-12 min-w-0 flex-1 rounded-2xl border px-3.5 py-2.5 text-left transition",
+                                      t.id === activeId
+                                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                                        : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
+                                    )}
+                                  >
+                                    <p className="truncate text-sm font-semibold">{t.title}</p>
+                                    <p
+                                      className={cn(
+                                        "mt-0.5 text-[11px]",
+                                        t.id === activeId ? "text-[var(--primary-fg)]/80" : "text-muted"
+                                      )}
+                                    >
+                                      {formatThreadTime(t.updatedAt)}
+                                    </p>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => deleteThread(t.id, e)}
+                                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-red-500/10 hover:text-red-500"
+                                    aria-label="Delete conversation"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </motion.div>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>,
+                    document.body
+                  )
+                : null}
 
               <div
                 ref={scrollRef}
@@ -727,7 +780,7 @@ function AssistantPageContent() {
                         "min-w-0 max-w-[calc(100%-2.25rem)] sm:max-w-[min(100%,720px)]",
                         m.role === "user"
                           ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-3 py-2 text-[13px] font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-2.5 sm:text-sm"
-                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2 text-[13px] backdrop-blur-md sm:px-4 sm:py-3 sm:text-sm"
+                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-[13px] shadow-xs sm:bg-[var(--panel-subtle)] sm:px-4 sm:py-3 sm:text-sm sm:backdrop-blur-md"
                       )}
                     >
                       {m.role === "user" ? (
@@ -772,13 +825,13 @@ function AssistantPageContent() {
                     <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
                       Suggested starting points
                     </p>
-                    <div className="grid gap-1.5 sm:grid-cols-3 sm:gap-2">
+                    <div className="-mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0">
                       {STARTER_PROMPTS.map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => void sendMessage(prompt)}
-                          className="glass-interactive rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2 text-left text-xs leading-snug text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground sm:rounded-2xl sm:py-2.5 sm:leading-relaxed"
+                          className="glass-interactive w-[224px] shrink-0 snap-start whitespace-normal rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-left text-xs leading-snug text-foreground/90 shadow-xs hover:bg-[var(--panel-hover)] hover:text-foreground sm:w-auto sm:shrink sm:bg-[var(--panel-subtle)] sm:leading-relaxed"
                         >
                           {prompt}
                         </button>
@@ -821,13 +874,13 @@ function AssistantPageContent() {
                         void onSend();
                       }
                     }}
-                    className="max-h-32 min-h-[34px] min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-foreground outline-none placeholder:text-muted"
+                    className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent py-2 text-base text-foreground outline-none placeholder:text-muted sm:min-h-[34px] sm:py-1.5 sm:text-sm"
                   />
                   <Button
                     size="icon"
                     variant="ghost"
                     asChild
-                    className="h-8 w-8 shrink-0"
+                    className="h-10 w-10 shrink-0 rounded-xl sm:h-8 sm:w-8 sm:rounded-lg"
                     title="Switch to Voice Tutor"
                   >
                     <Link
@@ -846,7 +899,7 @@ function AssistantPageContent() {
                     size="icon"
                     type="submit"
                     disabled={pending || !input.trim()}
-                    className="h-8 w-8 shrink-0"
+                    className="h-10 w-10 shrink-0 rounded-xl sm:h-8 sm:w-8 sm:rounded-lg"
                     aria-label="Send message"
                   >
                     <Send className="h-3.5 w-3.5" />

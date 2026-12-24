@@ -681,11 +681,12 @@ export const supabaseDb = {
   async updateNote(
     id: string,
     userId: string,
-    patch: { title?: string; extractedText?: string; pageCount?: number }
+    patch: { title?: string; extractedText?: string; fileUrl?: string; pageCount?: number }
   ): Promise<(NoteRecord & { userId: string }) | null> {
     const row: Record<string, unknown> = {};
     if (patch.title !== undefined) row.title = patch.title;
     if (patch.extractedText !== undefined) row.extracted_text = patch.extractedText;
+    if (patch.fileUrl !== undefined) row.file_url = patch.fileUrl;
     if (patch.pageCount !== undefined) row.page_count = patch.pageCount;
     const { data, error } = await getSupabaseClient()
       .from("notes")

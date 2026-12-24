@@ -69,18 +69,28 @@ export default function WorkspacesPage() {
 
   const loadWorkspaces = useCallback(async () => {
     setError("");
+    const params = {
+      search: search.trim() || undefined,
+      archived: archiveFilter,
+      subject: subjectFilter || undefined,
+      sort,
+    };
+    const cached = workspacesApi.peekList(params);
+    if (cached) {
+      setOverview(cached.overview);
+      setWorkspaces(cached.workspaces);
+      setSubjects(cached.subjects);
+      setLoading(false);
+    }
     try {
-      const res = await workspacesApi.list({
-        search: search.trim() || undefined,
-        archived: archiveFilter,
-        subject: subjectFilter || undefined,
-        sort,
-      });
+      const res = await workspacesApi.list(params);
       setOverview(res.overview);
       setWorkspaces(res.workspaces);
       setSubjects(res.subjects);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load workspaces");
+      if (!cached) {
+        setError(e instanceof Error ? e.message : "Failed to load workspaces");
+      }
     } finally {
       setLoading(false);
     }

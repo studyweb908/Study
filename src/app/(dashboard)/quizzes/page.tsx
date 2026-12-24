@@ -13,6 +13,7 @@ import {
   History,
   Loader2,
   MessageSquareText,
+  Share2,
   Sparkles,
   Trash2,
   User,
@@ -43,6 +44,7 @@ import {
   type QuizChatContextSummary,
 } from "@/lib/quiz-chat-context";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
+import { QuizShareModal } from "@/components/quizzes/quiz-share-modal";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { summarizeQuizAttempts } from "@/lib/quiz-performance";
 import { cn } from "@/lib/utils";
@@ -92,11 +94,21 @@ export default function QuizzesPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<QuizRecord | null>(null);
+  const [shareTarget, setShareTarget] = useState<QuizRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [avgScore, setAvgScore] = useState(0);
 
   const load = useCallback(async () => {
+    const cachedQuizzes = quizzesApi.peekList();
+    const cachedWs = workspacesApi.peekList({ archived: "active" });
+    if (cachedQuizzes) {
+      setQuizzes(cachedQuizzes.quizzes);
+      setLoading(false);
+    }
+    if (cachedWs) {
+      setWorkspaces(cachedWs.workspaces);
+    }
     try {
       const [quizRes, wsRes, progressRes] = await Promise.all([
         quizzesApi.list(),
@@ -554,31 +566,44 @@ export default function QuizzesPage() {
                             </div>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto sm:flex-nowrap">
                             {hasScore ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                data-testid={`quiz-history-toggle-${quiz._id}`}
-                                aria-expanded={historyOpen}
-                                onClick={() =>
-                                  setExpandedHistoryIds((prev) => ({
-                                    ...prev,
-                                    [quiz._id]: !prev[quiz._id],
-                                  }))
-                                }
-                                className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
-                              >
-                                <History className="h-3.5 w-3.5" />
-                                History
-                                <ChevronDown
-                                  className={cn(
-                                    "h-3.5 w-3.5 transition-transform duration-150",
-                                    historyOpen && "rotate-180"
-                                  )}
-                                />
-                              </Button>
+                              <>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  data-testid={`quiz-share-button-${quiz._id}`}
+                                  onClick={() => setShareTarget(quiz)}
+                                  className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
+                                >
+                                  <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                                  Share
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  data-testid={`quiz-history-toggle-${quiz._id}`}
+                                  aria-expanded={historyOpen}
+                                  onClick={() =>
+                                    setExpandedHistoryIds((prev) => ({
+                                      ...prev,
+                                      [quiz._id]: !prev[quiz._id],
+                                    }))
+                                  }
+                                  className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
+                                >
+                                  <History className="h-3.5 w-3.5" />
+                                  History
+                                  <ChevronDown
+                                    className={cn(
+                                      "h-3.5 w-3.5 transition-transform duration-150",
+                                      historyOpen && "rotate-180"
+                                    )}
+                                  />
+                                </Button>
+                              </>
                             ) : null}
                             <Button
                               size="sm"
@@ -775,6 +800,24 @@ export default function QuizzesPage() {
           </div>
         </div>
       ) : null}
+
+      {shareTarget ? (() => {
+        const stats = summarizeQuizAttempts(shareTarget.attempts);
+        const total = shareTarget.questions?.length || 0;
+        const pct = stats.bestScore ?? stats.lastScore ?? 0;
+        const correct = total > 0 ? Math.round((pct / 100) * total) : 0;
+        return (
+          <QuizShareModal
+            open={true}
+            onClose={() => setShareTarget(null)}
+            quizTitle={shareTarget.title}
+            score={pct}
+            correctCount={correct}
+            totalQuestions={total}
+            takenAt={stats.latestTakenAt}
+          />
+        );
+      })() : null}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

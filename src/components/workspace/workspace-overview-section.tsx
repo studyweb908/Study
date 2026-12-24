@@ -31,6 +31,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import { WorkspaceMaterialViewerModal } from "@/components/workspace/workspace-material-viewer-modal";
+import { MaterialPreviewThumbnail } from "@/components/workspace/material-media-preview";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
 import {
   formatRelativeTime,
@@ -38,6 +39,7 @@ import {
 } from "@/components/workspace/workspace-theme";
 import { useWorkspaceUploads } from "@/components/providers/workspace-upload-provider";
 import { workspacesApi, type WorkspaceStudyPackResult } from "@/lib/api";
+import { classifyMaterialPreview } from "@/lib/media-preview";
 import type {
   QuizQuestionType,
   WorkspaceDetailPayload,
@@ -552,7 +554,7 @@ export function WorkspaceOverviewSection({
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Upload study file</h3>
                   <p className="mt-0.5 text-xs text-muted">
-                    Images (PNG/JPG/WEBP), Videos (MP4/WebM/MOV), PDF, DOCX, PPTX, TXT, or MD (max 15 MB)
+                    Images (PNG/JPG/WEBP), Videos (MP4/WebM/MOV), Audio (MP3/WAV/M4A), PDF, DOCX, PPTX, TXT, or MD (max 15 MB)
                   </p>
                 </div>
               </div>
@@ -561,7 +563,7 @@ export function WorkspaceOverviewSection({
                   ref={fileInputRef}
                   type="file"
                   className="hidden"
-                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*,video/*,.mp4,.webm,.mov,.m4v,.mkv,.avi"
+                  accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*,video/*,audio/*,.mp4,.webm,.mov,.m4v,.mkv,.avi,.mp3,.wav,.m4a,.ogg,.aac,.flac"
                   onChange={handleFileSelected}
                 />
                 <Button
@@ -1167,6 +1169,12 @@ export function WorkspaceOverviewSection({
                       )}
                     </div>
 
+                    <MaterialPreviewThumbnail
+                      note={note}
+                      className="mt-3"
+                      onClick={() => setViewingNoteId(note.id)}
+                    />
+
                     <p className="mt-2 line-clamp-3 break-words font-mono text-xs leading-relaxed text-muted">
                       {note.content || "Material content ready."}
                     </p>
@@ -1175,12 +1183,9 @@ export function WorkspaceOverviewSection({
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3 text-xs text-muted">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate">
-                        {note.tags.includes("YouTube")
-                          ? "YouTube Video"
-                          : note.tags.includes("Video")
-                            ? "Video"
-                            : note.fileType}{" "}
-                        &middot; {note.pageCount} {note.tags.includes("Video") ? "segment" : "page"}
+                        {classifyMaterialPreview(note).label}{" "}
+                        &middot; {note.pageCount}{" "}
+                        {note.tags.includes("Video") || note.tags.includes("Audio") ? "segment" : "page"}
                         {note.pageCount === 1 ? "" : "s"}
                       </span>
                       <span className="shrink-0 tabular-nums">&middot; {formatRelativeTime(note.updatedAt)}</span>

@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  Check,
+  Copy,
+  FileText,
+  History,
+  Loader2,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -11,7 +23,16 @@ import {
   type StudySummary,
 } from "@/components/summariser/summary-output";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import { useAuth } from "@/components/providers/auth-provider";
 import { aiApi, notesApi, workspacesApi } from "@/lib/api";
+import {
+  filterSavedAiSummaries,
+  readLocalAiSummaries,
+  removeSavedAiSummary,
+  upsertSavedAiSummary,
+  writeLocalAiSummaries,
+  type SavedAiSummaryItem,
+} from "@/lib/summariser-history";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import { cn } from "@/lib/utils";
 
@@ -42,11 +63,24 @@ function summaryToPlainText(summary: StudySummary): string {
   return parts.join("\n\n");
 }
 
+function formatSavedDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export default function SummariserPage() {
+  const { user } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [upload, setUpload] = useState<SessionUpload | null>(null);
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(() => {
+    const cached = workspacesApi.peekList({ archived: "active" });
+    return cached?.workspaces || [];
+  });
   const [workspaceId, setWorkspaceId] = useState("");
   const [uploading, setUploading] = useState(false);
   const [summary, setSummary] = useState<StudySummary | null>(null);
@@ -54,7 +88,15 @@ export default function SummariserPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [mobileTab, setMobileTab] = useState<"source" | "brief">("source");
+  const [mobileTab, setMobileTab] = useState<"source" | "brief" | "saved">("source");
+
+  const [savedSummaries, setSavedSummaries] = useState<SavedAiSummaryItem[]>([]);
+  const [savedSearch, setSavedSearch] = useState("");
+  const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSavedSummaries(readLocalAiSummaries(user?.id));
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -70,6 +112,11 @@ export default function SummariserPage() {
       active = false;
     };
   }, []);
+
+  const filteredSaved = useMemo(
+    () => filterSavedAiSummaries(savedSummaries, savedSearch),
+    [savedSummaries, savedSearch]
+  );
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
 
@@ -104,6 +151,32 @@ export default function SummariserPage() {
     } catch {}
   }
 
+  function openSavedSummary(item: SavedAiSummaryItem) {
+    const hasStructured =
+      item.keyPoints.length > 0 || item.definitions.length > 0 || item.examTips.length > 0;
+    setSummary({
+      title: item.title,
+      quickOverview: item.summary,
+      keyPoints: item.keyPoints,
+      definitions: item.definitions,
+      examTips: item.examTips,
+    });
+    setFormat(hasStructured ? "structured" : "text");
+    setActiveSavedId(item.id);
+    setMobileTab("brief");
+  }
+
+  function handleDeleteSaved(id: string) {
+    setSavedSummaries((prev) => {
+      const next = removeSavedAiSummary(prev, id);
+      writeLocalAiSummaries(user?.id, next);
+      return next;
+    });
+    if (activeSavedId === id) {
+      setActiveSavedId(null);
+    }
+  }
+
   async function generate() {
     if (!text.trim() && !upload && !workspaceId) {
       setError("Upload a file, select a workspace, or paste text to summarise.");
@@ -121,6 +194,34 @@ export default function SummariserPage() {
       setSummary(result.summary);
       setFormat(result.format);
       setMobileTab("brief");
+
+      const selectedWs = workspaces.find((w) => w.id === workspaceId);
+      const rawSummary = result.summary as StudySummary;
+      const item: SavedAiSummaryItem = {
+        id: `sum-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title:
+          rawSummary?.title ||
+          upload?.title ||
+          selectedWs?.name ||
+          (text.trim().slice(0, 60) || "AI Study Summary"),
+        summary:
+          typeof rawSummary === "string"
+            ? rawSummary
+            : rawSummary?.quickOverview || summaryToPlainText(rawSummary),
+        keyPoints: Array.isArray(rawSummary?.keyPoints) ? rawSummary.keyPoints : [],
+        definitions: Array.isArray(rawSummary?.definitions) ? rawSummary.definitions : [],
+        examTips: Array.isArray(rawSummary?.examTips) ? rawSummary.examTips : [],
+        formatLabel: result.format === "structured" ? "Study Brief" : "Text Summary",
+        workspaceId: selectedWs?.id,
+        workspaceName: selectedWs?.name,
+        createdAt: new Date().toISOString(),
+      };
+      setActiveSavedId(item.id);
+      setSavedSummaries((prev) => {
+        const next = upsertSavedAiSummary(prev, item);
+        writeLocalAiSummaries(user?.id, next);
+        return next;
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Summarisation failed");
     } finally {
@@ -149,7 +250,7 @@ export default function SummariserPage() {
         <div
           role="tablist"
           aria-label="Summariser view"
-          className="mb-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 lg:hidden"
+          className="mb-2.5 grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 lg:hidden"
         >
           <button
             type="button"
@@ -157,14 +258,14 @@ export default function SummariserPage() {
             aria-selected={mobileTab === "source"}
             onClick={() => setMobileTab("source")}
             className={cn(
-              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
+              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
               mobileTab === "source"
                 ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                 : "text-muted hover:text-foreground"
             )}
           >
-            <FileText className="h-3.5 w-3.5" />
-            Source material
+            <FileText className="h-3.5 w-3.5 shrink-0" />
+            Source
           </button>
           <button
             type="button"
@@ -172,18 +273,33 @@ export default function SummariserPage() {
             aria-selected={mobileTab === "brief"}
             onClick={() => setMobileTab("brief")}
             className={cn(
-              "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
+              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
               mobileTab === "brief"
                 ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                 : "text-muted hover:text-foreground"
             )}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Study brief
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            Brief
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "saved"}
+            onClick={() => setMobileTab("saved")}
+            className={cn(
+              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
+              mobileTab === "saved"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            <History className="h-3.5 w-3.5 shrink-0" />
+            Saved ({savedSummaries.length})
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2 lg:gap-4">
+        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_280px] lg:gap-4">
           <section
             className={cn(
               "glass-panel min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex",
@@ -207,7 +323,7 @@ export default function SummariserPage() {
                 ref={inputRef}
                 type="file"
                 className="hidden"
-                accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*"
+                accept=".pdf,.docx,.doc,.pptx,.ppt,.txt,.md,image/*,video/*,audio/*,.mp4,.webm,.mov,.mp3,.wav,.m4a,.ogg"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void handleUpload(file);
@@ -283,7 +399,7 @@ export default function SummariserPage() {
                     <Upload className="h-4 w-4" />
                   </div>
                   <p className="text-xs font-medium text-foreground sm:text-sm">
-                    Drop a PDF, DOCX, PPTX, TXT, or image
+                    Drop a PDF, video, audio, doc, or image
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted sm:text-xs">
                     Use a file, workspace, or combine with pasted notes below
@@ -292,7 +408,7 @@ export default function SummariserPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    className="mt-2.5 h-8 px-3"
+                    className="mt-2.5 h-9 px-3 sm:h-8"
                     disabled={uploading}
                     onClick={() => inputRef.current?.click()}
                   >
@@ -324,7 +440,7 @@ export default function SummariserPage() {
             </div>
 
             <div className="shrink-0 border-t border-[var(--panel-divider)] p-2.5 sm:p-3.5">
-              <Button className="w-full" onClick={() => void generate()} disabled={pending}>
+              <Button className="min-h-11 w-full sm:min-h-10" onClick={() => void generate()} disabled={pending}>
                 {pending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -370,6 +486,100 @@ export default function SummariserPage() {
               <SummaryOutput summary={summary} format={format} />
             </div>
           </section>
+
+          <aside
+            data-testid="summariser-saved-list"
+            className={cn(
+              "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0",
+              mobileTab === "saved" ? "flex" : "hidden"
+            )}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5 sm:px-4 sm:py-3">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-muted" />
+                <h2 className="text-xs font-semibold tracking-tight text-foreground sm:text-sm">
+                  Saved ({savedSummaries.length})
+                </h2>
+              </div>
+            </div>
+
+            <div className="shrink-0 border-b border-[var(--panel-divider)] p-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                <Input
+                  value={savedSearch}
+                  onChange={(e) => setSavedSearch(e.target.value)}
+                  placeholder="Search saved briefs..."
+                  aria-label="Search saved AI summaries"
+                  className="h-9 pl-8 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="scrollbar-thin min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5">
+              {filteredSaved.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--panel-border)] px-4 py-10 text-center">
+                  <BookOpen className="h-6 w-6 text-muted" />
+                  <p className="mt-2 text-xs font-semibold text-foreground">
+                    {savedSummaries.length === 0 ? "No saved summaries yet" : "No matches"}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    {savedSummaries.length === 0
+                      ? "Every AI summary you create is saved here automatically."
+                      : "Try another search keyword."}
+                  </p>
+                </div>
+              ) : (
+                filteredSaved.map((item) => {
+                  const active = activeSavedId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={cn(
+                        "flex items-start gap-1.5 rounded-xl border p-2.5 transition",
+                        active
+                          ? "border-[var(--primary)]/50 bg-[var(--accent-soft)]/50"
+                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 hover:bg-[var(--panel-hover)]"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openSavedSummary(item)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                          {item.title}
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+                          <span>{item.formatLabel}</span>
+                          {item.workspaceName ? (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">{item.workspaceName}</span>
+                            </>
+                          ) : null}
+                          {item.createdAt ? (
+                            <>
+                              <span>·</span>
+                              <span>{formatSavedDate(item.createdAt)}</span>
+                            </>
+                          ) : null}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSaved(item.id)}
+                        aria-label={`Delete ${item.title}`}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-500"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
         </div>
       </div>
     </PageShell>
