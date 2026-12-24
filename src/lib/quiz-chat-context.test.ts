@@ -40,6 +40,9 @@ test("formatChatThreadForQuizContext formats student and tutor messages with tru
   assert.ok(formatted);
   assert.equal(formatted.threadTitle, "Cellular Respiration Review");
   assert.equal(formatted.messageCount, 2);
+  assert.equal(formatted.messages.length, 2);
+  assert.equal(formatted.messages[0].role, "user");
+  assert.equal(formatted.messages[1].role, "assistant");
   assert.match(formatted.contextText, /Student: Explain oxidative phosphorylation/);
   assert.match(formatted.contextText, /AI Tutor: Glycolysis splits glucose/);
   assert.equal(

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { isSameHeaderElement } from "@/components/layout/header-equality";
 import { useSetPageHeader } from "@/components/layout/page-header-context";
+import { NotificationPermissionBanner } from "@/components/providers/notification-provider";
 
 type PageShellProps = {
   header?: React.ReactNode;
@@ -62,6 +63,7 @@ export function PageShell({
               : "pb-[calc(4.1rem+env(safe-area-inset-bottom))] md:pb-0")
         )}
       >
+        {scrollBody ? <NotificationPermissionBanner /> : null}
         {children}
       </div>
     </div>

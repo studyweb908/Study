@@ -1,5 +1,10 @@
 import type { ChatThread } from "@/lib/chat-history";
 
+export type QuizChatContextMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
 export type QuizChatContextSummary = {
   threadId: string;
   threadTitle: string;
@@ -7,6 +12,7 @@ export type QuizChatContextSummary = {
   updatedAt: string;
   contextText: string;
   previewText: string;
+  messages: QuizChatContextMessage[];
 };
 
 const MAX_CONTEXT_CHARS = 3500;
@@ -41,6 +47,11 @@ export function formatChatThreadForQuizContext(
     meaningful.find((m) => m.role === "user")?.content.replace(/\s+/g, " ").trim() ||
     meaningful[0].content.replace(/\s+/g, " ").trim();
 
+  const messages: QuizChatContextMessage[] = meaningful.map((m) => ({
+    role: m.role === "user" ? "user" : "assistant",
+    content: m.content.trim(),
+  }));
+
   return {
     threadId: thread.id,
     threadTitle: thread.title || "AI Tutor Conversation",
@@ -51,6 +62,7 @@ export function formatChatThreadForQuizContext(
       firstStudentMsg.length > 140
         ? `${firstStudentMsg.slice(0, 137)}...`
         : firstStudentMsg,
+    messages,
   };
 }
 

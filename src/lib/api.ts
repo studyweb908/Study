@@ -284,22 +284,103 @@ export function setToken(token: string) {
 
 const inFlightGetRequests = new Map<string, Promise<unknown>>();
 const shortGetCache = new Map<string, { expiresAt: number; data: unknown }>();
-const SHORT_CACHE_PATHS = new Set(["/auth/me", "/progress", "/planner", "/planner/week"]);
-const SHORT_CACHE_TTL_MS = 1800;
+const swrMemoryCache = new Map<string, unknown>();
+const SHORT_CACHE_TTL_MS = 3500;
+const SWR_SESSION_PREFIX = "sw_api_swr_v1::";
+
+function isCacheableGetPath(path: string): boolean {
+  if (path.startsWith("/workspaces/search")) return false;
+  return (
+    path === "/auth/me" ||
+    path === "/progress" ||
+    path === "/study-queue" ||
+    path === "/planner" ||
+    path === "/planner/week" ||
+    path === "/notes" ||
+    path === "/quizzes" ||
+    path.startsWith("/quizzes/") ||
+    path === "/flashcards" ||
+    path.startsWith("/flashcards/") ||
+    path === "/mind-maps" ||
+    path.startsWith("/mind-maps/") ||
+    path === "/groups" ||
+    path === "/workspaces" ||
+    path.startsWith("/workspaces?") ||
+    /^\/workspaces\/[^/?]+$/.test(path)
+  );
+}
+
+function buildCacheKey(path: string, tokenOverride?: string | null): string {
+  const token = tokenOverride !== undefined ? tokenOverride : getToken();
+  return `${token || "anon"}::${path}`;
+}
+
+function readSwrSession<T>(cacheKey: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${SWR_SESSION_PREFIX}${cacheKey}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeSwrSession(cacheKey: string, data: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    const serialized = JSON.stringify(data);
+    if (serialized.length > 450_000) return;
+    window.sessionStorage.setItem(`${SWR_SESSION_PREFIX}${cacheKey}`, serialized);
+  } catch {
+    // Ignore sessionStorage quota limits
+  }
+}
+
+function clearAllApiCaches(): void {
+  shortGetCache.clear();
+  swrMemoryCache.clear();
+  if (typeof window !== "undefined") {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const k = window.sessionStorage.key(i);
+        if (k && k.startsWith(SWR_SESSION_PREFIX)) toRemove.push(k);
+      }
+      for (const k of toRemove) window.sessionStorage.removeItem(k);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function peekCachedApi<T>(path: string): T | null {
+  if (typeof window === "undefined" || !isCacheableGetPath(path)) return null;
+  const cacheKey = buildCacheKey(path);
+  if (swrMemoryCache.has(cacheKey)) {
+    return swrMemoryCache.get(cacheKey) as T;
+  }
+  const fromSession = readSwrSession<T>(cacheKey);
+  if (fromSession !== null) {
+    swrMemoryCache.set(cacheKey, fromSession);
+    return fromSession;
+  }
+  return null;
+}
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
   inFlightGetRequests.clear();
-  shortGetCache.clear();
+  clearAllApiCaches();
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const token = getToken();
-  const cacheKey = `${token || "anon"}::${path}`;
+  const cacheKey = buildCacheKey(path, token);
 
   if (method !== "GET" && method !== "HEAD") {
-    shortGetCache.clear();
+    clearAllApiCaches();
   } else if (typeof window !== "undefined") {
     const cached = shortGetCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -363,12 +444,14 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (
       method === "GET" &&
       typeof window !== "undefined" &&
-      SHORT_CACHE_PATHS.has(path)
+      isCacheableGetPath(path)
     ) {
       shortGetCache.set(cacheKey, {
         expiresAt: Date.now() + SHORT_CACHE_TTL_MS,
         data,
       });
+      swrMemoryCache.set(cacheKey, data);
+      writeSwrSession(cacheKey, data);
     }
     return data as T;
   };
@@ -599,6 +682,8 @@ export const aiApi = {
 };
 
 export const quizzesApi = {
+  peekList: () => peekCachedApi<{ quizzes: QuizRecord[] }>("/quizzes"),
+  peekGet: (id: string) => peekCachedApi<{ quiz: QuizRecord }>(`/quizzes/${id}`),
   list: () => api<{ quizzes: QuizRecord[] }>("/quizzes"),
   get: (id: string) => api<{ quiz: QuizRecord }>(`/quizzes/${id}`),
   submit: (id: string, answers: string[]) =>
@@ -786,6 +871,25 @@ export const groupsApi = {
 };
 
 export const workspacesApi = {
+  peekList: (params?: {
+    search?: string;
+    archived?: "active" | "archived" | "all";
+    subject?: string;
+    sort?: "modified" | "created" | "alpha";
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set("search", params.search);
+    if (params?.archived) qs.set("archived", params.archived);
+    if (params?.subject) qs.set("subject", params.subject);
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return peekCachedApi<{
+      overview: WorkspaceDashboardOverview;
+      workspaces: WorkspaceCardSummary[];
+      subjects: string[];
+    }>(`/workspaces${suffix}`);
+  },
+  peekGet: (id: string) => peekCachedApi<WorkspaceDetailPayload>(`/workspaces/${id}`),
   list: (params?: {
     search?: string;
     archived?: "active" | "archived" | "all";

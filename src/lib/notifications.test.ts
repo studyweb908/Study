@@ -13,7 +13,9 @@ import {
   mergeUniqueNotifications,
   normalizeNotificationPrefs,
   parseScheduledTaskTimestamp,
+  shouldDeliverExternalSystemNotification,
   shouldDeliverNotificationKind,
+  shouldShowNotificationPermissionPrompt,
   STREAK_RISK_NOTIFICATION_BODY,
   type StoredNotificationRecord,
 } from "./notifications";
@@ -383,4 +385,36 @@ test("evaluateDailyStudyNotification fires automatically once per day when backg
   assert.equal(emptyPayload.href, "/dashboard");
   assert.match(emptyPayload.subject, /daily study session/i);
 });
+
+test("shouldShowNotificationPermissionPrompt reminds user on every visit unless granted or unsupported", () => {
+  assert.equal(
+    shouldShowNotificationPermissionPrompt({ permissionStatus: "default" }),
+    true
+  );
+  assert.equal(
+    shouldShowNotificationPermissionPrompt({ permissionStatus: "denied" }),
+    true
+  );
+  assert.equal(
+    shouldShowNotificationPermissionPrompt({
+      permissionStatus: "default",
+      dismissedThisVisit: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldShowNotificationPermissionPrompt({ permissionStatus: "granted" }),
+    false
+  );
+  assert.equal(
+    shouldShowNotificationPermissionPrompt({ permissionStatus: "unsupported" }),
+    false
+  );
+
+  assert.equal(shouldDeliverExternalSystemNotification("granted"), true);
+  assert.equal(shouldDeliverExternalSystemNotification("default"), false);
+  assert.equal(shouldDeliverExternalSystemNotification("denied"), false);
+  assert.equal(shouldDeliverExternalSystemNotification("unsupported"), false);
+});
+
 

@@ -208,6 +208,7 @@ export function ProgressRing({ value, label = "Overall" }: { value: number; labe
             endAngle={-270}
             dataKey="value"
             stroke="none"
+            animationDuration={350}
           >
             <Cell fill="var(--chart-stroke)" />
             <Cell fill="var(--panel-border)" />

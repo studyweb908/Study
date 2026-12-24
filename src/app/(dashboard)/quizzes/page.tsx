@@ -1,13 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, ClipboardList, Loader2, MessageSquareText, Sparkles, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  Eye,
+  History,
+  Loader2,
+  MessageSquareText,
+  Sparkles,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ProgressRing } from "@/components/charts/lazy-charts";
@@ -19,28 +33,53 @@ import {
   workspacesApi,
   type QuizRecord,
 } from "@/lib/api";
-import type { QuizQuestionType, WorkspaceCardSummary } from "@/lib/workspace-types";
+import type {
+  QuizQuestionType,
+  WorkspaceCardSummary,
+} from "@/lib/workspace-types";
 import { loadChatThreads } from "@/lib/chat-history";
-import { listQuizChatContextOptions, type QuizChatContextSummary } from "@/lib/quiz-chat-context";
+import {
+  listQuizChatContextOptions,
+  type QuizChatContextSummary,
+} from "@/lib/quiz-chat-context";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import { summarizeQuizAttempts } from "@/lib/quiz-performance";
+import { cn } from "@/lib/utils";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 type QuizFilter = "all" | "completed" | "pending";
 
-const difficultyDotClass: Record<Difficulty, string> = {
-  Easy: "bg-emerald-500",
-  Medium: "bg-amber-500",
-  Hard: "bg-rose-500",
-};
+function formatShortDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function formatAttemptDateTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
 export default function QuizzesPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
   const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
   const [selectedChatId, setSelectedChatId] = useState("");
+  const [chatModalOpen, setChatModalOpen] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
   const [questionCount, setQuestionCount] = useState<number>(8);
   const [selectedTypes, setSelectedTypes] = useState<QuizQuestionType[]>([
@@ -96,10 +135,20 @@ export default function QuizzesPage() {
     const threads = loadChatThreads(user.id);
     const options = listQuizChatContextOptions(threads);
     setChatOptions(options);
-    if (options.length > 0 && !selectedChatId) {
-      setSelectedChatId(options[0].threadId);
+    setSelectedChatId((prev) => {
+      if (prev && options.some((o) => o.threadId === prev)) return prev;
+      return options[0]?.threadId || "";
+    });
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!chatModalOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setChatModalOpen(false);
     }
-  }, [user?.id, selectedChatId]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [chatModalOpen]);
 
   const activeChatContext = useMemo(
     () => chatOptions.find((c) => c.threadId === selectedChatId) || null,
@@ -108,13 +157,15 @@ export default function QuizzesPage() {
 
   async function generateQuiz() {
     if (!workspaceId && !activeChatContext) {
-      setError("Select a workspace or a previous AI Tutor chat thread first to generate a quiz.");
+      setError(
+        "Select a workspace or a previous AI Tutor chat thread first to generate a quiz."
+      );
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      await aiApi.generateQuiz({
+      const { quiz } = await aiApi.generateQuiz({
         workspaceId: workspaceId || undefined,
         difficulty,
         questionCount,
@@ -122,6 +173,10 @@ export default function QuizzesPage() {
         chatContext: activeChatContext?.contextText,
         chatThreadTitle: activeChatContext?.threadTitle,
       });
+      if (quiz?._id) {
+        router.push(`/quizzes/${quiz._id}`);
+        return;
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Quiz generation failed");
@@ -146,21 +201,25 @@ export default function QuizzesPage() {
     }
   }
 
-  function getLastScore(quiz: QuizRecord): number | null {
-    const list = quiz.attempts;
-    if (!list || list.length === 0) return null;
-    const last = list[list.length - 1];
-    return typeof last?.score === "number" ? last.score : null;
-  }
-
   const completedCount = useMemo(
-    () => quizzes.filter((q) => getLastScore(q) !== null).length,
+    () =>
+      quizzes.filter(
+        (q) => summarizeQuizAttempts(q.attempts).lastScore !== null
+      ).length,
     [quizzes]
   );
 
   const filteredQuizzes = useMemo(() => {
-    if (filter === "completed") return quizzes.filter((q) => getLastScore(q) !== null);
-    if (filter === "pending") return quizzes.filter((q) => getLastScore(q) === null);
+    if (filter === "completed") {
+      return quizzes.filter(
+        (q) => summarizeQuizAttempts(q.attempts).lastScore !== null
+      );
+    }
+    if (filter === "pending") {
+      return quizzes.filter(
+        (q) => summarizeQuizAttempts(q.attempts).lastScore === null
+      );
+    }
     return quizzes;
   }, [quizzes, filter]);
 
@@ -170,281 +229,552 @@ export default function QuizzesPage() {
       header={
         <TopBar
           title="Quizzes"
-          subtitle="Configure tailored assessments from your study materials"
+          subtitle="Build one-at-a-time practice sessions from your notes or AI chats"
         />
       }
     >
-      <div className="space-y-3.5 pb-3 sm:space-y-4 sm:pb-2">
-        <GlassCard className="divide-y divide-[var(--panel-divider)] p-3.5 sm:p-5">
-          {/* Studio Header + Sources */}
-          <div className="space-y-3 pb-3 sm:pb-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--primary)]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">Quiz Studio</h2>
-                  <p className="text-[11px] text-muted">
-                    Pick a source, set depth &amp; formats, and launch a targeted practice run.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Source Workspace
-                </label>
-                {workspaces.length > 0 ? (
-                  <WorkspaceSelect
-                    workspaces={workspaces}
-                    value={workspaceId}
-                    onChange={(next) => {
-                      setWorkspaceId(next);
-                      setError("");
-                    }}
-                    placeholder="Choose a workspace"
-                    testId="quiz-workspace-select"
-                  />
-                ) : !loading ? (
-                  <div className="flex h-9 items-center gap-2 rounded-lg border border-[var(--panel-border)] px-3 text-xs text-muted">
-                    <span>No active workspaces yet.</span>
-                    <Link
-                      href="/workspace"
-                      prefetch={false}
-                      className="font-medium text-[var(--primary)] hover:underline"
-                    >
-                      Create one
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="h-9 rounded-lg border border-[var(--panel-border)] px-3 py-2 text-xs text-muted">
-                    Loading workspaces…
-                  </div>
-                )}
-              </div>
-
-              <div data-testid="quiz-chat-context-panel">
-                <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  <MessageSquareText className="h-3 w-3 text-[var(--primary)]" />
-                  AI Chat Context
-                </label>
-                {chatOptions.length > 0 ? (
-                  <select
-                    data-testid="quiz-chat-context-select"
-                    aria-label="Previous AI chat thread context"
-                    value={selectedChatId}
-                    onChange={(e) => {
-                      setSelectedChatId(e.target.value);
-                      setError("");
-                    }}
-                    className="h-9 w-full rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] pl-2.5 pr-7 text-xs font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:rounded-xl sm:px-3"
-                  >
-                    <option value="">None (workspace notes only)</option>
-                    {chatOptions.map((item) => (
-                      <option key={item.threadId} value={item.threadId}>
-                        {item.threadTitle} ({item.messageCount} msgs)
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Link
-                    href="/assistant"
-                    prefetch={false}
-                    className="flex h-9 items-center justify-between rounded-lg border border-[var(--panel-border)] px-3 text-xs text-muted transition hover:border-foreground/25 hover:text-foreground sm:rounded-xl"
-                  >
-                    <span>Optional: start an AI Tutor chat</span>
-                    <ArrowRight className="h-3.5 w-3.5 text-[var(--primary)]" />
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            {activeChatContext ? (
-              <p className="truncate rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 px-2.5 py-1.5 text-[11px] text-muted">
-                <span className="font-semibold text-foreground">Chat topic: </span>
-                {activeChatContext.previewText}
-              </p>
-            ) : null}
-          </div>
-
-          {/* Studio Controls */}
-          <div className="py-3 sm:py-3.5">
-            <QuizOptionsControls
-              difficulty={difficulty}
-              onDifficultyChange={setDifficulty}
-              questionCount={questionCount}
-              onQuestionCountChange={setQuestionCount}
-              selectedTypes={selectedTypes}
-              onSelectedTypesChange={setSelectedTypes}
-              testIdPrefix="quizzes-page-options"
-            />
-          </div>
-
-          {/* Studio Summary Footer + Primary CTA */}
-          <div className="flex flex-col gap-2.5 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="font-mono text-[11px] tabular-nums text-muted">
-              <span className="font-semibold text-foreground">{difficulty}</span>
-              {" · "}
-              <span className="font-semibold text-foreground">{questionCount} Qs</span>
-              {" · "}
-              <span>
-                {selectedTypes.length} question format{selectedTypes.length === 1 ? "" : "s"}
-              </span>
-            </p>
-            <Button
-              size="sm"
-              className="h-9 w-full shrink-0 sm:w-auto sm:px-4"
-              data-testid="quizzes-generate-button"
-              onClick={() => void generateQuiz()}
-              disabled={generating}
-            >
-              {generating ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Generating…
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Generate {questionCount}-Question Quiz
-                </>
-              )}
-            </Button>
-          </div>
-        </GlassCard>
-
+      <div className="space-y-4 pb-20 md:pb-6">
         {error ? (
-          <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 sm:text-sm dark:text-amber-300">
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 sm:text-sm dark:text-amber-300">
             {error}
           </div>
         ) : null}
 
-        <div className="grid gap-3.5 lg:grid-cols-3 lg:items-start lg:gap-4">
-          <div className="space-y-2.5 lg:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SlidingTabs<QuizFilter>
-                layoutId="quiz-filter-pill"
-                value={filter}
-                onChange={setFilter}
-                size="sm"
-                ariaLabel="Filter quizzes"
-                items={[
-                  { value: "all", label: "All", count: quizzes.length },
-                  { value: "pending", label: "Unattempted", count: quizzes.length - completedCount },
-                  { value: "completed", label: "Completed", count: completedCount },
-                ]}
+        <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+          {/* Primary Focus: Quiz Studio */}
+          <GlassCard className="divide-y divide-[var(--panel-divider)] p-4 sm:p-6 lg:col-span-7">
+            <div className="space-y-4 pb-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold tracking-tight text-foreground sm:text-lg">
+                    New Practice Quiz
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Pick your material, choose how you want to practice, and start right away.
+                  </p>
+                </div>
+              </div>
+
+              {/* Step 1: Source Material + Inspectable AI Chat */}
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <div className="mb-1.5 flex min-h-8 items-center">
+                    <label className="block text-xs font-semibold text-foreground">
+                      Subject workspace
+                    </label>
+                  </div>
+                  {workspaces.length > 0 ? (
+                    <WorkspaceSelect
+                      workspaces={workspaces}
+                      value={workspaceId}
+                      onChange={(next) => {
+                        setWorkspaceId(next);
+                        setError("");
+                      }}
+                      placeholder="Choose a workspace"
+                      triggerClassName="h-11 sm:h-10"
+                      testId="quiz-workspace-select"
+                    />
+                  ) : !loading ? (
+                    <div className="flex h-11 items-center gap-2 rounded-xl border border-[var(--panel-border)] px-3 text-xs text-muted sm:h-10">
+                      <span>No active workspaces yet.</span>
+                      <Link
+                        href="/workspace"
+                        prefetch={false}
+                        className="font-semibold text-[var(--primary)] hover:underline"
+                      >
+                        Create one
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="flex h-11 items-center rounded-xl border border-[var(--panel-border)] px-3 text-xs text-muted sm:h-10">
+                      Loading workspaces…
+                    </div>
+                  )}
+                </div>
+
+                <div data-testid="quiz-chat-context-panel">
+                  <div className="mb-1.5 flex min-h-8 items-center justify-between gap-2">
+                    <label
+                      htmlFor="quiz-chat-context-select"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5 text-[var(--primary)]" />
+                      AI Tutor chat (optional)
+                    </label>
+                    {activeChatContext ? (
+                      <button
+                        type="button"
+                        data-testid="quiz-check-chat-button"
+                        onClick={() => setChatModalOpen(true)}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--accent-soft)]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Check chat
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {chatOptions.length > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <select
+                        id="quiz-chat-context-select"
+                        data-testid="quiz-chat-context-select"
+                        aria-label="Previous AI chat thread context"
+                        value={selectedChatId}
+                        onChange={(e) => {
+                          setSelectedChatId(e.target.value);
+                          setError("");
+                        }}
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:h-10 sm:text-sm"
+                      >
+                        <option value="">None (workspace notes only)</option>
+                        {chatOptions.map((item) => (
+                          <option key={item.threadId} value={item.threadId}>
+                            {item.threadTitle} ({item.messageCount} msgs)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <Link
+                      href="/assistant"
+                      prefetch={false}
+                      className="flex h-11 items-center justify-between rounded-xl border border-[var(--panel-border)] px-3 text-xs text-muted transition hover:border-foreground/25 hover:text-foreground sm:h-10"
+                    >
+                      <span>Start an AI Tutor chat to quiz from it</span>
+                      <ArrowRight className="h-3.5 w-3.5 text-[var(--primary)]" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {activeChatContext ? (
+                <button
+                  type="button"
+                  onClick={() => setChatModalOpen(true)}
+                  data-testid="quiz-chat-preview-card"
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 px-3.5 py-2.5 text-left transition hover:border-[var(--primary)]/45 hover:bg-[var(--panel-hover)]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                      <span className="font-semibold text-foreground">
+                        {activeChatContext.threadTitle}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {activeChatContext.messageCount} messages
+                      </span>
+                      {activeChatContext.updatedAt ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatShortDate(activeChatContext.updatedAt)}</span>
+                        </>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted">
+                      {activeChatContext.previewText}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--primary)]">
+                    <Eye className="h-3.5 w-3.5" />
+                    Inspect
+                  </span>
+                </button>
+              ) : null}
+            </div>
+
+            {/* Step 2: Style, Difficulty & Question Count */}
+            <div className="py-4">
+              <QuizOptionsControls
+                difficulty={difficulty}
+                onDifficultyChange={setDifficulty}
+                questionCount={questionCount}
+                onQuestionCountChange={setQuestionCount}
+                selectedTypes={selectedTypes}
+                onSelectedTypesChange={setSelectedTypes}
+                testIdPrefix="quizzes-page-options"
               />
             </div>
 
-            {loading ? (
-              <GlassCard className="p-6 text-center">
-                <p className="text-xs text-muted sm:text-sm">Loading quizzes…</p>
-              </GlassCard>
-            ) : filteredQuizzes.length === 0 ? (
-              <GlassCard className="p-7 text-center sm:p-9">
-                <div className="mx-auto mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
-                  <ClipboardList className="h-4 w-4" />
+            {/* Footer CTA */}
+            <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="font-mono text-xs tabular-nums text-muted">
+                <span className="font-semibold text-foreground">{difficulty}</span>
+                {" · "}
+                <span className="font-semibold text-foreground">{questionCount} Qs</span>
+                {" · "}
+                <span>
+                  {selectedTypes.length} format{selectedTypes.length === 1 ? "" : "s"}
+                </span>
+              </p>
+              <Button
+                className="min-h-12 w-full shrink-0 gap-2 rounded-2xl px-6 text-sm font-semibold sm:min-h-10 sm:w-auto"
+                data-testid="quizzes-generate-button"
+                onClick={() => void generateQuiz()}
+                disabled={generating}
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Creating Quiz…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Create {questionCount}-Question Quiz
+                  </>
+                )}
+              </Button>
+            </div>
+          </GlassCard>
+
+          {/* Right Column: Readiness Summary + Quiz Library */}
+          <div className="space-y-4 lg:col-span-5">
+            <GlassCard className="p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-foreground">
+                      Quiz Readiness
+                    </h2>
+                    <p className="text-xs text-muted">
+                      Average across your completed quizzes
+                    </p>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <dt className="text-[11px] text-muted">Completed</dt>
+                      <dd className="font-mono text-base font-bold tabular-nums text-foreground">
+                        {completedCount}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-muted">Remaining</dt>
+                      <dd className="font-mono text-base font-bold tabular-nums text-foreground">
+                        {Math.max(0, quizzes.length - completedCount)}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-                <p className="text-sm font-medium text-foreground">
-                  {quizzes.length === 0
-                    ? "No quizzes yet"
-                    : "No quizzes match this filter"}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {quizzes.length === 0
-                    ? "Configure Quiz Studio above to generate your first practice assessment."
-                    : "Switch tabs to view your other quizzes."}
-                </p>
-              </GlassCard>
-            ) : (
-              <div className="space-y-2">
-                {filteredQuizzes.map((quiz) => {
-                  const lastScore = getLastScore(quiz);
-                  const hasScore = lastScore !== null;
-                  const diff = (quiz.difficulty as Difficulty) || "Medium";
-                  const dotColor = difficultyDotClass[diff] || "bg-muted";
-                  return (
-                    <GlassCard key={quiz._id} interactive className="p-3 sm:px-4 sm:py-3">
-                      <div className="flex items-center justify-between gap-2.5">
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-semibold text-foreground">
-                            {quiz.title}
-                          </h3>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted">
-                            <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
-                              <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
-                              {diff}
-                            </span>
-                            <span>·</span>
-                            <span className="font-mono tabular-nums">
-                              {quiz.questions?.length || 0} Qs
-                            </span>
+                <div className="shrink-0">
+                  <ProgressRing value={avgScore} label="Average" />
+                </div>
+              </div>
+            </GlassCard>
+
+            <GlassCard className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                <h2 className="text-sm font-bold text-foreground">Your Quizzes</h2>
+                <SlidingTabs<QuizFilter>
+                  layoutId="quiz-filter-pill"
+                  value={filter}
+                  onChange={setFilter}
+                  size="sm"
+                  ariaLabel="Filter quizzes"
+                  items={[
+                    { value: "all", label: "All", count: quizzes.length },
+                    {
+                      value: "pending",
+                      label: "Ready",
+                      count: quizzes.length - completedCount,
+                    },
+                    { value: "completed", label: "Done", count: completedCount },
+                  ]}
+                />
+              </div>
+
+              {loading ? (
+                <div className="py-8 text-center text-xs text-muted sm:text-sm">
+                  Loading quizzes…
+                </div>
+              ) : filteredQuizzes.length === 0 ? (
+                <div className="py-8 text-center">
+                  <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+                    <ClipboardList className="h-4 w-4" />
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {quizzes.length === 0
+                      ? "No quizzes created yet"
+                      : "No quizzes in this filter"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {quizzes.length === 0
+                      ? "Use New Practice Quiz to build your first run."
+                      : "Switch filter tabs to see your other quizzes."}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--panel-divider)]">
+                  {filteredQuizzes.map((quiz) => {
+                    const attemptStats = summarizeQuizAttempts(quiz.attempts);
+                    const hasScore = attemptStats.lastScore !== null;
+                    const diff = (quiz.difficulty as Difficulty) || "Medium";
+                    const historyOpen = Boolean(expandedHistoryIds[quiz._id]);
+                    return (
+                      <div
+                        key={quiz._id}
+                        data-testid={`quiz-card-${quiz._id}`}
+                        className="py-3 first:pt-1 last:pb-1"
+                      >
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate text-sm font-semibold text-foreground">
+                              {quiz.title}
+                            </h3>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                              <span>{diff}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {quiz.questions?.length || 0} Qs
+                              </span>
+                              {hasScore ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono tabular-nums">
+                                    {attemptStats.attemptCount}{" "}
+                                    {attemptStats.attemptCount === 1 ? "attempt" : "attempts"}
+                                  </span>
+                                  {attemptStats.attemptCount > 1 &&
+                                  attemptStats.bestScore !== null ? (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono font-semibold tabular-nums text-foreground">
+                                        Best {attemptStats.bestScore}%
+                                      </span>
+                                    </>
+                                  ) : null}
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    {attemptStats.lastScore}%
+                                  </span>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
                             {hasScore ? (
-                              <>
-                                <span>·</span>
-                                <span className="inline-flex items-center gap-1 font-mono font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  {lastScore}%
-                                </span>
-                              </>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                data-testid={`quiz-history-toggle-${quiz._id}`}
+                                aria-expanded={historyOpen}
+                                onClick={() =>
+                                  setExpandedHistoryIds((prev) => ({
+                                    ...prev,
+                                    [quiz._id]: !prev[quiz._id],
+                                  }))
+                                }
+                                className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
+                              >
+                                <History className="h-3.5 w-3.5" />
+                                History
+                                <ChevronDown
+                                  className={cn(
+                                    "h-3.5 w-3.5 transition-transform duration-150",
+                                    historyOpen && "rotate-180"
+                                  )}
+                                />
+                              </Button>
                             ) : null}
+                            <Button
+                              size="sm"
+                              className="min-h-11 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
+                              asChild
+                            >
+                              <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
+                                {hasScore ? "Retake" : "Start"}
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              data-testid="delete-quiz-button"
+                              aria-label={`Delete ${quiz.title}`}
+                              title="Delete quiz"
+                              onClick={() => setDeleteTarget(quiz)}
+                              className="min-h-11 min-w-11 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-1">
-                          <Button size="sm" className="h-8 px-3 text-xs" asChild>
-                            <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
-                              {hasScore ? "Retake" : "Attempt"}
-                              <ArrowRight className="h-3 w-3" />
-                            </Link>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            data-testid="delete-quiz-button"
-                            aria-label={`Delete ${quiz.title}`}
-                            title="Delete quiz"
-                            onClick={() => setDeleteTarget(quiz)}
-                            className="h-8 w-8 p-0 text-muted hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                        {historyOpen && attemptStats.history.length > 0 ? (
+                          <div
+                            data-testid={`quiz-history-list-${quiz._id}`}
+                            className="mt-2.5 space-y-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/65 p-3"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+                            <div className="flex items-center justify-between text-[11px] text-muted">
+                              <span className="font-semibold text-foreground">
+                                Past performances
+                              </span>
+                              <span className="font-mono tabular-nums">
+                                Best {attemptStats.bestScore}%
+                              </span>
+                            </div>
+                            <ul className="space-y-1.5">
+                              {attemptStats.history.map((entry) => (
+                                <li
+                                  key={`${quiz._id}-attempt-${entry.attemptNumber}`}
+                                  className="flex items-center gap-2.5 text-xs"
+                                >
+                                  <span className="w-20 shrink-0 font-mono font-medium tabular-nums text-foreground">
+                                    Run #{entry.attemptNumber}
+                                  </span>
+                                  <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                                    {formatAttemptDateTime(entry.takenAt) || "Recorded"}
+                                    {entry.isBest ? " · Best" : ""}
+                                    {entry.isLatest && attemptStats.history.length > 1
+                                      ? " · Latest"
+                                      : ""}
+                                  </span>
+                                  <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--panel-border)] sm:block">
+                                    <div
+                                      className={cn(
+                                        "h-full rounded-full",
+                                        entry.score >= 70
+                                          ? "bg-emerald-500"
+                                          : entry.score >= 50
+                                            ? "bg-amber-500"
+                                            : "bg-blue-500"
+                                      )}
+                                      style={{ width: `${entry.score}%` }}
+                                    />
+                                  </div>
+                                  <span
+                                    className={cn(
+                                      "w-10 shrink-0 text-right font-mono font-bold tabular-nums",
+                                      entry.score >= 70
+                                        ? "text-emerald-700 dark:text-emerald-400"
+                                        : entry.score >= 50
+                                          ? "text-amber-700 dark:text-amber-300"
+                                          : "text-foreground"
+                                    )}
+                                  >
+                                    {entry.score}%
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
                       </div>
-                    </GlassCard>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
+            </GlassCard>
           </div>
-
-          <GlassCard className="p-4">
-            <h2 className="text-sm font-semibold text-foreground">Performance</h2>
-            <p className="mt-0.5 text-[11px] text-muted">Rolling average across attempts</p>
-            <div className="mt-4 flex justify-center">
-              <ProgressRing value={avgScore} label="Average" />
-            </div>
-            <dl className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3 text-xs">
-              <div className="flex items-center justify-between">
-                <dt className="text-muted">Total quizzes</dt>
-                <dd className="font-mono font-medium tabular-nums text-foreground">
-                  {quizzes.length}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted">Completed</dt>
-                <dd className="font-mono font-medium tabular-nums text-foreground">
-                  {completedCount}
-                </dd>
-              </div>
-            </dl>
-          </GlassCard>
         </div>
       </div>
+
+      {/* Inspect Selected AI Chat Modal */}
+      {chatModalOpen && activeChatContext ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`AI chat transcript: ${activeChatContext.threadTitle}`}
+          data-testid="quiz-chat-viewer-modal"
+          className="fixed inset-0 z-[95] flex items-end justify-center bg-black/55 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setChatModalOpen(false);
+          }}
+        >
+          <div className="flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:max-w-2xl sm:rounded-3xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-4 py-3.5 sm:px-5">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-muted">
+                  Selected AI Tutor Chat
+                </p>
+                <h2 className="mt-0.5 truncate text-base font-bold text-foreground">
+                  {activeChatContext.threadTitle}
+                </h2>
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                  {activeChatContext.messageCount} messages
+                  {activeChatContext.updatedAt
+                    ? ` · Updated ${formatShortDate(activeChatContext.updatedAt)}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close AI chat preview"
+                data-testid="quiz-chat-viewer-close"
+                onClick={() => setChatModalOpen(false)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] text-muted transition hover:text-foreground sm:min-h-9 sm:min-w-9"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 sm:px-5">
+              {activeChatContext.messages.map((msg, idx) => {
+                const isStudent = msg.role === "user";
+                return (
+                  <div
+                    key={`${msg.role}-${idx}`}
+                    className={cn(
+                      "flex items-start gap-2.5 rounded-2xl border p-3 text-xs leading-relaxed sm:text-sm",
+                      isStudent
+                        ? "border-[var(--primary)]/30 bg-[var(--primary)]/8 text-foreground"
+                        : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl",
+                        isStudent
+                          ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                          : "bg-[var(--surface-solid)] text-foreground"
+                      )}
+                    >
+                      {isStudent ? (
+                        <User className="h-3.5 w-3.5" />
+                      ) : (
+                        <Bot className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold text-muted">
+                        {isStudent ? "Student" : "AI Tutor"}
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap break-words text-foreground">
+                        {msg.content}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] px-4 py-3 sm:px-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedChatId("");
+                  setChatModalOpen(false);
+                }}
+                className="min-h-11 rounded-xl px-3 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-9"
+              >
+                Exclude this chat
+              </button>
+              <Button
+                type="button"
+                className="min-h-11 rounded-xl px-5 text-xs font-semibold sm:min-h-9"
+                onClick={() => setChatModalOpen(false)}
+              >
+                Use this chat
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

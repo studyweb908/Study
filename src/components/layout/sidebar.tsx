@@ -9,7 +9,7 @@ import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { isUpperStudyGroupBoundary, mainNav } from "@/lib/navigation";
-import { getSectionTheme, SECTION_THEMES } from "@/lib/section-themes";
+import { getSectionTheme } from "@/lib/section-themes";
 import {
   evaluateSidebarProximity,
   isPointerOverAnchor,
@@ -217,7 +217,7 @@ export function Sidebar() {
           }
         }}
         className={cn(
-          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] px-3 py-3.5 text-foreground",
+          "absolute inset-y-0 left-0 flex flex-col justify-between overflow-hidden rounded-[28px] px-3 py-3.5 text-slate-900 dark:text-white",
           "transition-[width,background-color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
           isExpanded ? "glass-rail-expanded w-[248px]" : "glass-rail w-[74px]"
         )}
@@ -228,14 +228,14 @@ export function Sidebar() {
             prefetch={false}
             aria-label="StudyWeb Home"
             title={isExpanded ? undefined : "StudyWeb"}
-            className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className="group/brand flex h-12 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-slate-900/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/35 dark:hover:bg-white/10 dark:focus-visible:ring-white/60"
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center">
               <BrandEmblem className="h-9 w-9 transition-transform duration-150 group-hover/brand:scale-105" />
             </span>
             <span
               className={cn(
-                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-foreground",
+                "whitespace-nowrap pr-3 text-[16px] font-bold tracking-tight text-slate-900 dark:text-white",
                 "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
                 isExpanded
                   ? "translate-x-0 opacity-100"
@@ -265,10 +265,10 @@ export function Sidebar() {
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                    "group/item flex h-10 w-full shrink-0 items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/35 dark:focus-visible:ring-white/60",
                     active
-                      ? "text-foreground"
-                      : "text-foreground/78 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      ? "text-slate-950 dark:text-white"
+                      : "text-slate-700 hover:bg-slate-900/8 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white"
                   )}
                 >
                   <span className="flex h-10 w-12 shrink-0 items-center justify-center">
@@ -277,7 +277,10 @@ export function Sidebar() {
                         "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
                         active
                           ? "text-[var(--primary-fg)]"
-                          : cn(sectionTheme.iconClass, "group-hover/item:scale-105")
+                          : cn(
+                              sectionTheme.iconClass,
+                              "group-hover/item:scale-105"
+                            )
                       )}
                     >
                       {active ? (
@@ -289,9 +292,9 @@ export function Sidebar() {
                       ) : null}
                       <Icon
                         className="h-[19px] w-[19px] transition-transform duration-150"
-                        strokeWidth={active ? 2.25 : 1.85}
+                        strokeWidth={active ? 2.25 : 1.9}
                         fill={active ? "currentColor" : "none"}
-                        fillOpacity={active ? 0.22 : 0}
+                        fillOpacity={active ? 0.16 : 0}
                       />
                     </span>
                   </span>
@@ -299,7 +302,9 @@ export function Sidebar() {
                     className={cn(
                       "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
                       "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-                      active ? "font-semibold text-foreground" : "font-medium",
+                      active
+                        ? "font-semibold text-slate-950 dark:text-white"
+                        : "font-medium text-slate-700 group-hover/item:text-slate-950 dark:text-white/85 dark:group-hover/item:text-white",
                       isExpanded
                         ? "translate-x-0 opacity-100"
                         : "pointer-events-none -translate-x-2 opacity-0"
@@ -313,7 +318,7 @@ export function Sidebar() {
                     role="separator"
                     aria-hidden="true"
                     data-testid="sidebar-study-group-divider"
-                    className="my-1.5 mx-2.5 h-px shrink-0 bg-[var(--panel-divider)]"
+                    className="my-1.5 mx-2.5 h-px shrink-0 bg-slate-900/12 dark:bg-white/15"
                   />
                 ) : null}
               </Fragment>
@@ -321,7 +326,7 @@ export function Sidebar() {
           })}
         </nav>
 
-        <div className="shrink-0 space-y-1 border-t border-[var(--panel-divider)] pt-2.5 transition-colors duration-200">
+        <div className="shrink-0 space-y-1 border-t border-slate-900/12 pt-2.5 transition-colors duration-200 dark:border-white/15">
           <Link
             href="/settings"
             prefetch={false}
@@ -329,10 +334,10 @@ export function Sidebar() {
             title={isExpanded ? undefined : "Settings"}
             aria-current={settingsActive ? "page" : undefined}
             className={cn(
-              "group/item flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              "group/item flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/35 dark:focus-visible:ring-white/60",
               settingsActive
-                ? "text-foreground"
-                : "text-foreground/72 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                ? "text-slate-950 dark:text-white"
+                : "text-slate-700 hover:bg-slate-900/8 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white"
             )}
           >
             <span className="flex h-10 w-12 shrink-0 items-center justify-center">
@@ -341,7 +346,10 @@ export function Sidebar() {
                   "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
                   settingsActive
                     ? "text-[var(--primary-fg)]"
-                    : cn(SECTION_THEMES.settings.iconClass, "group-hover/item:scale-105")
+                    : cn(
+                        getSectionTheme("/settings").iconClass,
+                        "group-hover/item:scale-105"
+                      )
                 )}
               >
                 {settingsActive ? (
@@ -353,9 +361,9 @@ export function Sidebar() {
                 ) : null}
                 <Settings
                   className="h-[19px] w-[19px] transition-transform duration-150"
-                  strokeWidth={settingsActive ? 2.25 : 1.85}
+                  strokeWidth={settingsActive ? 2.25 : 1.9}
                   fill={settingsActive ? "currentColor" : "none"}
-                  fillOpacity={settingsActive ? 0.22 : 0}
+                  fillOpacity={settingsActive ? 0.16 : 0}
                 />
               </span>
             </span>
@@ -363,7 +371,9 @@ export function Sidebar() {
               className={cn(
                 "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
                 "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
-                settingsActive ? "font-semibold text-foreground" : "font-medium",
+                settingsActive
+                  ? "font-semibold text-slate-950 dark:text-white"
+                  : "font-medium text-slate-700 group-hover/item:text-slate-950 dark:text-white/85 dark:group-hover/item:text-white",
                 isExpanded
                   ? "translate-x-0 opacity-100"
                   : "pointer-events-none -translate-x-2 opacity-0"
@@ -378,14 +388,14 @@ export function Sidebar() {
             prefetch={false}
             aria-label="Profile settings"
             title={isExpanded ? undefined : user?.name || "Demo Student"}
-            className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className="group/profile flex h-11 w-full items-center rounded-2xl transition-colors duration-150 hover:bg-slate-900/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/35 dark:hover:bg-white/10 dark:focus-visible:ring-white/60"
           >
             <span className="flex h-11 w-12 shrink-0 items-center justify-center">
               <UserAvatar
                 name={user?.name}
                 avatar={user?.avatar}
                 size="sm"
-                className="transition-transform duration-150 group-hover/profile:scale-105"
+                className="ring-1 ring-slate-900/15 transition-transform duration-150 group-hover/profile:scale-105 dark:ring-white/20"
               />
             </span>
             <span
@@ -397,10 +407,10 @@ export function Sidebar() {
                   : "pointer-events-none -translate-x-2 opacity-0"
               )}
             >
-              <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
+              <span className="truncate text-[13px] font-semibold leading-tight text-slate-900 dark:text-white">
                 {user?.name || "Demo Student"}
               </span>
-              <span className="truncate text-[11px] leading-tight text-muted">
+              <span className="truncate text-[11px] leading-tight text-slate-600 dark:text-white/70">
                 Profile &amp; account
               </span>
             </span>
@@ -415,7 +425,7 @@ export function Sidebar() {
               collapseNow();
               requestLogout();
             }}
-            className="group/logout flex h-10 w-full items-center rounded-2xl text-red-600 transition-colors duration-150 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:text-red-400"
+            className="group/logout flex h-10 w-full items-center rounded-2xl text-red-600 transition-colors duration-150 hover:bg-red-500/10 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 dark:text-rose-300 dark:hover:bg-rose-500/15 dark:hover:text-rose-200"
           >
             <span className="flex h-10 w-12 shrink-0 items-center justify-center">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl transition-transform duration-150 group-hover/logout:scale-105">

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { workspacesApi } from "@/lib/api";
+import { saveLocalMediaBlob } from "@/lib/local-media-cache";
 import { getAiSoundEnabled } from "@/lib/notification-sound";
 import {
   STUDYWEB_WORKSPACE_UPLOAD_COMPLETED_EVENT,
@@ -140,6 +141,14 @@ export function WorkspaceUploadProvider({
                 source.input.title,
                 controller.signal
               );
+
+        if (source.kind === "file") {
+          void saveLocalMediaBlob(
+            res.note.id,
+            source.input.file,
+            source.input.file.type
+          );
+        }
 
         const finishedJob: WorkspaceUploadJob = {
           ...initialJob,

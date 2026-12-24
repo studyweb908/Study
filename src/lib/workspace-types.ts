@@ -174,6 +174,8 @@ export type WorkspaceNoteRecord = {
   pinned: boolean;
   favorite: boolean;
   tags: string[];
+  mimeType?: string;
+  posterUrl?: string;
   highlights?: WorkspaceMaterialHighlight[];
   createdAt: string;
   updatedAt: string;

@@ -1,6 +1,7 @@
 export type UploadedMediaKind =
   | "image"
   | "video"
+  | "audio"
   | "pdf"
   | "docx"
   | "pptx"
@@ -511,12 +512,31 @@ export function inferVideoMimeType(contentType?: string, fileNameOrUrl?: string)
   return "video/mp4";
 }
 
+export function inferAudioMimeType(contentType?: string, fileNameOrUrl?: string): string {
+  const clean = (contentType || "").split(";")[0].trim().toLowerCase();
+  if (clean.startsWith("audio/")) {
+    return clean;
+  }
+  const target = (fileNameOrUrl || "").split("?")[0].split("#")[0].toLowerCase();
+  if (target.endsWith(".mp3")) return "audio/mpeg";
+  if (target.endsWith(".wav")) return "audio/wav";
+  if (target.endsWith(".m4a")) return "audio/mp4";
+  if (target.endsWith(".ogg") || target.endsWith(".opus")) return "audio/ogg";
+  if (target.endsWith(".aac")) return "audio/aac";
+  if (target.endsWith(".flac")) return "audio/flac";
+  if (target.endsWith(".webm")) return "audio/webm";
+  return "audio/mpeg";
+}
+
 export function detectUploadedMediaKind(mimeType: string, fileName: string): UploadedMediaKind {
   const rawMime = (mimeType || "").split(";")[0].trim().toLowerCase();
   const lower = (fileName || "").trim().toLowerCase();
 
   if (rawMime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(lower)) {
     return "image";
+  }
+  if (rawMime.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i.test(lower)) {
+    return "audio";
   }
   if (rawMime.startsWith("video/") || /\.(mp4|webm|mov|m4v|avi|mkv|ogv)$/i.test(lower)) {
     return "video";
@@ -623,7 +643,7 @@ export function sanitizeGeneratedMaterialTitle(
     .replace(/[\r\n]+/g, " ")
     .replace(/^(?:suggested\s+)?title\s*:\s*/i, "")
     .replace(/^["'`*#]+|["'`*#]+$/g, "")
-    .replace(/\.(?:png|jpe?g|webp|gif|bmp|avif|pdf|docx?|pptx?|mp4|webm|mov|m4v|avi|mkv|txt|md)$/i, "")
+    .replace(/\.(?:png|jpe?g|webp|gif|bmp|avif|pdf|docx?|pptx?|mp4|webm|mov|m4v|avi|mkv|mp3|wav|m4a|ogg|aac|flac|txt|md)$/i, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120);

@@ -4,6 +4,7 @@ import {
   buildVideoKeyframeTimestamps,
   detectUploadedMediaKind,
   extractYouTubeChaptersFromDescription,
+  inferAudioMimeType,
   inferVideoMimeType,
   isPdfTextReadable,
   looksLikeAiRefusal,
@@ -66,14 +67,18 @@ test("parseYouTubeTranscriptPayload handles both XML and JSON3 formats", () => {
   assert.equal(parseYouTubeTranscriptPayload(json3), "First step is integration.");
 });
 
-test("detectUploadedMediaKind and inferVideoMimeType classify video and image inputs accurately", () => {
+test("detectUploadedMediaKind and mime inference classify video, audio, and image inputs accurately", () => {
   assert.equal(detectUploadedMediaKind("video/mp4", "lecture.mp4"), "video");
   assert.equal(detectUploadedMediaKind("application/octet-stream", "demo.mov"), "video");
+  assert.equal(detectUploadedMediaKind("audio/mpeg", "voice.mp3"), "audio");
+  assert.equal(detectUploadedMediaKind("application/octet-stream", "lecture.m4a"), "audio");
   assert.equal(detectUploadedMediaKind("image/webp", "diagram.webp"), "image");
   assert.equal(detectUploadedMediaKind("application/pdf", "notes.pdf"), "pdf");
   assert.equal(detectUploadedMediaKind("text/markdown", "readme.md"), "text");
   assert.equal(inferVideoMimeType("", "clip.webm"), "video/webm");
   assert.equal(inferVideoMimeType("video/mp4; codecs=avc1", "clip"), "video/mp4");
+  assert.equal(inferAudioMimeType("", "lecture.wav"), "audio/wav");
+  assert.equal(inferAudioMimeType("audio/ogg; codecs=opus", "clip"), "audio/ogg");
 });
 
 test("isPdfTextReadable rejects PDF font/operator noise and accepts real prose", () => {

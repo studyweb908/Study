@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -10,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BellRing, Sparkles, Volume2, X } from "lucide-react";
+import { BellRing, ShieldAlert, X } from "lucide-react";
 import {
   getToken,
   notificationsApi,
@@ -22,11 +21,15 @@ import {
   buildOnOpenNotificationSummary,
   mergeUniqueNotifications,
   normalizeNotificationPrefs,
+  shouldDeliverExternalSystemNotification,
+  shouldShowNotificationPermissionPrompt,
   urlBase64ToUint8Array,
+  type BrowserNotificationPermissionState,
   type NotificationKind,
   type PushSubscriptionPayload,
   type StoredNotificationRecord,
 } from "@/lib/notifications";
+import { cn } from "@/lib/utils";
 
 export type AppNotification = {
   id: string;
@@ -60,7 +63,10 @@ type NotificationContextValue = {
   refreshFromProgress: () => Promise<void>;
   notify: (options: NotifyOptions) => void;
   pushSupported: boolean;
-  permissionStatus: NotificationPermission | "unsupported";
+  permissionStatus: BrowserNotificationPermissionState;
+  permissionChecked: boolean;
+  promptDismissedThisVisit: boolean;
+  dismissPromptThisVisit: () => void;
   pushSubscribed: boolean;
   pushBusy: boolean;
   enableBrowserNotifications: () => Promise<ActionResult>;
@@ -133,7 +139,7 @@ async function showSystemNotificationViaSw(
   if (typeof window === "undefined" || !("Notification" in window)) {
     return false;
   }
-  if (Notification.permission !== "granted") {
+  if (!shouldDeliverExternalSystemNotification(Notification.permission)) {
     return false;
   }
   try {
@@ -179,19 +185,17 @@ export function NotificationProvider({
 }) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [toast, setToast] = useState<
-    (AppNotification & { withSound?: boolean }) | null
-  >(null);
   const dismissedIds = useRef<Set<string>>(new Set());
   const knownServerIdsRef = useRef<Set<string>>(new Set());
   const initializedServerSyncRef = useRef(false);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onOpenHandledRef = useRef<string | null>(null);
 
   const [pushSupported, setPushSupported] = useState(false);
-  const [permissionStatus, setPermissionStatus] = useState<
-    NotificationPermission | "unsupported"
-  >("unsupported");
+  const [permissionStatus, setPermissionStatus] =
+    useState<BrowserNotificationPermissionState>("unsupported");
+  const [permissionChecked, setPermissionChecked] = useState(false);
+  // Visit-only dismissal so every new visit reminds the user if permission is still not granted.
+  const [promptDismissedThisVisit, setPromptDismissedThisVisit] = useState(false);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
 
@@ -201,13 +205,18 @@ export function NotificationProvider({
     return stored ? Number(stored) || 0 : 0;
   });
 
-  const showToast = useCallback(
+  const deliverOutsideApp = useCallback(
     (payload: AppNotification & { withSound?: boolean }) => {
-      setToast(payload);
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => {
-        setToast((t) => (t?.id === payload.id ? null : t));
-      }, 7000);
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        shouldDeliverExternalSystemNotification(Notification.permission)
+      ) {
+        void showSystemNotificationViaSw(payload);
+        if (payload.withSound) {
+          void playCompletionChime();
+        }
+      }
     },
     []
   );
@@ -215,7 +224,10 @@ export function NotificationProvider({
   const dismissNotification = useCallback((id: string) => {
     dismissedIds.current.add(id);
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-    setToast((t) => (t?.id === id ? null : t));
+  }, []);
+
+  const dismissPromptThisVisit = useCallback(() => {
+    setPromptDismissedThisVisit(true);
   }, []);
 
   const markAllAsRead = useCallback(() => {
@@ -232,7 +244,6 @@ export function NotificationProvider({
       for (const n of prev) dismissedIds.current.add(n.id);
       return [];
     });
-    setToast(null);
     void notificationsApi.clearAll().catch(() => {});
   }, []);
 
@@ -241,7 +252,7 @@ export function NotificationProvider({
       if (typeof window === "undefined" || !("Notification" in window)) {
         return {
           ok: false,
-          message: "This browser does not support desktop or push notifications.",
+          message: "This browser does not support device or push notifications.",
         };
       }
 
@@ -257,7 +268,7 @@ export function NotificationProvider({
           ok: false,
           message:
             permission === "denied"
-              ? "Notifications are blocked in your browser site settings. Allow notifications for StudyWeb to receive alerts when the browser is closed."
+              ? "Notifications are blocked in browser site settings. Allow notifications for StudyWeb to receive alerts outside the app."
               : "Notification permission was not granted.",
         };
       }
@@ -267,7 +278,7 @@ export function NotificationProvider({
         return {
           ok: true,
           message:
-            "Browser notifications enabled. Background push requires Service Worker PushManager support.",
+            "System notifications enabled! Alerts will appear on your device outside the app.",
         };
       }
 
@@ -304,7 +315,7 @@ export function NotificationProvider({
         return {
           ok: true,
           message:
-            "Background notifications enabled! You will receive StudyWeb alerts when open and even after closing your browser.",
+            "Notifications enabled! Essential StudyWeb alerts will now arrive directly on your device.",
         };
       } catch (err) {
         return {
@@ -324,6 +335,7 @@ export function NotificationProvider({
     try {
       const result = await syncBrowserPushSubscription(true);
       if (result.ok) {
+        setPromptDismissedThisVisit(false);
         try {
           const raw = localStorage.getItem(NOTIF_PREFS_KEY);
           const current = normalizeNotificationPrefs(
@@ -412,19 +424,23 @@ export function NotificationProvider({
           dismissedIds.current
         )
       );
-      showToast({ ...item, withSound: true });
-      void playCompletionChime();
 
-      if (res.sentPushCount === 0 && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        await showSystemNotificationViaSw(item);
+      let sentSystem = false;
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        shouldDeliverExternalSystemNotification(Notification.permission)
+      ) {
+        sentSystem = await showSystemNotificationViaSw(item);
+        void playCompletionChime();
       }
 
       return {
         ok: true,
         message:
-          res.sentPushCount > 0
-            ? `Test push notification sent to ${res.sentPushCount} subscribed browser${res.sentPushCount > 1 ? "s" : ""}.`
-            : "Test notification delivered in-app (enable browser permission above for closed-browser push).",
+          res.sentPushCount > 0 || sentSystem
+            ? "Test alert sent outside the app to your device notifications."
+            : "Allow browser notifications for StudyWeb above so alerts can appear on your device.",
       };
     } catch (err) {
       return {
@@ -435,7 +451,7 @@ export function NotificationProvider({
     } finally {
       setPushBusy(false);
     }
-  }, [showToast, syncBrowserPushSubscription]);
+  }, [syncBrowserPushSubscription]);
 
   const notify = useCallback(
     (options: NotifyOptions) => {
@@ -450,21 +466,9 @@ export function NotificationProvider({
         ctaLabel: options.ctaLabel,
       };
       setNotifications((prev) => [item, ...prev].slice(0, 25));
-      showToast({ ...item, withSound: Boolean(options.playSound) });
-      if (options.playSound) {
-        void playCompletionChime();
-      }
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden" &&
-        typeof window !== "undefined" &&
-        "Notification" in window &&
-        Notification.permission === "granted"
-      ) {
-        void showSystemNotificationViaSw(item);
-      }
+      deliverOutsideApp({ ...item, withSound: Boolean(options.playSound) });
     },
-    [showToast]
+    [deliverOutsideApp]
   );
 
   const syncAllNotifications = useCallback(
@@ -536,13 +540,7 @@ export function NotificationProvider({
           (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
         )[0];
         if (newest) {
-          showToast({ ...newest, withSound: newest.kind === "reminder" });
-          if (
-            typeof document !== "undefined" &&
-            document.visibilityState === "hidden"
-          ) {
-            void showSystemNotificationViaSw(newest);
-          }
+          deliverOutsideApp({ ...newest, withSound: newest.kind === "reminder" });
         }
       }
 
@@ -581,18 +579,13 @@ export function NotificationProvider({
               dismissedIds.current
             )
           );
-          showToast(summary);
-          if (
-            newlyTriggeredCount > 0 &&
-            typeof document !== "undefined" &&
-            document.visibilityState === "hidden"
-          ) {
-            void showSystemNotificationViaSw(summary);
+          if (newlyTriggeredCount > 0) {
+            deliverOutsideApp(summary);
           }
         }
       }
     },
-    [clearedTimestamp, showToast]
+    [clearedTimestamp, deliverOutsideApp]
   );
 
   const refreshFromProgress = useCallback(async () => {
@@ -611,6 +604,7 @@ export function NotificationProvider({
     } else {
       setPermissionStatus("unsupported");
     }
+    setPermissionChecked(true);
   }, []);
 
   const userId = user?.id;
@@ -618,7 +612,6 @@ export function NotificationProvider({
   useEffect(() => {
     if (!userId) {
       setNotifications([]);
-      setToast(null);
       setPushSubscribed(false);
       dismissedIds.current.clear();
       knownServerIdsRef.current.clear();
@@ -698,7 +691,6 @@ export function NotificationProvider({
           dismissedIds.current
         )
       );
-      showToast(incoming);
     };
 
     let createdSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -743,7 +735,7 @@ export function NotificationProvider({
               payload.kind === "reminder" ||
               /reminder/i.test(payload.action || "")
             ) {
-              showToast(payload);
+              deliverOutsideApp(payload);
             }
           });
         })
@@ -767,9 +759,8 @@ export function NotificationProvider({
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
       activeSocket?.disconnect();
-      if (toastTimer.current) clearTimeout(toastTimer.current);
     };
-  }, [userId, showToast, syncAllNotifications, syncBrowserPushSubscription]);
+  }, [userId, deliverOutsideApp, syncAllNotifications, syncBrowserPushSubscription]);
 
   const unreadCount = notifications.length;
 
@@ -783,6 +774,9 @@ export function NotificationProvider({
       notify,
       pushSupported,
       permissionStatus,
+      permissionChecked,
+      promptDismissedThisVisit,
+      dismissPromptThisVisit,
       pushSubscribed,
       pushBusy,
       enableBrowserNotifications,
@@ -799,6 +793,9 @@ export function NotificationProvider({
       notify,
       pushSupported,
       permissionStatus,
+      permissionChecked,
+      promptDismissedThisVisit,
+      dismissPromptThisVisit,
       pushSubscribed,
       pushBusy,
       enableBrowserNotifications,
@@ -808,69 +805,113 @@ export function NotificationProvider({
     ]
   );
 
-  const isAiToast = toast?.kind === "ai";
-
   return (
     <NotificationContext.Provider value={value}>
       {children}
-      {toast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="notification-toast"
-          className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3.75rem)] z-[100] flex justify-center px-3 sm:top-auto sm:bottom-5 sm:justify-end sm:px-4 sm:pr-6"
-        >
-          <div className="pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--dropdown-bg)] shadow-[0_18px_48px_rgba(20,20,20,0.2)] backdrop-blur-xl dark:shadow-[0_18px_48px_rgba(0,0,0,0.55)]">
-            <div className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-[var(--primary-fg)]">
-                {isAiToast ? (
-                  <Sparkles className="h-4 w-4" />
-                ) : (
-                  <BellRing className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-xs font-semibold text-foreground sm:text-sm">
-                    {toast.action}
-                  </p>
-                  {toast.withSound ? (
-                    <Volume2
-                      className="h-3.5 w-3.5 shrink-0 text-muted"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
-                  {toast.subject}
-                </p>
-                {toast.href ? (
-                  <Link
-                    href={toast.href}
-                    prefetch={false}
-                    className="mt-1.5 inline-flex min-h-8 items-center text-xs font-semibold text-[var(--primary)] underline underline-offset-4 hover:opacity-80"
-                    onClick={() => setToast(null)}
-                  >
-                    {toast.ctaLabel || (isAiToast ? "View answer" : "Open planner")}
-                  </Link>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                aria-label="Dismiss notification"
-                className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
-                onClick={() => dismissNotification(toast.id)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="h-0.5 w-full bg-[var(--panel-divider)]">
-              <div className="toast-progress-bar h-full w-full bg-[var(--primary)]" />
-            </div>
+    </NotificationContext.Provider>
+  );
+}
+
+export function NotificationPermissionBanner({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
+  const { user } = useAuth();
+  const {
+    permissionChecked,
+    permissionStatus,
+    promptDismissedThisVisit,
+    dismissPromptThisVisit,
+    pushBusy,
+    enableBrowserNotifications,
+  } = useNotifications();
+  const [feedback, setFeedback] = useState("");
+
+  if (
+    !user ||
+    !permissionChecked ||
+    !shouldShowNotificationPermissionPrompt({
+      permissionStatus,
+      dismissedThisVisit: promptDismissedThisVisit,
+    })
+  ) {
+    return null;
+  }
+
+  const isDenied = permissionStatus === "denied";
+
+  async function handleAllow() {
+    setFeedback("");
+    const result = await enableBrowserNotifications();
+    if (!result.ok && result.message) {
+      setFeedback(result.message);
+    }
+  }
+
+  return (
+    <section
+      data-testid="notification-permission-prompt"
+      aria-label="Enable StudyWeb device notifications"
+      className={cn(
+        "rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-foreground",
+        compact ? "mb-2" : "mb-3"
+      )}
+    >
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+            {isDenied ? (
+              <ShieldAlert className="h-4 w-4" />
+            ) : (
+              <BellRing className="h-4 w-4" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-foreground sm:text-[13px]">
+              {isDenied
+                ? "Device notifications are turned off for StudyWeb"
+                : "Allow notifications for StudyWeb"}
+            </p>
+            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">
+              {isDenied
+                ? "Enable site notifications in browser settings for outside-app reminders, then tap Check again."
+                : "Receive essential study reminders on your device outside the app."}
+            </p>
+            {feedback ? (
+              <p className="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                {feedback}
+              </p>
+            ) : null}
           </div>
         </div>
-      ) : null}
-    </NotificationContext.Provider>
+
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <button
+            type="button"
+            data-testid="notification-permission-allow-button"
+            disabled={pushBusy}
+            onClick={() => void handleAllow()}
+            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90 disabled:opacity-60 sm:min-h-9"
+          >
+            {pushBusy
+              ? "Checking..."
+              : isDenied
+                ? "Check again"
+                : "Allow notifications"}
+          </button>
+          <button
+            type="button"
+            data-testid="notification-permission-dismiss-button"
+            aria-label="Remind me next visit"
+            onClick={dismissPromptThisVisit}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted transition hover:text-foreground sm:min-h-9 sm:min-w-9"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

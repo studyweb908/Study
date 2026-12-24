@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowLeft,
-  Bot,
-  CheckCircle2,
-  Loader2,
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  Check,
+  CheckCircle2,
   CircleDot,
+  Loader2,
   RotateCcw,
   Sparkles,
   Target,
@@ -24,6 +27,15 @@ import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-ov
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
 import { buildQuestionReviewTutorHref } from "@/lib/weak-topics";
+import {
+  QUIZ_AUTO_ADVANCE_DELAY_MS,
+  canAutoAdvanceFromIndex,
+  computeQuizStepProgressPercent,
+  findFirstUnansweredQuestionIndex,
+  formatQuestionTypeLabel,
+  isQuizQuestionAnswered,
+  shouldAutoAdvanceQuestionType,
+} from "@/lib/quiz-player";
 import { PageShell } from "@/components/layout/page-shell";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +46,8 @@ type QuestionResult = {
   expected: string;
   explanation?: string;
 };
+
+const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"];
 
 function normalizeAnswer(value: string) {
   return value.trim().toLowerCase();
@@ -46,44 +60,47 @@ function resultStatus(result: QuestionResult | undefined) {
   return "incorrect" as const;
 }
 
-function OptionGroup({
+function SingleStageOptionGroup({
   options,
   value,
-  onChange,
+  onSelect,
 }: {
   options: { label: string; value: string }[];
   value: string;
-  onChange: (value: string) => void;
+  onSelect: (value: string) => void;
 }) {
   return (
-    <ul className="mt-3 space-y-1.5">
-      {options.map((opt) => {
+    <ul className="mt-5 space-y-2.5">
+      {options.map((opt, idx) => {
         const selected = value === opt.value;
+        const keyBadge = OPTION_LETTERS[idx] || String(idx + 1);
         return (
           <li key={opt.value}>
             <button
               type="button"
-              onClick={() => onChange(opt.value)}
+              data-testid={`quiz-option-${idx}`}
+              aria-pressed={selected}
+              onClick={() => onSelect(opt.value)}
               className={cn(
-                "flex min-h-10 w-full touch-manipulation items-start gap-2.5 rounded-xl border px-3 py-2 text-left text-[13px] transition sm:px-3.5 sm:py-2.5 sm:text-sm",
+                "flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-2xl border px-3.5 py-3 text-left text-sm transition active:scale-[0.99] sm:px-4 sm:py-3.5 sm:text-[15px]",
                 selected
-                  ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground/90 hover:border-[var(--foreground)]/30 hover:bg-[var(--panel-hover)]"
+                  ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 text-foreground hover:border-[var(--primary)]/50 hover:bg-[var(--panel-hover)]"
               )}
             >
               <span
                 className={cn(
-                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold",
                   selected
-                    ? "border-[var(--primary-fg)] bg-transparent"
-                    : "border-muted bg-transparent"
+                    ? "bg-white/20 text-[var(--primary-fg)]"
+                    : "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted"
                 )}
               >
-                {selected ? (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary-fg)]" />
-                ) : null}
+                {selected ? <Check className="h-4 w-4" /> : keyBadge}
               </span>
-              <span className="min-w-0 flex-1 break-words leading-snug">{opt.label}</span>
+              <span className="min-w-0 flex-1 break-words font-medium leading-snug">
+                {opt.label}
+              </span>
             </button>
           </li>
         );
@@ -187,14 +204,20 @@ function AnswerReviewBlock({
           <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
             Correct answer
           </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-foreground sm:text-sm">{correctAnswer}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-foreground sm:text-sm">
+            {correctAnswer}
+          </p>
         </div>
       ) : null}
     </div>
   );
 }
 
-function QuestionStatusBadge({ status }: { status: ReturnType<typeof resultStatus> }) {
+function QuestionStatusBadge({
+  status,
+}: {
+  status: ReturnType<typeof resultStatus>;
+}) {
   if (status === "correct") {
     return (
       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -226,10 +249,14 @@ function QuizAttemptContent() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const prefersReduced = useReducedMotion();
   const groupId = searchParams.get("group");
   const id = params.id as string;
+
   const [quiz, setQuiz] = useState<QuizRecord | null>(null);
   const [answers, setAnswers] = useState<string[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
   const [score, setScore] = useState<number | null>(null);
   const [results, setResults] = useState<QuestionResult[] | null>(null);
   const [showPerformanceOverlay, setShowPerformanceOverlay] = useState(false);
@@ -239,6 +266,20 @@ function QuizAttemptContent() {
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [practicingDrill, setPracticingDrill] = useState(false);
+  const [matchSelections, setMatchSelections] = useState<Record<string, string>>({});
+
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function clearAutoAdvanceTimer() {
+    if (autoAdvanceTimerRef.current !== null) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    return () => clearAutoAdvanceTimer();
+  }, []);
 
   useEffect(() => {
     quizzesApi
@@ -246,12 +287,15 @@ function QuizAttemptContent() {
       .then(({ quiz: data }) => {
         setQuiz(data);
         setAnswers(data.questions.map(() => ""));
+        setCurrentIndex(0);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load quiz"));
   }, [id]);
 
+  const total = quiz?.questions.length ?? 0;
+
   const answeredCount = useMemo(
-    () => answers.filter((a) => a.trim().length > 0).length,
+    () => answers.filter((a) => isQuizQuestionAnswered(a)).length,
     [answers]
   );
 
@@ -265,7 +309,13 @@ function QuizAttemptContent() {
     return extractMissedQuizItems(quiz.questions, answers, results);
   }, [quiz, answers, results]);
 
-  const [matchSelections, setMatchSelections] = useState<Record<string, string>>({});
+  function goToQuestion(nextIndex: number) {
+    if (!quiz || nextIndex < 0 || nextIndex >= quiz.questions.length) return;
+    clearAutoAdvanceTimer();
+    setSlideDirection(nextIndex >= currentIndex ? 1 : -1);
+    setCurrentIndex(nextIndex);
+    setError("");
+  }
 
   function setAnswer(index: number, value: string) {
     setAnswers((prev) => {
@@ -273,6 +323,25 @@ function QuizAttemptContent() {
       next[index] = value;
       return next;
     });
+    setError("");
+  }
+
+  function handleOptionSelectAndMaybeSwipe(
+    q: QuizQuestion,
+    index: number,
+    value: string
+  ) {
+    setAnswer(index, value);
+    clearAutoAdvanceTimer();
+    if (canAutoAdvanceFromIndex(index, total, q.type)) {
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        setSlideDirection(1);
+        setCurrentIndex((curr) =>
+          curr === index && curr + 1 < total ? curr + 1 : curr
+        );
+      }, QUIZ_AUTO_ADVANCE_DELAY_MS);
+    }
   }
 
   function handleMatchSelect(
@@ -296,25 +365,25 @@ function QuizAttemptContent() {
     setAnswer(qIndex, encoded);
   }
 
-  function renderInput(q: QuizQuestion, index: number) {
+  function renderSingleQuestionInput(q: QuizQuestion, index: number) {
     if (q.type === "mcq" && q.options?.length) {
       return (
-        <OptionGroup
+        <SingleStageOptionGroup
           options={q.options.map((o) => ({ label: o, value: o }))}
-          value={answers[index]}
-          onChange={(v) => setAnswer(index, v)}
+          value={answers[index] ?? ""}
+          onSelect={(v) => handleOptionSelectAndMaybeSwipe(q, index, v)}
         />
       );
     }
     if (q.type === "true_false") {
       return (
-        <OptionGroup
+        <SingleStageOptionGroup
           options={[
             { label: "True", value: "True" },
             { label: "False", value: "False" },
           ]}
-          value={answers[index]}
-          onChange={(v) => setAnswer(index, v)}
+          value={answers[index] ?? ""}
+          onSelect={(v) => handleOptionSelectAndMaybeSwipe(q, index, v)}
         />
       );
     }
@@ -323,15 +392,15 @@ function QuizAttemptContent() {
         a.localeCompare(b)
       );
       return (
-        <div className="mt-3 space-y-2">
+        <div className="mt-5 space-y-2.5">
           {q.matchPairs.map((pair) => {
             const key = `${index}:${pair.left}`;
             return (
               <div
                 key={pair.left}
-                className="grid items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2.5 sm:grid-cols-2"
+                className="grid items-center gap-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3 sm:grid-cols-2"
               >
-                <span className="break-words text-xs font-medium text-foreground sm:text-sm">
+                <span className="break-words text-xs font-semibold text-foreground sm:text-sm">
                   {pair.left}
                 </span>
                 <select
@@ -340,9 +409,9 @@ function QuizAttemptContent() {
                   onChange={(e) =>
                     handleMatchSelect(index, pair.left, e.target.value, q.matchPairs!)
                   }
-                  className="h-9 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground"
+                  className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground sm:h-10"
                 >
-                  <option value="">Choose match...</option>
+                  <option value="">Choose match…</option>
                   {rightOptions.map((r) => (
                     <option key={r} value={r}>
                       {r}
@@ -357,25 +426,35 @@ function QuizAttemptContent() {
     }
     if (q.type === "fill_blank") {
       return (
-        <Input
-          className="mt-3 h-9 text-sm"
-          placeholder="Fill in the blank…"
-          value={answers[index] ?? ""}
-          onChange={(e) => setAnswer(index, e.target.value)}
-        />
+        <div className="mt-5">
+          <Input
+            data-testid="quiz-fill-blank-input"
+            className="h-12 rounded-2xl px-4 text-sm sm:text-base"
+            placeholder="Type the missing word or phrase…"
+            value={answers[index] ?? ""}
+            onChange={(e) => setAnswer(index, e.target.value)}
+          />
+        </div>
       );
     }
     return (
-      <Textarea
-        className="mt-3 min-h-[84px]"
-        placeholder="Type your answer…"
-        value={answers[index]}
-        onChange={(e) => setAnswer(index, e.target.value)}
-      />
+      <div className="mt-5">
+        <Textarea
+          data-testid="quiz-written-textarea"
+          className="min-h-[120px] rounded-2xl p-3.5 text-sm leading-relaxed sm:text-base"
+          placeholder="Write your response clearly, then tap Next question…"
+          value={answers[index] ?? ""}
+          onChange={(e) => setAnswer(index, e.target.value)}
+        />
+      </div>
     );
   }
 
-  function renderReview(q: QuizQuestion, index: number, result: QuestionResult | undefined) {
+  function renderReview(
+    q: QuizQuestion,
+    index: number,
+    result: QuestionResult | undefined
+  ) {
     const status = resultStatus(result);
     const expected = result?.expected ?? q.answer;
     const userAnswer = answers[index] ?? "";
@@ -436,14 +515,21 @@ function QuizAttemptContent() {
       );
     }
     return (
-      <AnswerReviewBlock userAnswer={userAnswer} correctAnswer={expected} status={status} />
+      <AnswerReviewBlock
+        userAnswer={userAnswer}
+        correctAnswer={expected}
+        status={status}
+      />
     );
   }
 
   function retakeSameQuiz() {
     if (!quiz) return;
+    clearAutoAdvanceTimer();
     setAnswers(quiz.questions.map(() => ""));
     setMatchSelections({});
+    setCurrentIndex(0);
+    setSlideDirection(1);
     setScore(null);
     setResults(null);
     setShowPerformanceOverlay(false);
@@ -452,6 +538,7 @@ function QuizAttemptContent() {
 
   async function tryAgainWithNewQuestions() {
     if (!quiz) return;
+    clearAutoAdvanceTimer();
     setRetrying(true);
     setError("");
     try {
@@ -459,6 +546,8 @@ function QuizAttemptContent() {
       setQuiz(next);
       setAnswers(next.questions.map(() => ""));
       setMatchSelections({});
+      setCurrentIndex(0);
+      setSlideDirection(1);
       setScore(null);
       setResults(null);
       setShowPerformanceOverlay(false);
@@ -511,9 +600,17 @@ function QuizAttemptContent() {
 
   async function submit() {
     if (!quiz) return;
-    const unanswered = quiz.questions.length - answeredCount;
-    if (unanswered > 0) {
-      setError(`Please answer all questions (${unanswered} remaining).`);
+    clearAutoAdvanceTimer();
+    const firstMissing = findFirstUnansweredQuestionIndex(answers);
+    if (firstMissing !== -1) {
+      const remaining = quiz.questions.length - answeredCount;
+      setSlideDirection(firstMissing >= currentIndex ? 1 : -1);
+      setCurrentIndex(firstMissing);
+      setError(
+        `Please answer Question ${firstMissing + 1} (${remaining} question${
+          remaining === 1 ? "" : "s"
+        } remaining).`
+      );
       return;
     }
     setSubmitting(true);
@@ -543,8 +640,11 @@ function QuizAttemptContent() {
     );
   }
 
-  const total = quiz?.questions.length ?? 0;
   const isReview = score !== null && results !== null;
+  const activeQuestion = quiz?.questions[currentIndex] || null;
+  const isLastQuestion = total > 0 && currentIndex === total - 1;
+  const allAnswered = total > 0 && answeredCount === total;
+  const stepProgress = computeQuizStepProgressPercent(currentIndex, total);
 
   return (
     <PageShell scrollBody={false} inset>
@@ -555,18 +655,18 @@ function QuizAttemptContent() {
               <Link
                 href="/quizzes"
                 prefetch={false}
-                className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:mb-1.5 sm:min-h-0"
+                className="mb-1 inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 All quizzes
               </Link>
-              <h1 className="break-words text-base font-semibold tracking-tight text-foreground sm:text-xl">
+              <h1 className="break-words text-base font-bold tracking-tight text-foreground sm:text-xl">
                 {quiz?.title || "Quiz"}
               </h1>
-              <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+              <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
                 {isReview
                   ? `Review · ${correctCount} of ${total} fully correct`
-                  : `${answeredCount} of ${total} answered`}
+                  : `Question ${Math.min(currentIndex + 1, total)} of ${total} · ${answeredCount}/${total} answered`}
               </p>
             </div>
 
@@ -606,7 +706,7 @@ function QuizAttemptContent() {
                   variant="outline"
                   data-testid="delete-quiz-detail-button"
                   onClick={() => setDeleteOpen(true)}
-                  className="h-8 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
+                  className="min-h-10 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:min-h-8 dark:text-red-400 dark:hover:text-red-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
@@ -616,120 +716,209 @@ function QuizAttemptContent() {
           </div>
 
           {total > 0 && !isReview ? (
-            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+            <div className="mt-2.5 space-y-2">
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+                <div
+                  className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                  style={{ width: `${stepProgress}%` }}
+                />
+              </div>
               <div
-                className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-                style={{ width: `${(answeredCount / total) * 100}%` }}
-              />
+                aria-label="Jump between questions"
+                className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                {quiz?.questions.map((_, idx) => {
+                  const isCurrent = idx === currentIndex;
+                  const isDone = isQuizQuestionAnswered(answers[idx]);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => goToQuestion(idx)}
+                      aria-label={`Go to question ${idx + 1}`}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className={cn(
+                        "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition",
+                        isCurrent
+                          ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                          : isDone
+                            ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : "border-[var(--panel-border)] bg-transparent text-muted hover:text-foreground"
+                      )}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
 
           {isReview ? (
-            <p className="mt-2 text-[11px] text-muted">
-              Green marks the correct answer. Review your responses below before leaving.
+            <p className="mt-2 text-xs text-muted">
+              Green marks the correct answer. Review every question below or inspect missed concepts with the AI Tutor.
             </p>
           ) : null}
         </header>
 
         {error ? (
-          <div className="mt-2 shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 sm:text-sm dark:text-amber-300">
+          <div className="mt-2.5 shrink-0 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 sm:text-sm dark:text-amber-300">
             {error}
           </div>
         ) : null}
 
-        <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-3">
-          <div className="space-y-3">
-            {quiz?.questions.map((q, i) => {
-              const result = results?.find((r) => r.index === i);
-              const status = resultStatus(result);
-              const borderAccent = !isReview
-                ? ""
-                : status === "correct"
-                  ? "ring-1 ring-emerald-500/30"
-                  : status === "partial"
-                    ? "ring-1 ring-amber-500/30"
-                    : "ring-1 ring-amber-500/35";
+        {isReview ? (
+          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-3">
+            <div className="space-y-3">
+              {quiz?.questions.map((q, i) => {
+                const result = results?.find((r) => r.index === i);
+                const status = resultStatus(result);
+                const borderAccent =
+                  status === "correct"
+                    ? "ring-1 ring-emerald-500/30"
+                    : status === "partial"
+                      ? "ring-1 ring-amber-500/30"
+                      : "ring-1 ring-amber-500/35";
 
-              return (
-                <GlassCard key={`${q.prompt}-${i}`} className={borderAccent}>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
-                      Question {i + 1} · {q.type.replace("_", " ")}
-                    </p>
-                    {isReview ? <QuestionStatusBadge status={status} /> : null}
-                  </div>
-                  <p className="mt-1.5 break-words text-sm font-medium leading-relaxed text-foreground sm:text-[15px]">
-                    {q.prompt}
-                  </p>
-                  {isReview ? renderReview(q, i, result) : renderInput(q, i)}
-                  {isReview
-                    ? (() => {
-                        const explanationText =
-                          status !== "correct"
-                            ? buildMistakeExplanationSummary({
-                                prompt: q.prompt,
-                                userAnswer: answers[i] ?? "",
-                                expectedAnswer: result?.expected ?? q.answer,
-                                explanation: result?.explanation || q.explanation,
-                                points: result?.points,
-                              })
-                            : (result?.explanation || q.explanation || "").trim();
-                        if (!explanationText) return null;
-                        return (
-                          <div
-                            data-testid={`quiz-explanation-${i}`}
-                            className={cn(
-                              "mt-2.5 break-words rounded-xl border px-3 py-2 text-xs leading-relaxed",
-                              status !== "correct"
-                                ? "border-amber-500/35 bg-amber-500/10 text-foreground"
-                                : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
-                            )}
-                          >
-                            <span className="font-semibold text-foreground">
-                              {status !== "correct" ? "Mistake explanation: " : "Explanation: "}
-                            </span>
-                            {explanationText}
-                          </div>
-                        );
-                      })()
-                    : null}
-                  {isReview && result ? (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-mono text-xs tabular-nums text-muted">
-                        Points earned: {result.points} / 100
+                return (
+                  <GlassCard key={`${q.prompt}-${i}`} className={borderAccent}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                        Question {i + 1} · {formatQuestionTypeLabel(q.type)}
                       </p>
-                      {status !== "correct" && quiz ? (
-                        <Button asChild size="sm" variant="secondary" className="h-8 gap-1.5 px-2.5 text-xs">
-                          <Link
-                            prefetch={false}
-                            href={buildQuestionReviewTutorHref({
-                              quizTitle: quiz.title,
+                      <QuestionStatusBadge status={status} />
+                    </div>
+                    <p className="mt-1.5 break-words text-sm font-medium leading-relaxed text-foreground sm:text-[15px]">
+                      {q.prompt}
+                    </p>
+                    {renderReview(q, i, result)}
+                    {(() => {
+                      const explanationText =
+                        status !== "correct"
+                          ? buildMistakeExplanationSummary({
                               prompt: q.prompt,
                               userAnswer: answers[i] ?? "",
-                              expectedAnswer: result.expected ?? q.answer,
-                              workspaceId: quiz.workspaceId,
-                            })}
+                              expectedAnswer: result?.expected ?? q.answer,
+                              explanation: result?.explanation || q.explanation,
+                              points: result?.points,
+                            })
+                          : (result?.explanation || q.explanation || "").trim();
+                      if (!explanationText) return null;
+                      return (
+                        <div
+                          data-testid={`quiz-explanation-${i}`}
+                          className={cn(
+                            "mt-2.5 break-words rounded-xl border px-3 py-2 text-xs leading-relaxed",
+                            status !== "correct"
+                              ? "border-amber-500/35 bg-amber-500/10 text-foreground"
+                              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
+                          )}
+                        >
+                          <span className="font-semibold text-foreground">
+                            {status !== "correct" ? "Mistake explanation: " : "Explanation: "}
+                          </span>
+                          {explanationText}
+                        </div>
+                      );
+                    })()}
+                    {result ? (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-mono text-xs tabular-nums text-muted">
+                          Points earned: {result.points} / 100
+                        </p>
+                        {status !== "correct" && quiz ? (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="secondary"
+                            className="h-9 gap-1.5 px-3 text-xs sm:h-8"
                           >
-                            <Bot className="h-3.5 w-3.5" />
-                            Ask AI Tutor
-                          </Link>
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </GlassCard>
-              );
-            })}
+                            <Link
+                              prefetch={false}
+                              href={buildQuestionReviewTutorHref({
+                                quizTitle: quiz.title,
+                                prompt: q.prompt,
+                                userAnswer: answers[i] ?? "",
+                                expectedAnswer: result.expected ?? q.answer,
+                                workspaceId: quiz.workspaceId,
+                              })}
+                            >
+                              <Bot className="h-3.5 w-3.5" />
+                              Ask AI Tutor
+                            </Link>
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </GlassCard>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div
+            data-testid="quiz-single-question-stage"
+            className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-4"
+          >
+            {activeQuestion ? (
+              <div className="mx-auto w-full max-w-2xl">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={`${currentIndex}-${activeQuestion.prompt}`}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 1 }
+                        : { opacity: 0, x: slideDirection * 28 }
+                    }
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 1 }
+                        : { opacity: 0, x: slideDirection * -28 }
+                    }
+                    transition={{
+                      duration: prefersReduced ? 0 : 0.2,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                  >
+                    <GlassCard className="p-5 sm:p-7">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                        <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
+                          Question {currentIndex + 1} of {total}
+                        </span>
+                        <span>{formatQuestionTypeLabel(activeQuestion.type)}</span>
+                      </div>
 
-        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-xl">
+                      <h2 className="mt-3 break-words text-base font-semibold leading-relaxed text-foreground sm:text-xl">
+                        {activeQuestion.prompt}
+                      </h2>
+
+                      {renderSingleQuestionInput(activeQuestion, currentIndex)}
+
+                      <p className="mt-5 text-xs text-muted">
+                        {shouldAutoAdvanceQuestionType(activeQuestion.type)
+                          ? isLastQuestion
+                            ? "Tap your answer, then click Submit quiz below."
+                            : "Tap any option to swipe automatically to the next question."
+                          : isLastQuestion
+                            ? "Finish your response, then click Submit quiz below."
+                            : "Complete your answer, then tap Next question."}
+                      </p>
+                    </GlassCard>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
           {isReview ? (
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               {missedItems.length > 0 || score < 70 ? (
                 <Button
                   size="sm"
-                  className="h-9 w-full sm:w-auto"
+                  className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                   data-testid="quiz-retest-missed-button"
                   disabled={practicingDrill || retrying}
                   onClick={() => void startPracticeDrill()}
@@ -754,7 +943,7 @@ function QuizAttemptContent() {
               ) : null}
               <Button
                 size="sm"
-                className="h-9 w-full sm:w-auto"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 variant={score < 70 ? "outline" : "default"}
                 data-testid="quiz-retake-button"
                 onClick={retakeSameQuiz}
@@ -764,7 +953,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="h-9 w-full sm:w-auto"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 variant="outline"
                 onClick={() => setShowPerformanceOverlay(true)}
               >
@@ -773,7 +962,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="h-9 w-full sm:w-auto"
+                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                 variant="outline"
                 disabled={retrying || practicingDrill}
                 onClick={() => void tryAgainWithNewQuestions()}
@@ -792,7 +981,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="h-9 w-full sm:ml-auto sm:w-auto"
+                className="min-h-11 w-full sm:ml-auto sm:min-h-9 sm:w-auto"
                 variant="secondary"
                 onClick={() => router.push("/quizzes")}
               >
@@ -800,21 +989,56 @@ function QuizAttemptContent() {
               </Button>
             </div>
           ) : (
-            <Button
-              size="sm"
-              className="h-9 w-full"
-              onClick={() => void submit()}
-              disabled={submitting || !quiz}
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Submitting…
-                </>
-              ) : (
-                "Submit quiz"
-              )}
-            </Button>
+            <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                data-testid="quiz-prev-button"
+                disabled={currentIndex === 0 || submitting}
+                onClick={() => goToQuestion(currentIndex - 1)}
+                className="min-h-12 shrink-0 rounded-2xl px-4 text-sm font-semibold sm:min-h-10"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Previous
+              </Button>
+
+              {!isLastQuestion ? (
+                <Button
+                  type="button"
+                  data-testid="quiz-next-button"
+                  onClick={() => goToQuestion(currentIndex + 1)}
+                  className="min-h-12 flex-1 rounded-2xl px-5 text-sm font-semibold sm:min-h-10 sm:flex-none"
+                >
+                  Next question
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : null}
+
+              {isLastQuestion || allAnswered ? (
+                <Button
+                  type="button"
+                  data-testid="quiz-submit-button"
+                  className={cn(
+                    "min-h-12 rounded-2xl px-5 text-sm font-semibold sm:min-h-10",
+                    isLastQuestion ? "flex-1 sm:flex-none" : "shrink-0"
+                  )}
+                  onClick={() => void submit()}
+                  disabled={submitting || !quiz}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Submitting…
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-4 w-4" />
+                      Submit quiz
+                    </>
+                  )}
+                </Button>
+              ) : null}
+            </div>
           )}
         </footer>
       </div>

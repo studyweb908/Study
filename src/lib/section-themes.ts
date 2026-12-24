@@ -252,3 +252,24 @@ export function getSectionThemeId(pathname: string | null | undefined): SectionT
 export function getSectionTheme(pathname: string | null | undefined): SectionThemeMeta {
   return SECTION_THEMES[getSectionThemeId(pathname)];
 }
+
+const DARK_SIDEBAR_ICON_CLASS: Record<SectionThemeId, string> = {
+  dashboard: "text-blue-300",
+  workspace: "text-indigo-300",
+  assistant: "text-sky-300",
+  summariser: "text-teal-300",
+  quizzes: "text-blue-300",
+  flashcards: "text-emerald-300",
+  planner: "text-cyan-300",
+  progress: "text-green-300",
+  activity: "text-indigo-200",
+  "mind-maps": "text-violet-300",
+  groups: "text-amber-300",
+  "voice-tutor": "text-purple-300",
+  settings: "text-slate-300",
+};
+
+export function getDarkSidebarIconClass(id: SectionThemeId): string {
+  return DARK_SIDEBAR_ICON_CLASS[id] || "text-slate-200";
+}
+

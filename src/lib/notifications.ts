@@ -605,3 +605,25 @@ export function buildDailyStudyNotificationPayload(params: {
   };
 }
 
+export type BrowserNotificationPermissionState =
+  | NotificationPermission
+  | "unsupported";
+
+export function shouldShowNotificationPermissionPrompt(params: {
+  permissionStatus: BrowserNotificationPermissionState;
+  dismissedThisVisit?: boolean;
+}): boolean {
+  if (params.dismissedThisVisit) return false;
+  return (
+    params.permissionStatus === "default" ||
+    params.permissionStatus === "denied"
+  );
+}
+
+export function shouldDeliverExternalSystemNotification(
+  permissionStatus: BrowserNotificationPermissionState
+): boolean {
+  return permissionStatus === "granted";
+}
+
+

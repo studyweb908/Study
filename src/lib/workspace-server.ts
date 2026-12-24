@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -24,6 +24,7 @@ import {
   getLastStudyAiError,
   isStudyAiConfigured,
   normalizeAiQuizQuestions,
+  transcribeAudioWithAi,
   type StudyAiJsonOptions,
 } from "@/lib/server-ai";
 import {
@@ -31,6 +32,7 @@ import {
   buildYouTubeInnertubePayloads,
   detectUploadedMediaKind,
   extractYouTubeChaptersFromDescription,
+  inferAudioMimeType,
   inferVideoMimeType,
   isPdfTextReadable,
   looksLikeAiRefusal,
@@ -95,6 +97,8 @@ type NoteMeta = {
   pinned: boolean;
   favorite: boolean;
   tags: string[];
+  mimeType?: string;
+  posterUrl?: string;
   highlights?: WorkspaceMaterialHighlight[];
   updatedAt: string;
 };
@@ -224,9 +228,19 @@ function mapToDbTaskStatus(status: WorkspaceTaskStatus): "Pending" | "In Progres
 
 export function mapFileType(mimetype: string, filename: string): string {
   const lower = filename.toLowerCase();
-  if (mimetype === "application/pdf" || lower.endsWith(".pdf")) return "PDF";
+  const cleanMime = (mimetype || "").split(";")[0].trim().toLowerCase();
+  if (cleanMime === "application/pdf" || lower.endsWith(".pdf")) return "PDF";
+  if (cleanMime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(lower)) {
+    return "Image";
+  }
+  if (cleanMime.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i.test(lower)) {
+    return "Audio";
+  }
+  if (cleanMime.startsWith("video/") || /\.(mp4|webm|mov|m4v|avi|mkv|ogv)$/i.test(lower)) {
+    return "Video";
+  }
   if (
-    mimetype.includes("wordprocessing") ||
+    cleanMime.includes("wordprocessing") ||
     lower.endsWith(".docx") ||
     lower.endsWith(".doc") ||
     lower.endsWith(".txt") ||
@@ -234,11 +248,195 @@ export function mapFileType(mimetype: string, filename: string): string {
   ) {
     return "Document";
   }
-  if (mimetype.includes("presentation") || lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
+  if (cleanMime.includes("presentation") || lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
     return "Presentation";
   }
-  if (mimetype.startsWith("image/")) return "Image";
   return "Document";
+}
+
+const MEDIA_CACHE_DIR = path.join(os.tmpdir(), "studyweb-media");
+const MEDIA_SIGN_SECRET =
+  process.env.JWT_SECRET?.trim() ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+  "studyweb-media-preview-key-2026";
+const MAX_INLINE_DATA_URL_BYTES = 900_000;
+
+export function signMediaAccess(userId: string, noteId: string): string {
+  return crypto
+    .createHmac("sha256", MEDIA_SIGN_SECRET)
+    .update(`${userId}:${noteId}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+export function verifyMediaAccess(userId: string, noteId: string, sig: string): boolean {
+  if (!userId || !noteId || !sig) return false;
+  const expected = signMediaAccess(userId, noteId);
+  if (expected.length !== sig.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig));
+}
+
+function getSafeMediaId(noteId: string): string {
+  return noteId.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+async function persistUploadedMediaAsset(input: {
+  workspaceId: string;
+  userId: string;
+  noteId: string;
+  fileName: string;
+  mimeType: string;
+  mediaKind: UploadedMediaKind;
+  buffer?: Buffer;
+  posterDataUrl?: string;
+}): Promise<{ fileUrl: string; mimeType: string; posterUrl?: string }> {
+  const safeMime = input.mimeType || "application/octet-stream";
+  const resultUrlBase = `/api/workspaces/${encodeURIComponent(input.workspaceId)}/notes/${encodeURIComponent(
+    input.noteId
+  )}/media?uid=${encodeURIComponent(input.userId)}&sig=${encodeURIComponent(
+    signMediaAccess(input.userId, input.noteId)
+  )}`;
+
+  if (input.buffer && input.buffer.length > 0) {
+    try {
+      await mkdir(MEDIA_CACHE_DIR, { recursive: true });
+      const safeId = getSafeMediaId(input.noteId);
+      await writeFile(path.join(MEDIA_CACHE_DIR, `${safeId}.bin`), input.buffer);
+      await writeFile(
+        path.join(MEDIA_CACHE_DIR, `${safeId}.json`),
+        JSON.stringify({
+          userId: input.userId,
+          workspaceId: input.workspaceId,
+          mimeType: safeMime,
+          fileName: input.fileName,
+        }),
+        "utf8"
+      );
+    } catch {
+      // Non-fatal if tmp directory write fails
+    }
+
+    const canInline =
+      (input.mediaKind === "image" ||
+        input.mediaKind === "audio" ||
+        input.mediaKind === "pdf" ||
+        input.mediaKind === "video") &&
+      input.buffer.length <= MAX_INLINE_DATA_URL_BYTES;
+
+    return {
+      fileUrl: canInline
+        ? `data:${safeMime};base64,${input.buffer.toString("base64")}`
+        : resultUrlBase,
+      mimeType: safeMime,
+      ...(input.posterDataUrl ? { posterUrl: input.posterDataUrl } : {}),
+    };
+  }
+
+  return {
+    fileUrl: "#",
+    mimeType: safeMime,
+    ...(input.posterDataUrl ? { posterUrl: input.posterDataUrl } : {}),
+  };
+}
+
+async function deleteDiskMediaAsset(noteId: string): Promise<void> {
+  const safeId = getSafeMediaId(noteId);
+  await Promise.allSettled([
+    rm(path.join(MEDIA_CACHE_DIR, `${safeId}.bin`), { force: true }),
+    rm(path.join(MEDIA_CACHE_DIR, `${safeId}.json`), { force: true }),
+  ]);
+}
+
+export async function serveWorkspaceNoteMedia(
+  req: NextRequest,
+  workspaceId: string,
+  noteId: string,
+  db: DbAdapter,
+  userId: string
+): Promise<NextResponse> {
+  const safeId = getSafeMediaId(noteId);
+  const binPath = path.join(MEDIA_CACHE_DIR, `${safeId}.bin`);
+  const metaPath = path.join(MEDIA_CACHE_DIR, `${safeId}.json`);
+
+  try {
+    const [buf, metaRaw] = await Promise.all([
+      readFile(binPath),
+      readFile(metaPath, "utf8").catch(() => ""),
+    ]);
+    let mimeType = "application/octet-stream";
+    let fileName = "material";
+    if (metaRaw) {
+      const parsed = JSON.parse(metaRaw) as {
+        userId?: string;
+        mimeType?: string;
+        fileName?: string;
+      };
+      if (parsed.userId && parsed.userId !== userId) {
+        return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+      }
+      if (parsed.mimeType) mimeType = parsed.mimeType;
+      if (parsed.fileName) fileName = parsed.fileName;
+    }
+
+    return buildByteRangeMediaResponse(req, buf, mimeType, fileName);
+  } catch {
+    // Fallback: check if note's fileUrl has an inline data URL stored in DB
+    const note = await db.getNote(noteId, userId);
+    if (!note) {
+      return NextResponse.json({ message: "Media not found" }, { status: 404 });
+    }
+    const rawUrl = note.fileUrl || "";
+    const match = rawUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (match) {
+      const buf = Buffer.from(match[2], "base64");
+      return buildByteRangeMediaResponse(req, buf, match[1], note.title || "material");
+    }
+    return NextResponse.json({ message: "Preview media file is no longer cached." }, { status: 404 });
+  }
+}
+
+function buildByteRangeMediaResponse(
+  req: NextRequest,
+  buf: Buffer,
+  mimeType: string,
+  fileName: string
+): NextResponse {
+  const total = buf.length;
+  const rangeHeader = req.headers.get("range");
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "material";
+
+  if (rangeHeader) {
+    const match = rangeHeader.match(/bytes=(\d*)-(\d*)/i);
+    if (match) {
+      const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+      const end = match[2] ? Math.min(total - 1, Number.parseInt(match[2], 10)) : total - 1;
+      if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
+        const chunk = buf.subarray(start, end + 1);
+        return new NextResponse(new Uint8Array(chunk), {
+          status: 206,
+          headers: {
+            "Content-Type": mimeType,
+            "Content-Length": String(chunk.length),
+            "Content-Range": `bytes ${start}-${end}/${total}`,
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "private, max-age=86400",
+            "Content-Disposition": `inline; filename="${safeName}"`,
+          },
+        });
+      }
+    }
+  }
+
+  return new NextResponse(new Uint8Array(buf), {
+    status: 200,
+    headers: {
+      "Content-Type": mimeType,
+      "Content-Length": String(total),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "private, max-age=86400",
+      "Content-Disposition": `inline; filename="${safeName}"`,
+    },
+  });
 }
 
 const execFileAsync = promisify(execFile);
@@ -411,11 +609,14 @@ export type ExtractedUploadAnalysis = {
   suggestedTitle: string;
   mediaKind: UploadedMediaKind;
   mediaTags: string[];
+  mimeType: string;
+  posterDataUrl?: string;
+  mediaBuffer?: Buffer;
 };
 
 /**
  * Extracts and analyzes uploaded text/markdown, DOCX, PPTX, PDF (text + scanned),
- * image, and video study materials with genuine AI visual analysis & auto-naming.
+ * image, audio, and video study materials with genuine AI analysis & auto-naming.
  */
 export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUploadAnalysis> {
   const mediaKind = detectUploadedMediaKind(file.type, file.name);
@@ -437,6 +638,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
       suggestedTitle,
       mediaKind,
       mediaTags: ["Document"],
+      mimeType: file.type || "text/plain",
     };
   }
 
@@ -458,6 +660,9 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
             suggestedTitle,
             mediaKind,
             mediaTags: ["Document"],
+            mimeType:
+              file.type ||
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           };
         }
       }
@@ -496,6 +701,9 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
           suggestedTitle,
           mediaKind,
           mediaTags: ["Presentation"],
+          mimeType:
+            file.type ||
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         };
       }
     } catch {
@@ -537,6 +745,8 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
         suggestedTitle,
         mediaKind,
         mediaTags: ["PDF"],
+        mimeType: "application/pdf",
+        mediaBuffer: buffer,
       };
     }
 
@@ -553,6 +763,8 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
         suggestedTitle: aiPdf.suggestedTitle,
         mediaKind,
         mediaTags: ["PDF"],
+        mimeType: "application/pdf",
+        mediaBuffer: buffer,
       };
     }
 
@@ -576,6 +788,8 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
           suggestedTitle: scanResult.suggestedTitle,
           mediaKind,
           mediaTags: ["PDF"],
+          mimeType: "application/pdf",
+          mediaBuffer: buffer,
         };
       }
     }
@@ -604,6 +818,8 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
         suggestedTitle: analyzed.suggestedTitle,
         mediaKind,
         mediaTags: ["Image"],
+        mimeType: mime,
+        mediaBuffer: buffer,
       };
     }
     const detail = getLastStudyAiError();
@@ -615,9 +831,55 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
     );
   }
 
+  if (mediaKind === "audio") {
+    const mime = inferAudioMimeType(file.type, file.name);
+    let transcript = "";
+    if (isStudyAiConfigured()) {
+      try {
+        transcript = (
+          await transcribeAudioWithAi({
+            buffer,
+            mimeType: mime,
+            fileName: file.name,
+          })
+        ).trim();
+      } catch {
+        transcript = "";
+      }
+    }
+
+    if (transcript.length >= 10) {
+      const suggestedTitle = await generateMaterialTitleFromText(transcript, fallbackBaseTitle);
+      return {
+        text: `## Audio Transcript\n\n${transcript.slice(0, 50_000)}`,
+        pageCount: 1,
+        suggestedTitle,
+        mediaKind,
+        mediaTags: ["Audio"],
+        mimeType: mime,
+        mediaBuffer: buffer,
+      };
+    }
+
+    return {
+      text: `Audio material "${fallbackBaseTitle}" uploaded (${file.name}).\n\nUse the built-in audio player above to listen and capture key takeaways or highlights.`,
+      pageCount: 1,
+      suggestedTitle: fallbackBaseTitle,
+      mediaKind,
+      mediaTags: ["Audio"],
+      mimeType: mime,
+      mediaBuffer: buffer,
+    };
+  }
+
   if (mediaKind === "video") {
     const mime = inferVideoMimeType(file.type, file.name);
     const { frames } = await extractVideoKeyframes(buffer, file.name);
+    const firstFrame = frames[0];
+    const posterDataUrl =
+      firstFrame && firstFrame.buffer.length <= 220_000
+        ? `data:${firstFrame.mimeType};base64,${firstFrame.buffer.toString("base64")}`
+        : undefined;
     const analyzed = await analyzeMediaMaterialWithAi({
       buffer,
       mimeType: mime,
@@ -632,6 +894,9 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
         suggestedTitle: analyzed.suggestedTitle,
         mediaKind,
         mediaTags: ["Video"],
+        mimeType: mime,
+        posterDataUrl,
+        mediaBuffer: buffer,
       };
     }
     const detail = getLastStudyAiError();
@@ -645,7 +910,7 @@ export async function extractAndAnalyzeUpload(file: File): Promise<ExtractedUplo
 
   throw new WorkspaceAiError(
     400,
-    `Unsupported file format for "${file.name}". Upload an image (PNG/JPG/WEBP), video (MP4/WEBM/MOV), PDF, DOCX, PPTX, TXT, or Markdown file.`
+    `Unsupported file format for "${file.name}". Upload an image (PNG/JPG/WEBP), video (MP4/WEBM/MOV), audio (MP3/WAV/M4A/OGG), PDF, DOCX, PPTX, TXT, or Markdown file.`
   );
 }
 
@@ -807,6 +1072,8 @@ function hydrateWorkspaceData(
         pinned: Boolean(meta?.pinned),
         favorite: Boolean(meta?.favorite),
         tags: Array.isArray(meta?.tags) ? meta.tags : [],
+        ...(meta?.mimeType ? { mimeType: meta.mimeType } : {}),
+        ...(meta?.posterUrl ? { posterUrl: meta.posterUrl } : {}),
         highlights: Array.isArray(meta?.highlights) ? meta.highlights : [],
         createdAt: n.createdAt,
         updatedAt: meta?.updatedAt || n.createdAt,
@@ -1803,12 +2070,27 @@ export async function handleWorkspaceRequest(
           pageCount: parsed.pageCount,
           extractedText: parsed.text,
         });
+        const storedMedia = await persistUploadedMediaAsset({
+          workspaceId: workspace.id,
+          userId: user.id,
+          noteId: created._id,
+          fileName: materialFile.name,
+          mimeType: parsed.mimeType,
+          mediaKind: parsed.mediaKind,
+          buffer: parsed.mediaBuffer,
+          posterDataUrl: parsed.posterDataUrl,
+        });
+        if (storedMedia.fileUrl !== "#") {
+          await db.updateNote(created._id, user.id, { fileUrl: storedMedia.fileUrl }).catch(() => {});
+        }
         envelope.noteMeta[created._id] = {
           workspaceId: workspace.id,
           isRichNote: false,
           pinned: false,
           favorite: false,
           tags: parsed.mediaTags,
+          mimeType: storedMedia.mimeType,
+          ...(storedMedia.posterUrl ? { posterUrl: storedMedia.posterUrl } : {}),
           updatedAt: now,
         };
         pushHistory(envelope, {
@@ -1818,9 +2100,11 @@ export async function handleWorkspaceRequest(
           action:
             parsed.mediaKind === "video"
               ? "Video analyzed & uploaded"
-              : parsed.mediaKind === "image"
-                ? "Image analyzed & uploaded"
-                : "Material uploaded",
+              : parsed.mediaKind === "audio"
+                ? "Audio analyzed & uploaded"
+                : parsed.mediaKind === "image"
+                  ? "Image analyzed & uploaded"
+                  : "Material uploaded",
           resourceType: "notes",
           resourceId: created._id,
         });
@@ -1830,12 +2114,14 @@ export async function handleWorkspaceRequest(
           title: created.title,
           content: created.extractedText || "",
           fileType: created.fileType,
-          fileUrl: created.fileUrl,
+          fileUrl: storedMedia.fileUrl,
           pageCount: created.pageCount,
           isRichNote: false,
           pinned: false,
           favorite: false,
           tags: parsed.mediaTags,
+          mimeType: storedMedia.mimeType,
+          ...(storedMedia.posterUrl ? { posterUrl: storedMedia.posterUrl } : {}),
           createdAt: created.createdAt,
           updatedAt: now,
         });
@@ -1957,11 +2243,16 @@ export async function handleWorkspaceRequest(
       );
     }
 
-    // GET /api/workspaces/:id — Full workspace detail
+    // GET /api/workspaces/:id — Full workspace detail (non-blocking lastAccessedAt update)
     if (!section && method === "GET") {
-      // Update lastAccessedAt ONLY (does NOT alter progress or history!)
-      workspace.lastAccessedAt = new Date().toISOString();
-      await saveEnvelope(db, user, envelope);
+      const lastAccessedMs = workspace.lastAccessedAt
+        ? new Date(workspace.lastAccessedAt).getTime()
+        : 0;
+      const nowMs = Date.now();
+      if (!Number.isFinite(lastAccessedMs) || nowMs - lastAccessedMs > 5 * 60 * 1000) {
+        workspace.lastAccessedAt = new Date(nowMs).toISOString();
+        void saveEnvelope(db, user, envelope).catch(() => {});
+      }
       const detail = hydrateWorkspaceData(workspace, loaded);
       return NextResponse.json({ success: true, ...detail });
     }
@@ -3167,6 +3458,19 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           pageCount: parsed.pageCount,
           extractedText: parsed.text,
         });
+        const storedMedia = await persistUploadedMediaAsset({
+          workspaceId: workspace.id,
+          userId: user.id,
+          noteId: created._id,
+          fileName: file.name,
+          mimeType: parsed.mimeType,
+          mediaKind: parsed.mediaKind,
+          buffer: parsed.mediaBuffer,
+          posterDataUrl: parsed.posterDataUrl,
+        });
+        if (storedMedia.fileUrl !== "#") {
+          await db.updateNote(created._id, user.id, { fileUrl: storedMedia.fileUrl }).catch(() => {});
+        }
         const now = new Date().toISOString();
         envelope.noteMeta[created._id] = {
           workspaceId: workspace.id,
@@ -3174,6 +3478,8 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           pinned: false,
           favorite: false,
           tags: parsed.mediaTags,
+          mimeType: storedMedia.mimeType,
+          ...(storedMedia.posterUrl ? { posterUrl: storedMedia.posterUrl } : {}),
           updatedAt: now,
         };
         pushHistory(envelope, {
@@ -3183,9 +3489,11 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           action:
             parsed.mediaKind === "video"
               ? "Video analyzed & uploaded"
-              : parsed.mediaKind === "image"
-                ? "Image analyzed & uploaded"
-                : "Material analyzed & uploaded",
+              : parsed.mediaKind === "audio"
+                ? "Audio analyzed & uploaded"
+                : parsed.mediaKind === "image"
+                  ? "Image analyzed & uploaded"
+                  : "Material analyzed & uploaded",
           resourceType: "overview",
           resourceId: created._id,
         });
@@ -3205,12 +3513,14 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           title: created.title,
           content: created.extractedText || "",
           fileType: created.fileType,
-          fileUrl: created.fileUrl,
+          fileUrl: storedMedia.fileUrl,
           pageCount: created.pageCount,
           isRichNote: false,
           pinned: false,
           favorite: false,
           tags: parsed.mediaTags,
+          mimeType: storedMedia.mimeType,
+          ...(storedMedia.posterUrl ? { posterUrl: storedMedia.posterUrl } : {}),
           createdAt: created.createdAt,
           updatedAt: now,
         };
@@ -3418,6 +3728,8 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           pinned: meta.pinned,
           favorite: meta.favorite,
           tags: meta.tags,
+          ...(meta.mimeType ? { mimeType: meta.mimeType } : {}),
+          ...(meta.posterUrl ? { posterUrl: meta.posterUrl } : {}),
           highlights: Array.isArray(meta.highlights) ? meta.highlights : [],
           createdAt: updated.createdAt,
           updatedAt: now,
@@ -3432,6 +3744,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           return NextResponse.json({ success: false, message: "Note not found." }, { status: 404 });
         }
         await db.deleteNote(itemId, user.id);
+        await deleteDiskMediaAsset(itemId);
         delete envelope.noteMeta[itemId];
         workspace.updatedAt = new Date().toISOString();
         await saveEnvelope(db, user, envelope);

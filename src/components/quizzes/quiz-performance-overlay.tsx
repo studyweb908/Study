@@ -1,20 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Award,
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
+  Link2,
+  Mail,
+  MessageCircle,
   RotateCcw,
+  Share2,
   Sparkles,
   Target,
   TrendingUp,
   X,
   XCircle,
 } from "lucide-react";
-import { evaluateQuizPerformance, type QuizResultEntry } from "@/lib/quiz-performance";
+import {
+  buildQuizShareSummary,
+  evaluateQuizPerformance,
+  type QuizResultEntry,
+} from "@/lib/quiz-performance";
 
 type QuizPerformanceOverlayProps = {
   open: boolean;
@@ -47,11 +57,33 @@ export function QuizPerformanceOverlay({
   onRetake,
   onClose,
 }: QuizPerformanceOverlayProps) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [displayScore, setDisplayScore] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedState, setCopiedState] = useState<"summary" | "link" | null>(null);
+  const [shareStatus, setShareStatus] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
+
   const summary = useMemo(
     () => evaluateQuizPerformance(score, results),
     [score, results]
   );
+
+  const sharePayload = useMemo(
+    () =>
+      buildQuizShareSummary({
+        quizTitle,
+        score: summary.score,
+        correctCount: summary.correctCount,
+        totalQuestions: summary.totalQuestions,
+        badge: summary.badge,
+        shareUrl,
+      }),
+    [quizTitle, summary.score, summary.correctCount, summary.totalQuestions, summary.badge, shareUrl]
+  );
+
+  const canNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const confettiPieces = useMemo(
     () =>
@@ -72,9 +104,18 @@ export function QuizPerformanceOverlay({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setShareOpen(false);
+      setCopiedState(null);
+      setShareStatus("");
+      return;
+    }
+    if (typeof window !== "undefined") {
+      setShareUrl(window.location.href);
+    }
+
     let rafId = 0;
-    const duration = 900;
+    const duration = 450;
     const start = performance.now();
     const target = summary.score;
 
@@ -99,6 +140,82 @@ export function QuizPerformanceOverlay({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
+
+  async function triggerNativeShare() {
+    if (!canNativeShare) return false;
+    try {
+      await navigator.share({
+        title: sharePayload.title,
+        text: sharePayload.text,
+        ...(sharePayload.url ? { url: sharePayload.url } : {}),
+      });
+      setShareStatus("Shared via your device share sheet.");
+      return true;
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return false;
+      }
+      return false;
+    }
+  }
+
+  async function handleShareButtonClick() {
+    if (shareOpen) {
+      setShareOpen(false);
+      return;
+    }
+    setShareOpen(true);
+    setShareStatus("");
+    if (canNativeShare) {
+      await triggerNativeShare();
+    }
+  }
+
+  async function copyText(text: string, kind: "summary" | "link") {
+    let copied = false;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const el = document.createElement("textarea");
+        el.value = text;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.top = "0";
+        el.style.left = "0";
+        el.style.opacity = "0";
+        const host = cardRef.current ?? document.body;
+        host.appendChild(el);
+        el.focus();
+        el.select();
+        el.setSelectionRange(0, text.length);
+        copied = document.execCommand("copy");
+        host.removeChild(el);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
+      setCopiedState(kind);
+      setShareStatus(
+        kind === "link"
+          ? "Quiz link copied to clipboard."
+          : "Performance summary copied to clipboard."
+      );
+      window.setTimeout(() => {
+        setCopiedState((prev) => (prev === kind ? null : prev));
+      }, 2200);
+    } else {
+      setShareStatus("Copy failed — use one of the share apps below.");
+    }
+  }
 
   if (typeof document === "undefined") return null;
 
@@ -160,6 +277,7 @@ export function QuizPerformanceOverlay({
           )}
 
           <motion.div
+            ref={cardRef}
             initial={{ opacity: 0, y: 28, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
@@ -256,9 +374,9 @@ export function QuizPerformanceOverlay({
 
               {/* Breakdown metrics */}
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
+                transition={{ delay: 0.12, duration: 0.2 }}
                 className="mt-6 grid w-full grid-cols-3 gap-2 sm:gap-3"
               >
                 <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-center sm:p-3">
@@ -280,30 +398,140 @@ export function QuizPerformanceOverlay({
 
               {/* Actions */}
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.36 }}
-                className="mt-6 flex w-full flex-col gap-2.5 sm:mt-7 sm:flex-row sm:gap-3"
+                transition={{ delay: 0.16, duration: 0.2 }}
+                className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:mt-7 sm:grid-cols-3 sm:gap-3"
               >
                 <button
                   type="button"
                   data-testid="quiz-overlay-review"
                   onClick={onReviewAnswers}
-                  className="inline-flex min-h-12 flex-1 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-lg transition hover:bg-slate-100"
+                  className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white px-3 py-3 text-sm font-semibold text-slate-900 shadow-lg transition hover:bg-slate-100"
                 >
-                  <ClipboardCheck className="h-4 w-4" />
+                  <ClipboardCheck className="h-4 w-4 shrink-0" />
                   Review Answers
+                </button>
+                <button
+                  type="button"
+                  data-testid="quiz-overlay-share"
+                  aria-expanded={shareOpen}
+                  onClick={() => void handleShareButtonClick()}
+                  className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-sky-400/35 bg-sky-500/15 px-3 py-3 text-sm font-semibold text-sky-100 transition hover:bg-sky-500/25"
+                >
+                  <Share2 className="h-4 w-4 shrink-0" />
+                  Share Result
                 </button>
                 <button
                   type="button"
                   data-testid="quiz-overlay-retake"
                   onClick={onRetake}
-                  className="inline-flex min-h-12 flex-1 touch-manipulation items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                  className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-white/20 bg-white/10 px-3 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="h-4 w-4 shrink-0" />
                   Retake Quiz
                 </button>
               </motion.div>
+
+              {/* Share Options Tray (Mobile & Desktop) */}
+              {shareOpen ? (
+                <div
+                  data-testid="quiz-share-options"
+                  className="mt-3 w-full rounded-2xl border border-white/15 bg-white/5 p-3.5 text-left"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-200">
+                      Share your performance
+                    </p>
+                    {canNativeShare ? (
+                      <button
+                        type="button"
+                        data-testid="quiz-share-native"
+                        onClick={() => void triggerNativeShare()}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/15 px-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        Device Share Sheet
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <p className="mt-1.5 rounded-xl bg-black/25 px-3 py-2 text-xs leading-relaxed text-slate-300">
+                    {sharePayload.text}
+                  </p>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <button
+                      type="button"
+                      data-testid="quiz-share-copy-summary"
+                      onClick={() => void copyText(sharePayload.clipboardText, "summary")}
+                      className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                    >
+                      {copiedState === "summary" ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5 shrink-0" />
+                          Copy Score
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="quiz-share-copy-link"
+                      onClick={() =>
+                        void copyText(sharePayload.url || sharePayload.text, "link")
+                      }
+                      className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                    >
+                      {copiedState === "link" ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          Link Copied
+                        </>
+                      ) : (
+                        <>
+                          <Link2 className="h-3.5 w-3.5 shrink-0" />
+                          Copy Link
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={sharePayload.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="quiz-share-whatsapp"
+                      className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-400/25 bg-emerald-500/15 px-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+                      WhatsApp
+                    </a>
+
+                    <a
+                      href={sharePayload.mailtoHref}
+                      data-testid="quiz-share-email"
+                      className="inline-flex min-h-11 touch-manipulation items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+                    >
+                      <Mail className="h-3.5 w-3.5 shrink-0" />
+                      Email
+                    </a>
+                  </div>
+
+                  {shareStatus ? (
+                    <p
+                      data-testid="quiz-share-status"
+                      className="mt-2 text-xs font-medium text-emerald-300"
+                    >
+                      {shareStatus}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </motion.div>
         </motion.div>
@@ -312,3 +540,4 @@ export function QuizPerformanceOverlay({
     document.body
   );
 }
+
