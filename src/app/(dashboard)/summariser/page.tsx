@@ -240,7 +240,7 @@ export default function SummariserPage() {
         />
       }
     >
-      <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto pb-2 pt-0.5 lg:overflow-hidden">
+      <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto pb-2 pt-0.5 lg:overflow-hidden mx-auto w-full max-w-[1600px]">
         {error ? (
           <div className="mb-2.5 shrink-0 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
             {error}
@@ -302,7 +302,7 @@ export default function SummariserPage() {
         <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_280px] lg:gap-4">
           <section
             className={cn(
-              "glass-panel min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex",
+              "glass-panel min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex h-full",
               mobileTab === "source" ? "flex" : "hidden"
             )}
           >
@@ -458,7 +458,7 @@ export default function SummariserPage() {
 
           <section
             className={cn(
-              "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0",
+              "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0 h-full",
               mobileTab === "brief" ? "flex" : "hidden"
             )}
           >
@@ -490,7 +490,7 @@ export default function SummariserPage() {
           <aside
             data-testid="summariser-saved-list"
             className={cn(
-              "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0",
+              "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0 h-full",
               mobileTab === "saved" ? "flex" : "hidden"
             )}
           >

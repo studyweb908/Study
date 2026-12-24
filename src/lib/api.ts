@@ -82,6 +82,9 @@ export type ApiUser = {
     notificationPrefs?: Partial<NotificationPreferences>;
     onboardingCompleted?: boolean;
     studyProfile?: StudentStudyProfile;
+    dailyStudyGoalMinutes?: number;
+    studyTimeByDate?: Record<string, number>;
+    streakCompletedDates?: string[];
   };
 };
 
@@ -263,6 +266,7 @@ export type ProgressPayload = {
 const TOKEN_KEY = "studymind_token";
 export const AUTH_UNAUTHORIZED_EVENT = "studyweb:unauthorized";
 export const STUDYWEB_CONTENT_CREATED_EVENT = "studyweb:created";
+export const STUDYWEB_STREAK_EXTENDED_EVENT = "studyweb:streak-extended";
 
 export class ApiError extends Error {
   status: number;
@@ -489,7 +493,7 @@ export const authApi = {
     }),
   me: () => api<{ user: ApiUser }>("/auth/me"),
   updateProfile: (body: Record<string, unknown>) =>
-    api<{ user: ApiUser }>("/auth/me", {
+    api<{ user: ApiUser; goalNewlyCompleted?: boolean }>("/auth/me", {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
@@ -715,8 +719,23 @@ export const studyQueueApi = {
   get: () => api<UnifiedStudyQueue>("/study-queue"),
 };
 
+export type StudyTimeSyncResponse = {
+  dateKey: string;
+  studiedSeconds: number;
+  goalMinutes: number;
+  goalCompleted: boolean;
+  newlyCompleted: boolean;
+  user: ApiUser;
+};
+
 export const progressApi = {
   get: () => api<ProgressPayload>("/progress"),
+  recordStudyTime: (body: { dateKey: string; deltaSeconds: number }) =>
+    api<StudyTimeSyncResponse>("/progress/study-time", {
+      method: "POST",
+      body: JSON.stringify(body),
+      keepalive: true,
+    }),
   clearActivities: () =>
     api<{ success: boolean }>("/progress/activities", { method: "DELETE" }),
 };

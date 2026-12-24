@@ -745,7 +745,7 @@ function VoiceTutorContent() {
         description="Your other StudyWeb tools remain unaffected. Reload Voice Tutor to continue."
         resetLabel="Reload Voice Tutor"
       >
-        <div className="mx-auto w-full max-w-5xl space-y-3 pb-2">
+        <div className="mx-auto w-full max-w-[1600px] space-y-3 pb-2">
           <GlassCard className="p-3 sm:p-4">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
@@ -757,7 +757,7 @@ function VoiceTutorContent() {
                     Workspace context
                   </p>
                   {workspaces.length === 0 ? (
-                    <p className="truncate text-xs text-muted sm:text-sm">
+                    <p className="text-xs leading-snug text-muted sm:truncate sm:text-sm">
                       General study mode —{" "}
                       <Link
                         href="/workspace"
@@ -866,7 +866,7 @@ function VoiceTutorContent() {
           ) : null}
 
           <div className="grid gap-3 lg:grid-cols-[1.05fr_0.95fr]">
-          <GlassCard className="p-3.5 sm:p-6">
+          <GlassCard className="h-full p-3.5 sm:p-6">
             <div className="flex flex-col items-center text-center">
               <div className="relative mb-3 flex h-24 w-24 items-center justify-center sm:mb-4 sm:h-36 sm:w-36">
                 <motion.div
@@ -1012,7 +1012,7 @@ function VoiceTutorContent() {
           </GlassCard>
 
           <div className="flex min-w-0 flex-col gap-3">
-            <GlassCard className="min-w-0 flex-1 p-3 sm:p-4">
+            <GlassCard className="min-w-0 h-full flex-1 p-3 sm:p-4">
               <div className="mb-2 flex items-center gap-2 border-b border-[var(--panel-divider)] pb-2">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <User className="h-3.5 w-3.5" />
@@ -1040,7 +1040,7 @@ function VoiceTutorContent() {
               )}
             </GlassCard>
 
-            <GlassCard className="min-w-0 flex-[1.25] p-3 sm:p-4">
+            <GlassCard className="min-w-0 h-full flex-[1.25] p-3 sm:p-4">
               <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-2">
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">

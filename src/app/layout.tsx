@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono, Nunito } from "next/font/google";
 import Script from "next/script";
 import { AppProviders } from "@/components/providers/app-providers";
 import { STUDYWEB_BRAND, getSiteBaseUrl } from "@/lib/studyweb-catalog";
@@ -21,6 +21,13 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  weight: ["600", "700", "800", "900"],
+  variable: "--font-duo",
   display: "swap",
 });
 
@@ -72,7 +79,7 @@ export default function RootLayout({
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} ${nunito.variable} h-full antialiased`}
     >
       <body className="min-h-full">
         <Script src="/theme-init.js" strategy="afterInteractive" />

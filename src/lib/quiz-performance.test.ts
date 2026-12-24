@@ -4,6 +4,7 @@ import {
   buildQuizSharePageUrl,
   buildQuizShareSummary,
   buildScopedQuizShareData,
+  computeCircularRingMilestones,
   decodeQuizShareToken,
   encodeQuizShareToken,
   evaluateQuizPerformance,
@@ -146,5 +147,16 @@ test("summarizeQuizAttempts computes best, latest, and newest-first history", ()
   assert.equal(stats.history[1].attemptNumber, 2);
   assert.equal(stats.history[1].isBest, true);
   assert.equal(stats.history[2].attemptNumber, 1);
+});
+
+test("computeCircularRingMilestones unlocks thresholds and places markers on the circle", () => {
+  const milestones = computeCircularRingMilestones(78, [50, 75, 90], 72, 90);
+  assert.equal(milestones.length, 3);
+  assert.equal(milestones[0].unlocked, true);
+  assert.equal(milestones[1].unlocked, true);
+  assert.equal(milestones[2].unlocked, false);
+  assert.equal(milestones[0].angleDeg, 90);
+  assert.equal(milestones[0].x, 90);
+  assert.equal(milestones[0].y, 162);
 });
 

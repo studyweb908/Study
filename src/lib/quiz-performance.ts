@@ -455,3 +455,43 @@ export function summarizeQuizAttempts(
   };
 }
 
+export type CircularRingMilestone = {
+  threshold: number;
+  label: string;
+  angleDeg: number;
+  x: number;
+  y: number;
+  unlocked: boolean;
+};
+
+/**
+ * Computes milestone marker positions along a circular SVG gauge rotated -90deg
+ * (starting at 12 o'clock and progressing clockwise), inspired by Shots 1004712196.
+ */
+export function computeCircularRingMilestones(
+  progressPercent: number,
+  thresholds: readonly number[] = [50, 75, 90],
+  radius = 72,
+  center = 90
+): CircularRingMilestone[] {
+  const clamped = Number.isFinite(progressPercent)
+    ? Math.max(0, Math.min(100, progressPercent))
+    : 0;
+
+  return thresholds
+    .filter((t) => Number.isFinite(t) && t > 0 && t <= 100)
+    .map((threshold) => {
+      const angleDeg = -90 + (threshold / 100) * 360;
+      const rad = (angleDeg * Math.PI) / 180;
+      return {
+        threshold,
+        label: `${threshold}%`,
+        angleDeg,
+        x: Number((center + radius * Math.cos(rad)).toFixed(2)),
+        y: Number((center + radius * Math.sin(rad)).toFixed(2)),
+        unlocked: clamped >= threshold,
+      };
+    });
+}
+
+

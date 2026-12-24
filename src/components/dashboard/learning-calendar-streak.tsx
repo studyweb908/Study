@@ -1,21 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock3,
   Flame,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
+import { useStudyTime } from "@/components/providers/study-time-provider";
+import { StreakFlameCounter } from "@/components/dashboard/streak-flame-counter";
 import {
+  STREAK_GOAL_OPTIONS,
   buildCalendarMonthGrid,
+  computeStreakMilestoneProgress,
+  formatStudyDuration,
   parseLocalDateKey,
+  resolveDefaultStreakGoal,
   toLocalDateKey,
   type DayActivitySummary,
+  type StreakGoalDays,
   type StreakSummary,
 } from "@/lib/dashboard-calendar";
 import { cn } from "@/lib/utils";
@@ -55,6 +65,15 @@ export function LearningCalendarStreak({
   activityMap,
   streak,
 }: LearningCalendarStreakProps) {
+  const prefersReduced = useReducedMotion();
+  const [goalOverride, setGoalOverride] = useState<StreakGoalDays | null>(null);
+  const {
+    todaySeconds,
+    goalMinutes,
+    goalCompletedToday,
+    percentComplete,
+    openStreakPreview,
+  } = useStudyTime();
   const todayKey = today ? toLocalDateKey(today) : null;
   const isReady =
     today !== null && viewYear !== null && viewMonth !== null && todayKey !== null;
@@ -88,7 +107,11 @@ export function LearningCalendarStreak({
       : "Today";
 
   const weekActiveCount = streak.weekDays.filter((d) => d.active).length;
-  const weekPercent = Math.round((weekActiveCount / 7) * 100);
+  const selectedGoal = goalOverride ?? resolveDefaultStreakGoal(streak.currentStreak);
+  const milestone = computeStreakMilestoneProgress(
+    streak.currentStreak,
+    selectedGoal
+  );
 
   function goPrevMonth() {
     if (!isReady) return;
@@ -299,19 +322,46 @@ export function LearningCalendarStreak({
         </div>
       </GlassCard>
 
-      <GlassCard className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5" data-testid="study-streak-card">
+      <GlassCard
+        glow={streak.activeToday}
+        className="relative flex flex-col justify-between p-4 sm:p-6 lg:col-span-5"
+        data-testid="study-streak-card"
+      >
+        {/* Subtle luminous shimmer across active streak card (Shots 1491541098) */}
+        {streak.activeToday && !prefersReduced ? (
+          <motion.span
+            aria-hidden="true"
+            initial={{ x: "-100%", opacity: 0 }}
+            animate={{ x: "220%", opacity: [0, 0.35, 0] }}
+            transition={{
+              duration: 2.4,
+              repeat: Infinity,
+              repeatDelay: 5.5,
+              ease: "easeInOut",
+            }}
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-amber-400/12 to-transparent"
+          />
+        ) : null}
+
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300">
+              <span
+                className={cn(
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors",
+                  streak.activeToday
+                    ? "border-amber-500/35 bg-amber-500/12 text-amber-600 dark:border-amber-400/35 dark:bg-amber-400/15 dark:text-amber-300"
+                    : "border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
+                )}
+              >
                 <Flame className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground">Study Streak</h2>
                 <p className="truncate text-xs text-muted">
                   {streak.activeToday
-                    ? "Active today · Streak secured"
-                    : "Complete 1 study action today"}
+                    ? "Daily goal met · Streak extended (+1)"
+                    : `Study ${goalMinutes}m today for +1 streak`}
                 </p>
               </div>
             </div>
@@ -325,16 +375,67 @@ export function LearningCalendarStreak({
             </Link>
           </div>
 
-          <div className="mt-6 flex items-baseline gap-2.5">
-            <span
-              data-testid="streak-count"
-              className="font-mono text-5xl font-bold tracking-tight tabular-nums text-foreground"
+          <div className="mt-5">
+            <button
+              type="button"
+              data-testid="streak-counter-preview-trigger"
+              onClick={() => {
+                openStreakPreview({
+                  currentStreak: streak.currentStreak,
+                  activeToday: streak.activeToday,
+                  weekDays: streak.weekDays,
+                });
+              }}
+              aria-label={`Preview ${streak.currentStreak}-day Duolingo streak animation`}
+              title="Click to preview Duolingo streak animation"
+              className="group -m-2 inline-flex cursor-pointer items-center rounded-2xl p-2 text-left transition hover:bg-[var(--panel-subtle)]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             >
-              {streak.currentStreak}
-            </span>
-            <span className="text-sm font-medium text-muted">
-              {streak.currentStreak === 1 ? "day streak" : "days streak"}
-            </span>
+              <StreakFlameCounter
+                count={streak.currentStreak}
+                active={streak.activeToday}
+                size="lg"
+              />
+            </button>
+          </div>
+
+          {/* Live Daily Study Time Goal Bar */}
+          <div className="mt-4 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/75 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <Clock3 className="h-3.5 w-3.5 text-amber-500" />
+                Daily study goal
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-semibold tabular-nums text-foreground">
+                  {formatStudyDuration(todaySeconds)} / {goalMinutes}m
+                </span>
+                <Link
+                  href="/settings#daily-study-goal"
+                  prefetch={false}
+                  className="font-semibold text-[var(--primary)] hover:underline"
+                >
+                  Edit
+                </Link>
+              </div>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Daily study goal timer"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percentComplete}
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-solid)]"
+            >
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all duration-300",
+                  goalCompletedToday
+                    ? "bg-emerald-500 dark:bg-emerald-400"
+                    : "bg-gradient-to-r from-[var(--primary)] to-amber-500"
+                )}
+                style={{ width: `${percentComplete}%` }}
+              />
+            </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--panel-divider)] py-3.5">
@@ -363,7 +464,7 @@ export function LearningCalendarStreak({
 
             <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
               {streak.weekDays.length > 0
-                ? streak.weekDays.map((day) => {
+                ? streak.weekDays.map((day, idx) => {
                     const stateLabel = day.active
                       ? "Completed"
                       : day.isToday
@@ -373,15 +474,29 @@ export function LearningCalendarStreak({
                           : "Missed";
 
                     return (
-                      <button
+                      <motion.button
                         key={day.dateKey}
                         type="button"
+                        initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : {
+                                delay: idx * 0.045,
+                                type: "spring",
+                                stiffness: 360,
+                                damping: 26,
+                              }
+                        }
                         onClick={() => onSelectDate(day.dateKey)}
                         aria-label={`${day.shortLabel} ${day.dayNumber}: ${stateLabel}`}
                         className={cn(
                           "flex min-h-[3.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                           day.active
-                            ? "border-emerald-600/35 bg-emerald-500/15 text-foreground dark:border-emerald-400/35 dark:bg-emerald-400/15"
+                            ? day.isToday
+                              ? "border-amber-500/45 bg-gradient-to-b from-amber-500/15 to-emerald-500/15 text-foreground shadow-xs dark:border-amber-400/40"
+                              : "border-emerald-600/35 bg-emerald-500/15 text-foreground dark:border-emerald-400/35 dark:bg-emerald-400/15"
                             : day.isToday
                               ? "border-foreground/40 bg-[var(--panel-subtle)] text-foreground"
                               : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted opacity-75 hover:opacity-100"
@@ -390,11 +505,29 @@ export function LearningCalendarStreak({
                         <span className="font-mono text-[10px] font-medium">
                           {day.shortLabel.slice(0, 2)}
                         </span>
-                        <span
+                        <motion.span
+                          initial={
+                            prefersReduced || !day.active
+                              ? false
+                              : { scale: 0.65, opacity: 0.6 }
+                          }
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={
+                            prefersReduced
+                              ? { duration: 0 }
+                              : {
+                                  delay: idx * 0.045 + 0.08,
+                                  type: "spring",
+                                  stiffness: 420,
+                                  damping: 20,
+                                }
+                          }
                           className={cn(
                             "flex h-5 w-5 items-center justify-center rounded-full font-mono text-[10px]",
                             day.active
-                              ? "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-neutral-950"
+                              ? day.isToday
+                                ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-[0_0_10px_rgba(245,158,11,0.45)]"
+                                : "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-neutral-950"
                               : "border border-current/25"
                           )}
                         >
@@ -403,8 +536,8 @@ export function LearningCalendarStreak({
                           ) : (
                             day.dayNumber
                           )}
-                        </span>
-                      </button>
+                        </motion.span>
+                      </motion.button>
                     );
                   })
                 : EMPTY_WEEK_PLACEHOLDERS.map((label) => (
@@ -421,16 +554,111 @@ export function LearningCalendarStreak({
           </div>
         </div>
 
-        <div className="mt-5 pt-2">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
-            <span>Weekly consistency goal</span>
-            <span className="font-mono tabular-nums text-foreground">{weekPercent}%</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+        {/* Interactive Streak Goal Checkpoint Timeline (Shots 1940928114, 1927582961) */}
+        <div className="mt-5 border-t border-[var(--panel-divider)] pt-4">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-semibold text-foreground">
+                Streak goal checkpoint
+              </span>
+              <p className="text-[11px] text-muted">
+                {milestone.reached
+                  ? `${milestone.targetDays}-day milestone reached`
+                  : `${milestone.remainingDays} ${
+                      milestone.remainingDays === 1 ? "day" : "days"
+                    } to ${milestone.targetDays}-day goal`}
+              </p>
+            </div>
+
             <div
-              className="h-full w-full origin-left rounded-full bg-[var(--primary)] transition-transform duration-300"
-              style={{ transform: `scaleX(${weekPercent / 100})` }}
-            />
+              role="group"
+              aria-label="Select streak goal milestone"
+              className="inline-flex items-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5"
+            >
+              {STREAK_GOAL_OPTIONS.map((goal) => {
+                const active = selectedGoal === goal;
+                return (
+                  <button
+                    key={goal}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setGoalOverride(goal)}
+                    className={cn(
+                      "relative rounded-lg px-2 py-1 font-mono text-[10px] font-semibold tabular-nums transition-colors",
+                      active ? "text-[var(--primary-fg)]" : "text-muted hover:text-foreground"
+                    )}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="streak-goal-selector"
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 380, damping: 30 }
+                        }
+                        className="absolute inset-0 rounded-lg bg-[var(--primary)] shadow-xs"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{goal}d</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <div
+              role="progressbar"
+              aria-label={`${selectedGoal}-day streak milestone`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={milestone.percent}
+              className="relative h-2 flex-1 overflow-hidden rounded-full bg-[var(--panel-subtle)]"
+            >
+              <motion.div
+                initial={false}
+                animate={{ scaleX: milestone.percent / 100 }}
+                transition={
+                  prefersReduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 220, damping: 28 }
+                }
+                className={cn(
+                  "h-full w-full origin-left rounded-full transition-colors duration-300",
+                  milestone.reached
+                    ? "bg-gradient-to-r from-amber-500 to-emerald-500"
+                    : "bg-gradient-to-r from-[var(--primary)] to-amber-500"
+                )}
+              />
+            </div>
+
+            <motion.button
+              type="button"
+              data-testid="streak-checkpoint-trigger"
+              onClick={() =>
+                openStreakPreview({
+                  currentStreak: streak.currentStreak,
+                  activeToday: streak.activeToday,
+                  weekDays: streak.weekDays,
+                })
+              }
+              whileHover={prefersReduced ? undefined : { scale: 1.08 }}
+              whileTap={prefersReduced ? undefined : { scale: 0.92 }}
+              key={`goal-node-${milestone.targetDays}-${milestone.reached ? "hit" : "prog"}`}
+              initial={prefersReduced ? false : { scale: 0.85 }}
+              animate={{ scale: milestone.reached ? [1, 1.15, 1] : 1 }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+              className={cn(
+                "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                milestone.reached
+                  ? "border-amber-400/70 bg-amber-500/20 text-amber-600 shadow-[0_0_12px_rgba(245,158,11,0.35)] dark:text-amber-300"
+                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-amber-600 hover:border-amber-400/60 hover:bg-amber-500/15 dark:text-amber-300"
+              )}
+              aria-label={`Preview ${streak.currentStreak}-day streak animation`}
+              title={`Preview ${streak.currentStreak}-day streak animation`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </motion.button>
           </div>
         </div>
       </GlassCard>

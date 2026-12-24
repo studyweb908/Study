@@ -6,17 +6,18 @@ import {
   Archive,
   ArchiveRestore,
   ArrowRight,
+  ClipboardList,
   Copy,
   Download,
   Edit3,
   FileText,
   FolderKanban,
-  HelpCircle,
   Layers,
   Loader2,
   MoreVertical,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -200,8 +201,105 @@ export default function WorkspacesPage() {
         />
       }
     >
-      <div className="mx-auto max-w-7xl space-y-6 pb-8">
-        {/* Top Actions & Stats */}
+      <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
+        {/* Workspace Studio Header Stats */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Total workspaces
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {overview?.totalWorkspaces ?? 0}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {overview?.totalWorkspaces === 1 ? "workspace" : "workspaces"}
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
+                <FolderKanban className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {overview?.archivedWorkspaces ?? 0} archived
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Subjects
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {subjects.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {subjects.length === 1 ? "subject" : "subjects"}
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/12 text-purple-600">
+                <Layers className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Organise by course, topic, or exam
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Materials &amp; notes
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {overview?.totalNotes ?? 0}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {overview?.totalMaterials ?? 0} materials
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
+                <FileText className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Upload PDFs, links, and study notes
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Quizzes &amp; decks
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {overview?.totalQuizzes ?? 0}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {overview?.totalFlashcards ?? 0} flashcards
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
+                <ClipboardList className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Generate from your workspace content
+            </p>
+          </GlassCard>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SlidingTabs<ArchiveFilter>
@@ -349,24 +447,29 @@ export default function WorkspacesPage() {
             </div>
           </GlassCard>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {workspaces.map((ws) => {
               const color = getWorkspaceColor(ws.color);
               const menuOpen = openMenuId === ws.id;
+              const totalItems =
+                (ws.counts?.notes ?? 0) +
+                (ws.counts?.materials ?? 0) +
+                (ws.counts?.quizzes ?? 0) +
+                (ws.counts?.flashcards ?? 0);
               return (
                 <GlassCard
                   key={ws.id}
                   interactive
                   onClick={() => router.push(`/workspace/${ws.id}`)}
                   className={cn(
-                    "group relative cursor-pointer p-4 sm:p-5",
+                    "group relative cursor-pointer h-full p-4 sm:p-5",
                     menuOpen && "z-30"
                   )}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div
                       className={cn(
-                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl shadow-xs",
+                        "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs",
                         color.bandClass
                       )}
                     >
@@ -453,15 +556,19 @@ export default function WorkspacesPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-muted">
                     <span className="inline-flex items-center gap-1">
                       <FileText className="h-3.5 w-3.5" />
-                      {ws.counts.notes + ws.counts.materials}
+                      {(ws.counts?.notes ?? 0) + (ws.counts?.materials ?? 0)}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <HelpCircle className="h-3.5 w-3.5" />
+                      <ClipboardList className="h-3.5 w-3.5" />
                       {ws.counts.quizzes}
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Layers className="h-3.5 w-3.5" />
                       {ws.counts.flashcards}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {totalItems}
                     </span>
                   </div>
 

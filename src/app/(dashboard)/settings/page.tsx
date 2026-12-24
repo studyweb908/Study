@@ -2,30 +2,31 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  ArrowLeft,
   ArrowUpRight,
-  Bell,
   BellRing,
   CalendarDays,
   Camera,
-  ChevronLeft,
-  ChevronRight,
+  Check,
+  ChevronDown,
   Eye,
   EyeOff,
   Flame,
   LayoutDashboard,
   Lock,
   LogOut,
-  Moon,
   Palette,
   RotateCcw,
-  Send,
+  Search,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  Sun,
+  Sparkles,
   Trophy,
   UserRound,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
@@ -33,11 +34,11 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import {
   authApi,
   plannerApi,
   progressApi,
+  STUDYWEB_STREAK_EXTENDED_EVENT,
   type PlannerTaskRecord,
   type ProgressPayload,
 } from "@/lib/api";
@@ -52,7 +53,6 @@ import {
   DEFAULT_MOBILE_NAV_ROUTES,
   getCustomizableMobileNavItems,
   MOBILE_NAV_STORAGE_KEY,
-  MOBILE_PRIMARY_LABELS,
   moveMobileNavSlot,
   normalizeMobileNavRoutes,
   readStoredMobileNavRoutes,
@@ -64,22 +64,109 @@ import {
   normalizeNotificationPrefs,
   type NotificationPreferences,
 } from "@/lib/notifications";
-import { getSectionTheme } from "@/lib/section-themes";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
-import { useTheme, type ThemeMode } from "@/components/providers/theme-provider";
-import { StudyProfileSection } from "@/components/settings/study-profile-section";
+import { useStudyTime } from "@/components/providers/study-time-provider";
+import { useTheme } from "@/components/providers/theme-provider";
+import { AppearanceStudioCard } from "@/components/settings/appearance-studio-card";
+import { DailyStudyGoalSection } from "@/components/settings/daily-study-goal-section";
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
+import { MobileNavStudio } from "@/components/settings/mobile-nav-studio";
+import { NotificationsStudio } from "@/components/settings/notifications-studio";
+import { StudyProfileSection } from "@/components/settings/study-profile-section";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { cn } from "@/lib/utils";
 
-type SettingsTab = "account" | "customization" | "notifications";
+type SettingsSection =
+  | "all"
+  | "profile"
+  | "goals"
+  | "appearance"
+  | "navigation"
+  | "notifications"
+  | "security";
 
 const ALLOWED_NAV_ROUTES = mainNav.map((item) => item.href);
 
 const NAV_ICON_MAP = new Map<string, LucideIcon>(
   mainNav.map((item) => [item.href, item.icon])
 );
+
+const SECTION_KEYWORDS: Record<Exclude<SettingsSection, "all">, string[]> = {
+  profile: [
+    "profile",
+    "account",
+    "name",
+    "email",
+    "bio",
+    "avatar",
+    "photo",
+    "study profile",
+    "school",
+    "age",
+    "location",
+    "ai tool",
+  ],
+  goals: [
+    "streak",
+    "goal",
+    "daily",
+    "time",
+    "timer",
+    "minutes",
+    "habit",
+    "duolingo",
+    "celebration",
+    "best streak",
+    "week",
+  ],
+  appearance: [
+    "appearance",
+    "theme",
+    "light",
+    "dark",
+    "mode",
+    "color",
+    "display",
+    "studio",
+    "daylight",
+    "midnight",
+  ],
+  navigation: [
+    "bottom bar",
+    "navigation",
+    "mobile",
+    "dock",
+    "tabs",
+    "shortcuts",
+    "reorder",
+    "customize",
+  ],
+  notifications: [
+    "notifications",
+    "push",
+    "alerts",
+    "reminders",
+    "quiz results",
+    "group messages",
+    "weekly digest",
+    "chrome",
+    "bell",
+  ],
+  security: [
+    "security",
+    "password",
+    "auth",
+    "google",
+    "demo",
+    "session",
+    "log out",
+    "logout",
+    "sign out",
+    "delete",
+    "danger",
+  ],
+};
 
 function PasswordField({
   label,
@@ -95,7 +182,9 @@ function PasswordField({
   const [show, setShow] = useState(false);
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-medium text-muted">{label}</label>
+      <label className="mb-1.5 block text-xs font-medium text-muted">
+        {label}
+      </label>
       <div className="relative">
         <Input
           type={show ? "text" : "password"}
@@ -118,9 +207,88 @@ function PasswordField({
   );
 }
 
+/**
+ * Amie (Shots 1317709420) + Joi (Shots 1191553532) inspired collapsible section block:
+ * renders concise summary headers when Overview shows all sections, and springs open
+ * cleanly in-place with reduced-motion fallback.
+ */
+function AccordionCardSection({
+  icon: Icon,
+  title,
+  summary,
+  badge,
+  open,
+  onToggle,
+  children,
+  className,
+}: {
+  icon: LucideIcon;
+  title: string;
+  summary: string;
+  badge?: string | null;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <section className={cn("space-y-3", className)}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-1 py-1 text-left transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-[var(--primary)]">
+            <Icon className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+              {badge ? (
+                <span className="rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 py-0.5 font-mono text-[10px] font-medium text-muted">
+                  {badge}
+                </span>
+              ) : null}
+            </div>
+            <p className="truncate text-xs text-muted">{summary}</p>
+          </div>
+        </div>
+
+        <motion.span
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: prefersReduced ? 0 : 0.18 }}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted"
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+        </motion.span>
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open ? (
+          <motion.div
+            initial={prefersReduced ? { opacity: 1 } : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="pt-1">{children}</div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
+  );
+}
+
 export default function SettingsPage() {
+  const prefersReduced = useReducedMotion();
   const { user, setUser, refreshUser, requestLogout } = useAuth();
   const { theme: themeMode, setTheme } = useTheme();
+  const { todayKey, todaySeconds, goalMinutes, openStreakPreview } =
+    useStudyTime();
   const {
     pushSupported,
     permissionStatus,
@@ -131,9 +299,18 @@ export default function SettingsPage() {
     sendTestPushNotification,
   } = useNotifications();
   const fileRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("account");
-  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
+  const [activeSection, setActiveSection] = useState<SettingsSection>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [openPanels, setOpenPanels] = useState<{
+    personal: boolean;
+    password: boolean;
+  }>({
+    personal: true,
+    password: false,
+  });
+
   const [name, setName] = useState(user?.name || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar || "");
@@ -151,6 +328,9 @@ export default function SettingsPage() {
   const [mobileNavRoutes, setMobileNavRoutes] = useState<string[]>([
     ...DEFAULT_MOBILE_NAV_ROUTES,
   ]);
+  const [savedMobileNavRoutes, setSavedMobileNavRoutes] = useState<string[]>([
+    ...DEFAULT_MOBILE_NAV_ROUTES,
+  ]);
   const [selectedSlot, setSelectedSlot] = useState<number>(0);
 
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(
@@ -160,9 +340,15 @@ export default function SettingsPage() {
     "enable" | "disable" | "test" | null
   >(null);
 
-  const [streakProgress, setStreakProgress] = useState<ProgressPayload | null>(null);
-  const [streakTodayTasks, setStreakTodayTasks] = useState<PlannerTaskRecord[]>([]);
-  const [streakWeekTasks, setStreakWeekTasks] = useState<PlannerTaskRecord[]>([]);
+  const [streakProgress, setStreakProgress] = useState<ProgressPayload | null>(
+    null
+  );
+  const [streakTodayTasks, setStreakTodayTasks] = useState<PlannerTaskRecord[]>(
+    []
+  );
+  const [streakWeekTasks, setStreakWeekTasks] = useState<PlannerTaskRecord[]>(
+    []
+  );
   const [streakLoading, setStreakLoading] = useState(true);
   const [streakError, setStreakError] = useState(false);
   const [streakNow, setStreakNow] = useState<Date | null>(null);
@@ -172,6 +358,41 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setStreakNow(new Date());
+  }, []);
+
+  // Honor deep links (e.g. /settings#daily-study-goal from Dashboard timer bar)
+  useEffect(() => {
+    const syncHash = () => {
+      if (typeof window === "undefined") return;
+      if (window.location.hash === "#daily-study-goal") {
+        setActiveSection("goals");
+        window.setTimeout(() => {
+          document
+            .getElementById("daily-study-goal")
+            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 120);
+      }
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, []);
+
+  // Press `/` outside inputs to focus quick Settings search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "/" &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -218,8 +439,16 @@ export default function SettingsPage() {
       }
     }
     void loadStreakData();
+    const onStreakUpdated = () => {
+      void loadStreakData();
+    };
+    window.addEventListener(STUDYWEB_STREAK_EXTENDED_EVENT, onStreakUpdated);
     return () => {
       cancelled = true;
+      window.removeEventListener(
+        STUDYWEB_STREAK_EXTENDED_EVENT,
+        onStreakUpdated
+      );
     };
   }, [user?.id]);
 
@@ -234,13 +463,39 @@ export default function SettingsPage() {
         weekDays: [],
       };
     }
+    const mergedStudyTimeByDate = {
+      ...(user?.preferences?.studyTimeByDate || {}),
+      ...(todayKey
+        ? {
+            [todayKey]: Math.max(
+              user?.preferences?.studyTimeByDate?.[todayKey] ?? 0,
+              todaySeconds
+            ),
+          }
+        : {}),
+    };
     const activityMap = buildDayActivityMap({
       activities: streakProgress?.recentActivity,
       activityDates: streakProgress?.activityDates,
       tasks: streakWeekTasks.length > 0 ? streakWeekTasks : streakTodayTasks,
+      studyTimeByDate: mergedStudyTimeByDate,
+      streakCompletedDates: user?.preferences?.streakCompletedDates,
+      dailyGoalMinutes: goalMinutes,
+      todayKey,
+      strictDailyGoalForToday: true,
     });
     return computeStreakSummary(activityMap, streakNow);
-  }, [streakProgress, streakWeekTasks, streakTodayTasks, streakNow]);
+  }, [
+    streakProgress,
+    streakWeekTasks,
+    streakTodayTasks,
+    streakNow,
+    user?.preferences?.studyTimeByDate,
+    user?.preferences?.streakCompletedDates,
+    goalMinutes,
+    todayKey,
+    todaySeconds,
+  ]);
 
   const userMobileNavRoutes = user?.preferences?.mobileNavRoutes;
   const userNotifPrefs = user?.preferences?.notificationPrefs;
@@ -252,16 +507,23 @@ export default function SettingsPage() {
     );
     if (hasLocal) {
       const stored = readStoredMobileNavRoutes(ALLOWED_NAV_ROUTES);
-      if (stored) setMobileNavRoutes(stored);
+      if (stored) {
+        setMobileNavRoutes(stored);
+        setSavedMobileNavRoutes(stored);
+      }
       return;
     }
     if (userMobileNavRoutes?.length) {
-      setMobileNavRoutes(
-        normalizeMobileNavRoutes(userMobileNavRoutes, ALLOWED_NAV_ROUTES)
+      const norm = normalizeMobileNavRoutes(
+        userMobileNavRoutes,
+        ALLOWED_NAV_ROUTES
       );
+      setMobileNavRoutes(norm);
+      setSavedMobileNavRoutes(norm);
       return;
     }
     setMobileNavRoutes([...DEFAULT_MOBILE_NAV_ROUTES]);
+    setSavedMobileNavRoutes([...DEFAULT_MOBILE_NAV_ROUTES]);
   }, [userMobileNavRoutes]);
 
   useEffect(() => {
@@ -283,6 +545,57 @@ export default function SettingsPage() {
     () => getCustomizableMobileNavItems(mainNav, mobileNavRoutes),
     [mobileNavRoutes]
   );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  function sectionVisible(sec: Exclude<SettingsSection, "all">): boolean {
+    if (normalizedQuery) {
+      return SECTION_KEYWORDS[sec].some((kw) => kw.includes(normalizedQuery)) ||
+        normalizedQuery
+          .split(/\s+/)
+          .some((tok) =>
+            SECTION_KEYWORDS[sec].some((kw) => kw.includes(tok))
+          );
+    }
+    return activeSection === "all" || activeSection === sec;
+  }
+
+  const anySectionMatched =
+    sectionVisible("profile") ||
+    sectionVisible("goals") ||
+    sectionVisible("appearance") ||
+    sectionVisible("navigation") ||
+    sectionVisible("notifications") ||
+    sectionVisible("security");
+
+  const isAccountDirty =
+    name.trim() !== (user?.name || "").trim() ||
+    bio !== (user?.bio || "") ||
+    Boolean(password || newPassword);
+
+  const isNavDirty =
+    mobileNavRoutes.join("|") !== savedMobileNavRoutes.join("|");
+
+  function handleSelectSection(next: SettingsSection) {
+    setSearchQuery("");
+    setActiveSection(next);
+    setError("");
+    setMessage("");
+    if (next === "profile") {
+      setOpenPanels((prev) => ({ ...prev, personal: true }));
+    } else if (next === "security") {
+      setOpenPanels((prev) => ({ ...prev, password: true }));
+    }
+  }
+
+  function handleDiscardAccountDraft() {
+    setName(user?.name || "");
+    setBio(user?.bio || "");
+    setPassword("");
+    setNewPassword("");
+    setError("");
+    setMessage("");
+  }
 
   function handleLogout() {
     requestLogout();
@@ -329,6 +642,7 @@ export default function SettingsPage() {
     setSavingNav(true);
     const normalized = normalizeMobileNavRoutes(nextRoutes, ALLOWED_NAV_ROUTES);
     setMobileNavRoutes(normalized);
+    setSavedMobileNavRoutes(normalized);
     saveStoredMobileNavRoutes(normalized);
 
     try {
@@ -348,7 +662,6 @@ export default function SettingsPage() {
       });
       setMessage("Mobile bottom navigation saved.");
     } catch {
-      // Local storage is already saved and live-applied even if network sync is offline
       setMessage("Mobile bottom navigation saved on this device.");
     } finally {
       setSavingNav(false);
@@ -368,6 +681,11 @@ export default function SettingsPage() {
     if (toIndex < 0 || toIndex >= mobileNavRoutes.length) return;
     setMobileNavRoutes((prev) => moveMobileNavSlot(prev, fromIndex, toIndex));
     setSelectedSlot(toIndex);
+    setMessage("");
+  }
+
+  function handleReorderRoutes(nextRoutes: string[]) {
+    setMobileNavRoutes(nextRoutes);
     setMessage("");
   }
 
@@ -419,7 +737,10 @@ export default function SettingsPage() {
     setNotifPrefs((prev) => {
       const next = { ...prev, [key]: !prev[key] };
       try {
-        localStorage.setItem("studymind_notification_prefs", JSON.stringify(next));
+        localStorage.setItem(
+          "studymind_notification_prefs",
+          JSON.stringify(next)
+        );
       } catch {
         /* ignore */
       }
@@ -474,7 +795,9 @@ export default function SettingsPage() {
           .catch(() => {});
         return next;
       });
-      setMessage("Background browser push notifications turned off for this device.");
+      setMessage(
+        "Background browser push notifications turned off for this device."
+      );
     } finally {
       setPushAction(null);
     }
@@ -503,846 +826,1048 @@ export default function SettingsPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  const navItems: {
+    id: SettingsSection;
+    label: string;
+    icon: LucideIcon;
+    badge?: string;
+    dot?: boolean;
+  }[] = [
+    { id: "all", label: "All Settings", icon: SlidersHorizontal },
+    { id: "profile", label: "Profile & Study Bio", icon: UserRound },
+    {
+      id: "goals",
+      label: "Streak & Daily Goal",
+      icon: Flame,
+      badge: `${goalMinutes}m`,
+    },
+    {
+      id: "appearance",
+      label: "Appearance",
+      icon: Palette,
+      badge: themeMode === "light" ? "Light" : "Dark",
+    },
+    {
+      id: "navigation",
+      label: "Bottom Bar",
+      icon: Smartphone,
+      badge: "5",
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      icon: BellRing,
+      dot: pushSubscribed && permissionStatus === "granted",
+    },
+    { id: "security", label: "Security & Data", icon: ShieldCheck },
+  ];
+
+  const showProfile = sectionVisible("profile");
+  const showGoals = sectionVisible("goals");
+  const showAppearance = sectionVisible("appearance");
+  const showNavigation = sectionVisible("navigation");
+  const showNotifications = sectionVisible("notifications");
+  const showSecurity = sectionVisible("security");
+  const bentoAll = activeSection === "all" && !normalizedQuery;
+  const activeAlertsCount = [
+    notifPrefs.studyReminders,
+    notifPrefs.quizResults,
+    notifPrefs.groupMessages,
+    notifPrefs.weeklyReport,
+  ].filter(Boolean).length;
+  const pushActive = pushSubscribed && permissionStatus === "granted";
+
+  const profileIdentityHeaderNode = (
+    <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
+      <div className="relative">
+        <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt=""
+              className="h-full w-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            initials
+          )}
+        </div>
+        {!isGoogle ? (
+          <button
+            type="button"
+            aria-label="Upload profile photo"
+            disabled={uploading}
+            onClick={() => fileRef.current?.click()}
+            className="absolute -bottom-1.5 -right-1.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60 sm:-bottom-1 sm:-right-1 sm:h-8 sm:w-8"
+          >
+            <Camera className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          className="hidden"
+          onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
+        />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="truncate text-base font-semibold text-foreground">
+            {name || user?.name || "Your profile"}
+          </h2>
+          <button
+            type="button"
+            data-testid="profile-streak-badge"
+            onClick={() =>
+              openStreakPreview({
+                currentStreak: streakSummary.currentStreak,
+                activeToday: streakSummary.activeToday,
+                weekDays: streakSummary.weekDays,
+              })
+            }
+            title="Preview Duolingo streak celebration"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/12 px-2.5 py-0.5 text-xs font-semibold text-orange-600 transition hover:bg-orange-500/20 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
+          >
+            <Flame className="h-3.5 w-3.5 shrink-0" />
+            {streakLoading
+              ? "Loading streak…"
+              : `${streakSummary.currentStreak} ${
+                  streakSummary.currentStreak === 1 ? "day" : "days"
+                } streak`}
+          </button>
+        </div>
+        <p className="truncate text-sm text-muted">{user?.email}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {!isGoogle ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="h-9 sm:h-8"
+              disabled={uploading}
+              onClick={() => fileRef.current?.click()}
+            >
+              <Camera className="h-3.5 w-3.5" />
+              {uploading
+                ? "Uploading…"
+                : avatarUrl
+                  ? "Change photo"
+                  : "Add photo"}
+            </Button>
+          ) : (
+            <span className="rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 text-xs font-medium text-muted">
+              Google account
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => handleSelectSection("goals")}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-[var(--primary)]" />
+            Daily goal: {goalMinutes}m
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const personalDetailsNode = (
+    <AccordionCardSection
+      icon={UserRound}
+      title="Personal details"
+      summary={
+        name ? `${name}${bio ? ` · ${bio}` : ""}` : "Name, email, and personal study bio"
+      }
+      badge={isAccountDirty ? "Edited" : null}
+      open={openPanels.personal}
+      onToggle={() =>
+        setOpenPanels((prev) => ({
+          ...prev,
+          personal: !prev.personal,
+        }))
+      }
+    >
+      <div className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 p-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted">
+              Full name
+            </label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+              className="text-base sm:text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-muted">
+              Email
+            </label>
+            <Input
+              value={user?.email || ""}
+              disabled
+              className="text-base sm:text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-medium text-muted">
+              Bio
+            </label>
+            <Input
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder="A short note about your study goals"
+              className="text-base sm:text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          {isAccountDirty ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDiscardAccountDraft}
+              disabled={saving}
+            >
+              Discard
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            onClick={() => void saveAccount()}
+            disabled={saving || !name.trim()}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </div>
+    </AccordionCardSection>
+  );
+
+  const studyProfileBoundaryNode = (
+    <FeatureErrorBoundary
+      title="Study profile section unavailable"
+      description="Your other account settings remain accessible."
+      resetLabel="Reload study profile"
+    >
+      <StudyProfileSection />
+    </FeatureErrorBoundary>
+  );
+
+  const streakOverviewNode = (
+    <section
+      data-testid="profile-streak-card"
+      className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4 sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              openStreakPreview({
+                currentStreak: streakSummary.currentStreak,
+                activeToday: streakSummary.activeToday,
+                weekDays: streakSummary.weekDays,
+              })
+            }
+            aria-label="Preview Duolingo streak celebration"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-orange-500/25 bg-orange-500/12 text-orange-600 transition hover:scale-105 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
+          >
+            <Flame className="h-5 w-5" />
+          </button>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Study streak
+            </p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <span
+                data-testid="profile-streak-count"
+                className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground"
+              >
+                {streakLoading ? "—" : streakSummary.currentStreak}
+              </span>
+              <span className="text-sm font-medium text-muted">
+                {streakSummary.currentStreak === 1 ? "day streak" : "days streak"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              openStreakPreview({
+                currentStreak: streakSummary.currentStreak,
+                activeToday: streakSummary.activeToday,
+                weekDays: streakSummary.weekDays,
+              })
+            }
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/20 sm:min-h-0 dark:text-amber-300"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Preview flame
+          </button>
+          <Link
+            href="/progress"
+            prefetch={false}
+            className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
+          >
+            Progress
+            <ArrowUpRight className="h-3.5 w-3.5 text-muted" />
+          </Link>
+        </div>
+      </div>
+
+      <p className="mt-2.5 text-xs text-muted">
+        {streakError
+          ? "Streak data is temporarily unavailable. Your profile settings remain fully editable."
+          : streakLoading
+            ? "Checking your study activity…"
+            : streakSummary.activeToday
+              ? "Daily study goal completed today — your study streak is secured (+1)."
+              : streakSummary.currentStreak > 0
+                ? `Spend ${goalMinutes} min studying in StudyWeb today to extend your streak (+1).`
+                : `Spend ${goalMinutes} min studying in StudyWeb today to start your Day 1 streak.`}
+      </p>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2">
+        <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 py-2">
+          <div className="flex items-center gap-1 text-[10.5px] font-medium leading-tight text-muted">
+            <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <span>Best streak</span>
+          </div>
+          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+            {streakLoading
+              ? "—"
+              : `${streakSummary.longestStreak} ${
+                  streakSummary.longestStreak === 1 ? "day" : "days"
+                }`}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 py-2">
+          <div className="flex items-center gap-1 text-[10.5px] font-medium leading-tight text-muted">
+            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            <span>This month</span>
+          </div>
+          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+            {streakLoading
+              ? "—"
+              : `${streakSummary.activeDaysThisMonth} ${
+                  streakSummary.activeDaysThisMonth === 1 ? "day" : "days"
+                }`}
+          </p>
+        </div>
+
+        <div className="col-span-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 py-2 sm:col-span-1">
+          <div className="flex items-center gap-1 text-[10.5px] font-medium leading-tight text-muted">
+            <Flame className="h-3.5 w-3.5 shrink-0 text-orange-500" />
+            <span>Total active</span>
+          </div>
+          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+            {streakLoading
+              ? "—"
+              : `${streakSummary.totalActiveDays} ${
+                  streakSummary.totalActiveDays === 1 ? "day" : "days"
+                }`}
+          </p>
+        </div>
+      </div>
+
+      {/* Mon-Sun weekly activity strip */}
+      <div className="mt-3.5 grid grid-cols-7 gap-1 sm:gap-1.5">
+        {streakSummary.weekDays.map((day) => (
+          <div
+            key={day.dateKey}
+            title={`${day.shortLabel} ${day.dayNumber}: ${
+              day.active
+                ? `${day.count} study action${day.count === 1 ? "" : "s"}`
+                : "No activity"
+            }`}
+            className={cn(
+              "flex flex-col items-center justify-center rounded-xl border py-1.5 text-center transition-colors",
+              day.active
+                ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300"
+                : day.isToday
+                  ? "border-[var(--primary)]/50 bg-[var(--surface-solid)] text-foreground"
+                  : "border-[var(--panel-border)] bg-[var(--surface-solid)]/60 text-muted",
+              day.isFuture && "opacity-55"
+            )}
+          >
+            <span className="text-[10px] font-semibold leading-none">
+              {day.shortLabel}
+            </span>
+            <span className="mt-1 font-mono text-[11px] font-medium tabular-nums leading-none">
+              {day.dayNumber}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+
+  const appearanceHeaderNode = (
+    <div className="mb-4 flex items-start gap-2.5 border-b border-[var(--panel-divider)] pb-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
+        <Palette className="h-4.5 w-4.5" />
+      </span>
+      <div>
+        <h2 className="text-base font-semibold text-foreground">Appearance</h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Preview and switch StudyWeb between warm Daylight Paper and focused Midnight Studio.
+        </p>
+      </div>
+    </div>
+  );
+
+  const themeSurfaceSummaryNode = (
+    <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">
+          Active surface profile
+        </span>
+        <span className="rounded-md border border-[var(--section-border)] bg-[var(--section-tint)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--primary)]">
+          {themeMode === "light" ? "Daylight Paper" : "Midnight Studio"}
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {[
+          { label: "Canvas", swatch: "bg-[var(--background)]" },
+          { label: "Surface", swatch: "bg-[var(--surface-solid)]" },
+          { label: "Primary", swatch: "bg-[var(--primary)]" },
+          { label: "Text", swatch: "bg-[var(--foreground)]" },
+        ].map((token) => (
+          <div key={token.label} className="space-y-1 text-center">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "block h-7 w-full rounded-lg border border-[var(--panel-border)] shadow-2xs",
+                token.swatch
+              )}
+            />
+            <span className="block text-[10px] font-medium text-muted">
+              {token.label}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-muted">
+        Calibrated contrast ratios keep lecture notes, quizzes, and planner views comfortable across daytime and late-night sessions.
+      </p>
+    </div>
+  );
+
+  const securityCredentialsCardNode = (
+    <GlassCard className="p-5 sm:p-6">
+      {isGoogle ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 text-muted" />
+            <h3 className="text-sm font-semibold text-foreground">Password</h3>
+          </div>
+          <p className="text-xs leading-relaxed text-muted">
+            Password management is handled securely through your Google account.
+          </p>
+        </div>
+      ) : isDemoUser ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 text-muted" />
+            <h3 className="text-sm font-semibold text-foreground">Demo profile</h3>
+          </div>
+          <p className="text-xs leading-relaxed text-muted">
+            You are signed in with the demo workspace. Profile details, photo, theme, bottom navigation, and notification preferences can be edited freely.
+          </p>
+        </div>
+      ) : (
+        <AccordionCardSection
+          icon={Lock}
+          title="Password & Credentials"
+          summary="Update your StudyWeb sign-in password"
+          badge={password || newPassword ? "Pending update" : null}
+          open={openPanels.password || activeSection === "security"}
+          onToggle={() =>
+            setOpenPanels((prev) => ({
+              ...prev,
+              password: !prev.password,
+            }))
+          }
+        >
+          <div className="space-y-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <PasswordField
+                label="Current password"
+                value={password}
+                onChange={setPassword}
+                placeholder="Enter current password"
+              />
+              <PasswordField
+                label="New password"
+                value={newPassword}
+                onChange={setNewPassword}
+                placeholder="Enter new password"
+              />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                onClick={() => void saveAccount()}
+                disabled={saving || !name.trim()}
+              >
+                {saving ? "Saving…" : "Update password"}
+              </Button>
+            </div>
+          </div>
+        </AccordionCardSection>
+      )}
+    </GlassCard>
+  );
+
+  const securitySessionCardNode = (
+    <GlassCard className="p-5 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">Account session</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Signed in as{" "}
+            <span className="font-medium text-foreground">
+              {user?.email || "your StudyWeb account"}
+            </span>
+            . Log out anytime to switch accounts or protect your device.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          data-testid="settings-logout-button"
+          onClick={handleLogout}
+          className="w-full shrink-0 border-red-500/35 bg-red-500/8 text-red-600 hover:bg-red-500/15 hover:text-red-700 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
+        >
+          <LogOut className="h-4 w-4" />
+          Log out of StudyWeb
+        </Button>
+      </div>
+    </GlassCard>
+  );
+
   return (
     <PageShell
       inset
       header={
         <TopBar
           title="Settings"
-          subtitle="Manage your account, bottom navigation, and preferences"
+          subtitle="Manage your profile, study goals, appearance, navigation, and alerts"
         />
       }
     >
-      <div className="mx-auto w-full max-w-3xl space-y-4 pb-6 sm:pb-4">
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400"
-          >
-            {error}
-          </div>
-        ) : null}
-        {message ? (
-          <div
-            role="status"
-            className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300"
-          >
-            {message}
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 max-w-full">
-            <SlidingTabs<SettingsTab>
-              layoutId="settings-tab-indicator"
-              value={activeTab}
-              onChange={(next) => {
-                const order: SettingsTab[] = ["account", "customization", "notifications"];
-                setTabDirection(order.indexOf(next) >= order.indexOf(activeTab) ? 1 : -1);
-                setActiveTab(next);
-                setError("");
-                setMessage("");
-              }}
-              ariaLabel="Settings sections"
-              items={[
-                { value: "account", label: "Account" },
-                { value: "customization", label: "Customization", icon: SlidersHorizontal },
-                { value: "notifications", label: "Notifications" },
-              ]}
-            />
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="settings-header-logout-button"
-            onClick={handleLogout}
-            className="h-10 w-full border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-700 sm:h-8 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
-          >
-            <LogOut className="h-4 w-4" />
-            Log out
-          </Button>
-        </div>
-
-        <AnimatePresence mode="wait" initial={false}>
-        {activeTab === "account" ? (
-          <motion.div
-            key="settings-account"
-            initial={{ opacity: 0, x: tabDirection * 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tabDirection * -14 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-4"
-          >
-            <GlassCard className="p-5 sm:p-6">
-              <div className="space-y-6">
-                <div className="flex flex-wrap items-center gap-4 border-b border-[var(--panel-divider)] pb-5">
-                  <div className="relative">
-                    <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
-                      {avatarUrl ? (
-                        <img
-                          src={avatarUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        initials
-                      )}
-                    </div>
-                    {!isGoogle ? (
-                      <button
-                        type="button"
-                        aria-label="Upload profile photo"
-                        disabled={uploading}
-                        onClick={() => fileRef.current?.click()}
-                        className="absolute -bottom-1.5 -right-1.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm transition hover:bg-[var(--panel-hover)] disabled:opacity-60 sm:-bottom-1 sm:-right-1 sm:h-8 sm:w-8"
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                      </button>
-                    ) : null}
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="hidden"
-                      onChange={(e) => void onAvatarSelected(e.target.files?.[0])}
-                    />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-base font-semibold text-foreground">
-                        {name || user?.name || "Your profile"}
-                      </h2>
-                      <span
-                        data-testid="profile-streak-badge"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/25 bg-orange-500/12 px-2.5 py-0.5 text-xs font-semibold text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300"
-                      >
-                        <Flame className="h-3.5 w-3.5 shrink-0" />
-                        {streakLoading
-                          ? "Loading streak…"
-                          : `${streakSummary.currentStreak} ${
-                              streakSummary.currentStreak === 1 ? "day" : "days"
-                            } streak`}
-                      </span>
-                    </div>
-                    <p className="truncate text-sm text-muted">{user?.email}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {isGoogle
-                        ? "Signed in with Google — profile photo synced automatically."
-                        : avatarUrl
-                          ? "Custom profile photo"
-                          : "Upload a portrait to personalize your workspace."}
-                    </p>
-                    {!isGoogle ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        className="mt-2.5 h-10 sm:h-8"
-                        disabled={uploading}
-                        onClick={() => fileRef.current?.click()}
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        {uploading ? "Uploading…" : avatarUrl ? "Change photo" : "Add photo"}
-                      </Button>
-                    ) : (
-                      <span className="mt-2 inline-block text-xs font-medium text-muted">
-                        Google account
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Study Streak Summary */}
-                <section
-                  data-testid="profile-streak-card"
-                  className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-4 sm:p-5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-orange-500/25 bg-orange-500/12 text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-orange-300">
-                        <Flame className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-                          Study streak
-                        </p>
-                        <div className="mt-0.5 flex items-baseline gap-2">
-                          <span
-                            data-testid="profile-streak-count"
-                            className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground"
-                          >
-                            {streakLoading ? "—" : streakSummary.currentStreak}
-                          </span>
-                          <span className="text-sm font-medium text-muted">
-                            {streakSummary.currentStreak === 1 ? "day streak" : "days streak"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <Link
-                      href="/progress"
-                      prefetch={false}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
-                    >
-                      Progress
-                      <ArrowUpRight className="h-3.5 w-3.5 text-muted" />
-                    </Link>
-                  </div>
-
-                  <p className="mt-2.5 text-xs text-muted">
-                    {streakError
-                      ? "Streak data is temporarily unavailable. Your profile settings remain fully editable."
-                      : streakLoading
-                        ? "Checking your study activity…"
-                        : streakSummary.activeToday
-                          ? "Active today — your study streak is secured for today."
-                          : streakSummary.currentStreak > 0
-                            ? "Complete one study action today to extend your active streak."
-                            : "Upload material, complete a quiz, or finish a study task today to start your streak."}
-                  </p>
-
-                  <div className="mt-4 grid grid-cols-1 gap-2 min-[360px]:grid-cols-3 sm:gap-2.5">
-                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                        <span className="truncate">Best streak</span>
-                      </div>
-                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
-                        {streakLoading
-                          ? "—"
-                          : `${streakSummary.longestStreak} ${
-                              streakSummary.longestStreak === 1 ? "day" : "days"
-                            }`}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                        <span className="truncate">This month</span>
-                      </div>
-                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
-                        {streakLoading
-                          ? "—"
-                          : `${streakSummary.activeDaysThisMonth} ${
-                              streakSummary.activeDaysThisMonth === 1 ? "day" : "days"
-                            }`}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                        <Flame className="h-3.5 w-3.5 shrink-0 text-orange-500" />
-                        <span className="truncate">Total active</span>
-                      </div>
-                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">
-                        {streakLoading
-                          ? "—"
-                          : `${streakSummary.totalActiveDays} ${
-                              streakSummary.totalActiveDays === 1 ? "day" : "days"
-                            }`}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Compact Mon-Sun weekly activity strip */}
-                  <div className="mt-3.5 grid grid-cols-7 gap-1 sm:gap-1.5">
-                    {streakSummary.weekDays.map((day) => (
-                      <div
-                        key={day.dateKey}
-                        title={`${day.shortLabel} ${day.dayNumber}: ${
-                          day.active ? `${day.count} study action${day.count === 1 ? "" : "s"}` : "No activity"
-                        }`}
-                        className={cn(
-                          "flex flex-col items-center justify-center rounded-xl border py-1.5 text-center transition-colors",
-                          day.active
-                            ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/15 dark:text-emerald-300"
-                            : day.isToday
-                              ? "border-[var(--primary)]/50 bg-[var(--surface-solid)] text-foreground"
-                              : "border-[var(--panel-border)] bg-[var(--surface-solid)]/60 text-muted",
-                          day.isFuture && "opacity-55"
-                        )}
-                      >
-                        <span className="text-[10px] font-semibold leading-none">
-                          {day.shortLabel}
-                        </span>
-                        <span className="mt-1 font-mono text-[11px] font-medium tabular-nums leading-none">
-                          {day.dayNumber}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <UserRound className="h-4 w-4 text-muted" />
-                    <h3 className="text-sm font-semibold text-foreground">Personal details</h3>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
-                        Full name
-                      </label>
-                      <Input
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Your name"
-                        className="text-base sm:text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-muted">
-                        Email
-                      </label>
-                      <Input value={user?.email || ""} disabled className="text-base sm:text-sm" />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="mb-1.5 block text-xs font-medium text-muted">Bio</label>
-                      <Input
-                        value={bio}
-                        onChange={(e) => setBio(e.target.value)}
-                        placeholder="A short note about your study goals"
-                        className="text-base sm:text-sm"
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                <FeatureErrorBoundary
-                  title="Study profile section unavailable"
-                  description="Your other account settings remain accessible."
-                  resetLabel="Reload study profile"
-                >
-                  <StudyProfileSection />
-                </FeatureErrorBoundary>
-
-                <section className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--panel-divider)] pt-5">
-                  <div className="flex items-start gap-2.5">
-                    <Palette className="mt-0.5 h-4 w-4 text-muted" />
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
-                      <p className="mt-0.5 text-xs text-muted">
-                        Switch between light and dark theme across StudyWeb.
-                      </p>
-                    </div>
-                  </div>
-                  <SlidingTabs<ThemeMode>
-                    layoutId="settings-theme-indicator"
-                    value={themeMode}
-                    onChange={(mode) => setTheme(mode)}
-                    size="sm"
-                    ariaLabel="Workspace theme"
-                    items={[
-                      { value: "light", label: "Light", icon: Sun },
-                      { value: "dark", label: "Dark", icon: Moon },
-                    ]}
-                  />
-                </section>
-
-                {isGoogle ? (
-                  <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
-                    <div className="flex items-center gap-2">
-                      <Lock className="h-4 w-4 text-muted" />
-                      <h3 className="text-sm font-semibold text-foreground">Password</h3>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted">
-                      Password management is handled through your Google account.
-                    </p>
-                  </section>
-                ) : isDemoUser ? (
-                  <section className="space-y-1.5 border-t border-[var(--panel-divider)] pt-5">
-                    <div className="flex items-center gap-2">
-                      <Lock className="h-4 w-4 text-muted" />
-                      <h3 className="text-sm font-semibold text-foreground">Demo profile</h3>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted">
-                      You are signed in with the demo workspace. Profile details, photo, theme,
-                      bottom navigation, and notification preferences can be edited freely.
-                    </p>
-                  </section>
-                ) : (
-                  <section className="space-y-4 border-t border-[var(--panel-divider)] pt-5">
-                    <div className="flex items-center gap-2">
-                      <Lock className="h-4 w-4 text-muted" />
-                      <div>
-                        <h3 className="text-sm font-semibold text-foreground">Password</h3>
-                        <p className="text-xs text-muted">
-                          Leave blank to keep your current password.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <PasswordField
-                        label="Current password"
-                        value={password}
-                        onChange={setPassword}
-                        placeholder="Enter current password"
-                      />
-                      <PasswordField
-                        label="New password"
-                        value={newPassword}
-                        onChange={setNewPassword}
-                        placeholder="Enter new password"
-                      />
-                    </div>
-                  </section>
-                )}
-
-                <div className="flex justify-end border-t border-[var(--panel-divider)] pt-5">
-                  <Button
-                    className="w-full sm:w-auto"
-                    onClick={() => void saveAccount()}
-                    disabled={saving || !name.trim()}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </Button>
-                </div>
-              </div>
-            </GlassCard>
-
-            {/* Explicit Account Session & Log Out Card */}
-            <GlassCard className="p-5 sm:p-6">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-foreground">Account session</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">
-                    Signed in as{" "}
-                    <span className="font-medium text-foreground">
-                      {user?.email || "your StudyWeb account"}
-                    </span>
-                    . Log out anytime to switch accounts or protect your device.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-testid="settings-logout-button"
-                  onClick={handleLogout}
-                  className="w-full shrink-0 border-red-500/35 bg-red-500/8 text-red-600 hover:bg-red-500/15 hover:text-red-700 sm:w-auto dark:text-red-400 dark:hover:text-red-300"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Log out of StudyWeb
-                </Button>
-              </div>
-            </GlassCard>
-
-            <FeatureErrorBoundary
-              title="Account deletion section unavailable"
-              description="Your profile and other account settings remain accessible."
-              resetLabel="Reload"
+      <div className="mx-auto w-full max-w-[1600px] pb-28 sm:pb-12">
+        {/* Status Toast Banners */}
+        <AnimatePresence>
+          {error ? (
+            <motion.div
+              key="settings-error-toast"
+              role="alert"
+              initial={prefersReduced ? false : { opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, y: -6, scale: 0.98 }}
+              className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-2.5 text-sm text-red-600 dark:text-red-400"
             >
-              <DeleteAccountSection />
-            </FeatureErrorBoundary>
-          </motion.div>
-        ) : null}
-
-        {activeTab === "customization" ? (
-          <motion.div
-            key="settings-customization"
-            initial={{ opacity: 0, x: tabDirection * 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tabDirection * -14 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-4"
-          >
-            {/* 1. Classic 5-Tab Mobile Bottom Navigation Bar Preview */}
-            <GlassCard className="p-5 sm:p-6">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
-                <div className="flex items-start gap-2.5">
-                  <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]" />
-                  <div>
-                    <h2 className="text-base font-semibold text-foreground">
-                      Mobile Bottom Navigation Bar
-                    </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">
-                      Choose the 5 shortcuts pinned to your full-width mobile
-                      bottom bar and arrange their left-to-right order.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="reset-mobile-nav-button"
-                  onClick={() => void handleResetMobileNav()}
-                  disabled={savingNav}
-                  className="h-10 w-full sm:h-8 sm:w-auto"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset default
-                </Button>
-              </div>
-
-              <div className="mt-5 space-y-3">
-                <p className="text-xs font-semibold text-muted">
-                  Live bottom bar preview
-                </p>
-
-                <div
-                  data-testid="bottom-nav-preview"
-                  className="mx-auto max-w-md overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--background)] pt-6 shadow-sm"
-                >
-                  <div className="mx-4 mb-4 rounded-xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 px-3 py-3 text-center text-xs text-muted">
-                    Viewing:{" "}
-                    <span className="font-semibold text-foreground">
-                      {previewTabs[selectedSlot]?.label}
-                    </span>{" "}
-                    ({previewTabs[selectedSlot]?.href})
-                  </div>
-                  <div className="glass-bottom-bar grid h-16 grid-cols-5 items-center gap-0.5 px-1">
-                    {previewTabs.map((tab, idx) => {
-                      const Icon =
-                        NAV_ICON_MAP.get(tab.href) ?? LayoutDashboard;
-                      const active = selectedSlot === idx;
-                      return (
-                        <button
-                          key={`${tab.href}-${idx}`}
-                          type="button"
-                          onClick={() => setSelectedSlot(idx)}
-                          aria-pressed={active}
-                          className={cn(
-                            "flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1.5 text-[10px] sm:text-[11px] leading-none transition-colors",
-                            active
-                              ? "bg-[var(--section-tint)] font-semibold text-[var(--primary)]"
-                              : "font-medium text-muted hover:text-foreground"
-                          )}
-                        >
-                          <Icon
-                            className="h-[19px] w-[19px] shrink-0"
-                            strokeWidth={active ? 2.2 : 1.85}
-                          />
-                          <span className="max-w-full truncate">
-                            {tab.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </GlassCard>
-
-            {/* 2. 5 Bottom Bar Slots */}
-            <GlassCard className="p-5 sm:p-6">
-              <div className="space-y-4">
-                <div className="border-b border-[var(--panel-divider)] pb-3.5">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    Bottom Bar Slots (5 Tabs)
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Selecting an already-assigned destination swaps positions
-                    cleanly without duplicates.
-                  </p>
-                </div>
-
-                <div className="space-y-2.5">
-                  {previewTabs.map((tab, idx) => {
-                    const Icon = NAV_ICON_MAP.get(tab.href) ?? LayoutDashboard;
-                    const sectionTheme = getSectionTheme(tab.href);
-                    const isHighlighted = selectedSlot === idx;
-                    return (
-                      <div
-                        key={idx}
-                        className={cn(
-                          "flex flex-col gap-2.5 rounded-2xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
-                          isHighlighted
-                            ? "border-[var(--primary)]/50 bg-[var(--section-tint)]/60"
-                            : "border-[var(--panel-border)] bg-[var(--background)]"
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="font-mono text-xs font-semibold tabular-nums text-muted">
-                            0{idx + 1}
-                          </span>
-                          <span
-                            className={cn(
-                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]",
-                              sectionTheme.iconClass
-                            )}
-                          >
-                            <Icon className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-foreground">
-                              {tab.label}
-                            </p>
-                            <p className="truncate text-xs text-muted">
-                              Slot {idx + 1} · {tab.href}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            aria-label={`Bottom bar slot ${idx + 1}`}
-                            data-testid={`mobile-nav-slot-${idx + 1}`}
-                            value={mobileNavRoutes[idx] || tab.href}
-                            onChange={(e) =>
-                              handleSlotChange(idx, e.target.value)
-                            }
-                            className="h-11 min-w-[160px] flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-10 sm:w-52 sm:flex-none sm:text-sm"
-                          >
-                            {mainNav.map((navOption) => {
-                              const shortLabel =
-                                MOBILE_PRIMARY_LABELS[navOption.href] ??
-                                navOption.label;
-                              const optionText =
-                                shortLabel === navOption.label
-                                  ? shortLabel
-                                  : `${shortLabel} (${navOption.label})`;
-                              return (
-                                <option
-                                  key={navOption.href}
-                                  value={navOption.href}
-                                >
-                                  {optionText}
-                                </option>
-                              );
-                            })}
-                          </select>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              aria-label={`Move slot ${idx + 1} left`}
-                              disabled={idx === 0}
-                              onClick={() => handleMoveSlot(idx, -1)}
-                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40 sm:h-10 sm:w-9"
-                            >
-                              <ChevronLeft className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Move slot ${idx + 1} right`}
-                              disabled={idx === previewTabs.length - 1}
-                              onClick={() => handleMoveSlot(idx, 1)}
-                              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:opacity-40 sm:h-10 sm:w-9"
-                            >
-                              <ChevronRight className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </GlassCard>
-
-            {/* Save Customization Footer */}
-            <GlassCard className="p-4 sm:p-5">
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs text-muted">
-                  Changes apply across your mobile bottom bar once saved.
-                </p>
-                <Button
-                  type="button"
-                  data-testid="save-mobile-nav-button"
-                  className="w-full sm:w-auto"
-                  disabled={savingNav}
-                  onClick={() => void saveMobileBottomNav()}
-                >
-                  {savingNav ? "Saving…" : "Save bottom bar"}
-                </Button>
-              </div>
-            </GlassCard>
-          </motion.div>
-        ) : null}
-
-        {activeTab === "notifications" ? (
-          <motion.div
-            key="settings-notifications"
-            initial={{ opacity: 0, x: tabDirection * 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tabDirection * -14 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-4"
-          >
-          <GlassCard className="p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
-              <div className="flex items-start gap-2.5">
-                <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary)]" />
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Browser &amp; Closed-Browser Push Alerts
-                  </h2>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">
-                    Receive StudyWeb study reminders, group messages, and AI
-                    updates both when you open the app and when you leave or
-                    close Chrome.
-                  </p>
-                </div>
-              </div>
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-lg border px-2.5 py-1 text-[11px] font-semibold",
-                  pushSubscribed && permissionStatus === "granted"
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : permissionStatus === "denied"
-                      ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
-                      : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
-                )}
+              <span>{error}</span>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => setError("")}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg hover:bg-red-500/15"
               >
-                {pushSubscribed && permissionStatus === "granted"
-                  ? "Active (background push on)"
-                  : permissionStatus === "granted"
-                    ? "Permission granted"
-                    : permissionStatus === "denied"
-                      ? "Blocked in browser"
-                      : pushSupported
-                        ? "Not enabled"
-                        : "In-app only"}
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          ) : null}
+
+          {message ? (
+            <motion.div
+              key="settings-success-toast"
+              role="status"
+              initial={prefersReduced ? false : { opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0, y: -6, scale: 0.98 }}
+              className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300"
+            >
+              <span className="flex items-center gap-2">
+                <Check className="h-4 w-4 shrink-0" />
+                {message}
               </span>
+              <button
+                type="button"
+                aria-label="Dismiss status message"
+                onClick={() => setMessage("")}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg hover:bg-emerald-500/15"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {/* Master-Detail Setting Room Grid (Left Category Rail + Main Bento Studio Column) */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)]">
+          {/* Left Sticky Navigation Rail (Desktop) & Wrapped Mobile Category Grid */}
+          <aside className="min-w-0 max-w-full space-y-3 lg:sticky lg:top-6">
+            {/* Search input for instant setting discovery */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                data-testid="settings-search-input"
+                aria-label="Search settings"
+                placeholder="Search settings…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSearchQuery("");
+                }}
+                className="flex h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-12 text-sm text-foreground backdrop-blur-md transition placeholder:text-muted focus-visible:border-[var(--primary)]/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/20"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label="Clear settings search"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted lg:inline-block"
+                >
+                  /
+                </kbd>
+              )}
             </div>
 
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-              {pushSupported && (!pushSubscribed || permissionStatus !== "granted") ? (
-                <Button
-                  type="button"
-                  data-testid="enable-push-button"
-                  disabled={pushBusy || permissionStatus === "denied"}
-                  onClick={() => void handleEnablePush()}
-                  className="h-11 w-full sm:h-10 sm:w-auto"
-                >
-                  <Bell className="h-4 w-4" />
-                  {pushAction === "enable"
-                    ? "Enabling…"
-                    : "Enable background notifications"}
-                </Button>
-              ) : null}
+            {/* Category Pill Navigation (Vertical Rail on lg+, Wrapped Pills on <lg so nothing clips) */}
+            <nav
+              aria-label="Settings categories"
+              className="flex w-full min-w-0 max-w-full flex-wrap gap-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/75 p-1.5 lg:flex-col lg:flex-nowrap lg:gap-1"
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = !normalizedQuery && activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`settings-nav-${item.id}`}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => handleSelectSection(item.id)}
+                    className={cn(
+                      "relative flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:px-3 sm:py-2 sm:text-xs lg:w-full lg:text-[13px]",
+                      active
+                        ? "text-[var(--primary-fg)]"
+                        : "text-muted hover:text-foreground"
+                    )}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="settings-sidebar-indicator"
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 460, damping: 34 }
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-xs"
+                      />
+                    ) : null}
 
-              {pushSupported && pushSubscribed && permissionStatus === "granted" ? (
-                <Button
+                    <span className="relative z-10 flex min-w-0 items-center gap-1.5 lg:gap-2">
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="whitespace-nowrap lg:truncate">
+                        {item.label}
+                      </span>
+                    </span>
+
+                    {item.badge ? (
+                      <span
+                        className={cn(
+                          "relative z-10 hidden rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold lg:inline-block",
+                          active
+                            ? "bg-white/20 text-[var(--primary-fg)]"
+                            : "bg-[var(--surface-solid)] text-muted"
+                        )}
+                      >
+                        {item.badge}
+                      </span>
+                    ) : item.dot ? (
+                      <span
+                        className={cn(
+                          "relative z-10 h-2 w-2 shrink-0 rounded-full",
+                          active ? "bg-emerald-300" : "bg-emerald-500"
+                        )}
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Quick Workspace Snapshot Card (Desktop Rail Grounding) */}
+            <div className="hidden space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3.5 lg:block">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Workspace snapshot
+                </span>
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              </div>
+              <dl className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted">Theme</dt>
+                  <dd className="font-medium text-foreground">
+                    {themeMode === "light" ? "Daylight" : "Midnight"}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted">Daily target</dt>
+                  <dd className="font-mono font-semibold tabular-nums text-foreground">
+                    {goalMinutes} min
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted">Streak</dt>
+                  <dd className="font-mono font-semibold tabular-nums text-foreground">
+                    {streakLoading ? "—" : `${streakSummary.currentStreak}d`}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted">Alerts</dt>
+                  <dd className="font-medium text-foreground">
+                    {activeAlertsCount}/4 active
+                    {pushActive ? " · Push" : ""}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Quick Sidebar Logout Card (Desktop) */}
+            <div className="hidden lg:block">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="settings-header-logout-button"
+                onClick={handleLogout}
+                className="h-9 w-full justify-start border-red-500/30 text-red-600 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Log out of StudyWeb
+              </Button>
+            </div>
+          </aside>
+
+          {/* Main Settings Studio Detail Column */}
+          <div className="min-w-0 space-y-5">
+            {/* Mobile Logout Shortcut + Active Filter Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+              {activeSection !== "all" && !normalizedQuery ? (
+                <button
                   type="button"
-                  variant="outline"
-                  data-testid="disable-push-button"
-                  disabled={pushBusy}
-                  onClick={() => void handleDisablePush()}
-                  className="h-11 w-full sm:h-10 sm:w-auto"
+                  onClick={() => handleSelectSection("all")}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-foreground"
                 >
-                  {pushAction === "disable"
-                    ? "Turning off…"
-                    : "Turn off background push"}
-                </Button>
-              ) : null}
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  All Settings
+                </button>
+              ) : (
+                <span className="text-xs font-medium text-muted">
+                  All settings organized below
+                </span>
+              )}
 
               <Button
                 type="button"
                 variant="outline"
-                data-testid="test-push-button"
-                disabled={pushBusy}
-                onClick={() => void handleTestPush()}
-                className="h-11 w-full sm:h-10 sm:w-auto"
+                size="sm"
+                onClick={handleLogout}
+                className="h-9 border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400"
               >
-                <Send className="h-4 w-4" />
-                {pushAction === "test" ? "Sending…" : "Send test notification"}
+                <LogOut className="h-3.5 w-3.5" />
+                Log out
               </Button>
             </div>
 
-            {permissionStatus === "denied" ? (
-              <p className="mt-3 text-xs text-red-600 dark:text-red-400">
-                Notifications are blocked for this site in your browser settings.
-                Click the lock/site icon next to the address bar and set
-                Notifications to Allow.
-              </p>
-            ) : (
-              <p className="mt-3 text-xs text-muted">
-                Tip: In Chrome desktop settings, ensure notifications are allowed
-                for this site so Service Worker push alerts continue arriving
-                even when the browser is closed.
-              </p>
-            )}
-          </GlassCard>
+            {activeSection !== "all" && !normalizedQuery ? (
+              <div className="hidden items-center justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/60 px-4 py-2.5 lg:flex">
+                <span className="text-xs font-medium text-muted">
+                  Viewing{" "}
+                  <span className="font-semibold text-foreground">
+                    {navItems.find((n) => n.id === activeSection)?.label}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSection("all")}
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Show all settings
+                </button>
+              </div>
+            ) : null}
 
-          <GlassCard className="p-5 sm:p-6">
-            <div className="mb-4 border-b border-[var(--panel-divider)] pb-4">
-              <h2 className="text-sm font-semibold text-foreground">
-                Notification preferences
-              </h2>
-              <p className="mt-1 text-xs text-muted">
-                Choose which study alerts and summaries StudyWeb surfaces for you.
-              </p>
-            </div>
+            {/* Empty Search Result State */}
+            {normalizedQuery && !anySectionMatched ? (
+              <GlassCard className="p-8 text-center">
+                <p className="text-sm font-semibold text-foreground">
+                  No matching settings for &ldquo;{searchQuery}&rdquo;
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Try searching for theme, goal, streak, bottom bar, push, password, or delete.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSearchQuery("")}
+                  className="mt-4"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset search
+                </Button>
+              </GlassCard>
+            ) : null}
 
-            <div className="divide-y divide-[var(--panel-divider)]">
-              {(
-                [
-                  {
-                    key: "studyReminders" as const,
-                    title: "Study reminders",
-                    description:
-                      "Get notified when a scheduled planner task is approaching or when you open StudyWeb.",
-                  },
-                  {
-                    key: "quizResults" as const,
-                    title: "Quiz results",
-                    description:
-                      "Receive updates when a quiz finishes, including score and weak topics.",
-                  },
-                  {
-                    key: "groupMessages" as const,
-                    title: "Group messages",
-                    description:
-                      "Stay informed about new discussions, notes, and announcements in your study groups.",
-                  },
-                  {
-                    key: "weeklyReport" as const,
-                    title: "Weekly progress digest",
-                    description:
-                      "A concise recap of study hours, quiz mastery, and completed tasks each week.",
-                  },
-                ]
-              ).map((item) => {
-                const on = notifPrefs[item.key];
-                return (
-                  <div
-                    key={item.key}
-                    className="flex items-start justify-between gap-4 py-4 first:pt-1 last:pb-1"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground">{item.title}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                        {item.description}
-                      </p>
+            {/* 1 & 2. PROFILE + STREAK & DAILY GOALS BENTO BAND */}
+            {showProfile || showGoals ? (
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-5",
+                  bentoAll && "xl:grid-cols-12 xl:items-stretch"
+                )}
+              >
+                {showProfile ? (
+                  bentoAll ? (
+                    <div className="xl:col-span-7">
+                      <GlassCard className="h-full p-5 sm:p-6">
+                        <div className="space-y-6">
+                          {profileIdentityHeaderNode}
+                          {personalDetailsNode}
+                          {studyProfileBoundaryNode}
+                        </div>
+                      </GlassCard>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={`${item.title}: ${on ? "On" : "Off"}`}
-                      onClick={() => toggleNotif(item.key)}
-                      className={cn(
-                        "relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors sm:h-6 sm:w-11",
-                        on
-                          ? "border-[var(--primary)] bg-[var(--primary)]"
-                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)]"
-                      )}
+                  ) : (
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-start">
+                      <GlassCard className="p-5 sm:p-6 xl:sticky xl:top-6 xl:col-span-5">
+                        {profileIdentityHeaderNode}
+                        <p className="mt-4 text-xs leading-relaxed text-muted">
+                          Keep your name, bio, and study background accurate so StudyWeb tailors daily study blocks, AI explanations, and quiz pacing to you.
+                        </p>
+                      </GlassCard>
+                      <GlassCard className="p-5 sm:p-6 xl:col-span-7">
+                        <div className="space-y-6">
+                          {personalDetailsNode}
+                          {studyProfileBoundaryNode}
+                        </div>
+                      </GlassCard>
+                    </div>
+                  )
+                ) : null}
+
+                {showGoals ? (
+                  bentoAll ? (
+                    <div className="xl:col-span-5">
+                      <GlassCard className="h-full p-5 sm:p-6">
+                        <div className="flex h-full flex-col justify-between gap-5">
+                          {streakOverviewNode}
+                          <DailyStudyGoalSection />
+                        </div>
+                      </GlassCard>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
+                      <GlassCard className="flex h-full flex-col justify-between p-5 sm:p-6 xl:col-span-5">
+                        {streakOverviewNode}
+                      </GlassCard>
+                      <GlassCard className="h-full p-5 sm:p-6 xl:col-span-7">
+                        <DailyStudyGoalSection />
+                      </GlassCard>
+                    </div>
+                  )
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* 3 & 6. APPEARANCE + SECURITY BENTO BAND (Paired cleanly on All Settings; Full split when focused) */}
+            {bentoAll ? (
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-start">
+                {showAppearance ? (
+                  <GlassCard className="space-y-5 p-5 sm:p-6 xl:col-span-6">
+                    <div>
+                      {appearanceHeaderNode}
+                      <AppearanceStudioCard value={themeMode} onChange={setTheme} />
+                    </div>
+                    {themeSurfaceSummaryNode}
+                  </GlassCard>
+                ) : null}
+
+                {showSecurity ? (
+                  <div className="flex flex-col gap-5 xl:col-span-6">
+                    {securityCredentialsCardNode}
+                    {securitySessionCardNode}
+                    <FeatureErrorBoundary
+                      title="Account deletion section unavailable"
+                      description="Your profile and other account settings remain accessible."
+                      resetLabel="Reload"
                     >
-                      <span
-                        className={cn(
-                          "inline-block h-5 w-5 rounded-full shadow-sm transition-transform duration-150 sm:h-4 sm:w-4",
-                          on
-                            ? "translate-x-5 bg-[var(--primary-fg)]"
-                            : "translate-x-0 bg-foreground/45"
-                        )}
-                      />
-                    </button>
+                      <DeleteAccountSection />
+                    </FeatureErrorBoundary>
                   </div>
-                );
-              })}
-            </div>
-          </GlassCard>
-          </motion.div>
-        ) : null}
-        </AnimatePresence>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {showAppearance ? (
+                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
+                    <GlassCard className="h-full p-5 sm:p-6 xl:col-span-8">
+                      {appearanceHeaderNode}
+                      <AppearanceStudioCard value={themeMode} onChange={setTheme} />
+                    </GlassCard>
+                    <GlassCard className="flex h-full flex-col justify-between gap-4 p-5 sm:p-6 xl:col-span-4">
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-semibold text-foreground">
+                          Surface &amp; Readability
+                        </h3>
+                        <p className="text-xs leading-relaxed text-muted">
+                          Instant live synchronization across cards, study notes, AI chat, and flashcards.
+                        </p>
+                      </div>
+                      {themeSurfaceSummaryNode}
+                    </GlassCard>
+                  </div>
+                ) : null}
+
+                {showSecurity ? (
+                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-start">
+                    <div className="flex flex-col gap-5 xl:col-span-6">
+                      {securityCredentialsCardNode}
+                      {securitySessionCardNode}
+                    </div>
+                    <div className="xl:col-span-6">
+                      <FeatureErrorBoundary
+                        title="Account deletion section unavailable"
+                        description="Your profile and other account settings remain accessible."
+                        resetLabel="Reload"
+                      >
+                        <DeleteAccountSection />
+                      </FeatureErrorBoundary>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {/* 5. NOTIFICATIONS STUDIO SECTION (Full 5/7 Split on Desktop) */}
+            {showNotifications ? (
+              <NotificationsStudio
+                notifPrefs={notifPrefs}
+                pushSupported={pushSupported}
+                permissionStatus={permissionStatus}
+                pushSubscribed={pushSubscribed}
+                pushBusy={pushBusy}
+                pushAction={pushAction}
+                layout="split"
+                onEnablePush={() => void handleEnablePush()}
+                onDisablePush={() => void handleDisablePush()}
+                onTestPush={() => void handleTestPush()}
+                onToggleNotif={toggleNotif}
+              />
+            ) : null}
+
+            {/* 4. MOBILE BOTTOM BAR STUDIO SECTION (Full 5/7 Split on Desktop) */}
+            {showNavigation ? (
+              <MobileNavStudio
+                routes={mobileNavRoutes}
+                previewTabs={previewTabs}
+                selectedSlot={selectedSlot}
+                savingNav={savingNav}
+                isDirty={isNavDirty}
+                mainNav={mainNav}
+                navIconMap={NAV_ICON_MAP}
+                onSelectSlot={setSelectedSlot}
+                onReorderRoutes={handleReorderRoutes}
+                onSlotChange={handleSlotChange}
+                onMoveSlot={handleMoveSlot}
+                onResetDefault={() => void handleResetMobileNav()}
+                onSaveBottomNav={() => void saveMobileBottomNav()}
+              />
+            ) : null}
+          </div>
+        </div>
       </div>
+
+      {/* Cobot / Edits inspired Floating Unsaved Changes Action Pill */}
+      <AnimatePresence>
+        {(isAccountDirty || isNavDirty) && (
+          <motion.div
+            key="settings-floating-save-bar"
+            data-testid="settings-floating-save"
+            initial={prefersReduced ? false : { opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0, y: 18, scale: 0.96 }}
+            transition={
+              prefersReduced
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 380, damping: 28 }
+            }
+            className="fixed bottom-20 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-[var(--section-border)] bg-[var(--surface-elevated)] px-4 py-2.5 shadow-xl backdrop-blur-xl lg:bottom-6"
+          >
+            <span className="truncate text-xs font-semibold text-foreground">
+              {isAccountDirty && isNavDirty
+                ? "Unsaved profile & dock changes"
+                : isAccountDirty
+                  ? "Unsaved profile changes"
+                  : "Unsaved bottom bar layout"}
+            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (isAccountDirty) handleDiscardAccountDraft();
+                  if (isNavDirty) setMobileNavRoutes([...savedMobileNavRoutes]);
+                }}
+                disabled={saving || savingNav}
+                className="h-8 px-2.5 text-xs"
+              >
+                Discard
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving || savingNav || (isAccountDirty && !name.trim())}
+                onClick={() => {
+                  if (isAccountDirty) void saveAccount();
+                  if (isNavDirty) void saveMobileBottomNav();
+                }}
+                className="h-8 px-3 text-xs"
+              >
+                {saving || savingNav ? "Saving…" : "Save changes"}
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </PageShell>
   );
 }

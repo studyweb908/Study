@@ -106,7 +106,7 @@ export function RouteSlideViewport({ children }: { children: React.ReactNode }) 
         data-testid="route-slide-viewport"
         data-slide-style={prefersReduced ? "none" : "initial"}
         data-slide-direction={direction}
-        className="h-full min-h-0 w-full"
+        className="h-full min-h-0 w-full min-w-0 overflow-hidden"
       >
         {children}
       </div>
@@ -123,7 +123,7 @@ export function RouteSlideViewport({ children }: { children: React.ReactNode }) 
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.11, ease: [0.22, 1, 0.36, 1] }}
       style={{ willChange: "transform, opacity" }}
-      className="h-full min-h-0 w-full"
+      className="h-full min-h-0 w-full min-w-0 overflow-hidden"
     >
       {children}
     </motion.div>

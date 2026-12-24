@@ -14,6 +14,7 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
 import type { PlannerTaskRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +48,6 @@ export function TodaysPlanSection({
 
   const doneCount = tasks.filter((t) => t.status === "Done").length;
   const totalCount = tasks.length;
-  const percent = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -96,9 +96,6 @@ export function TodaysPlanSection({
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">
-            <span className="font-mono text-xs font-medium tabular-nums text-muted">
-              {percent}% complete
-            </span>
             <Link
               href="/planner"
               prefetch={false}
@@ -110,12 +107,12 @@ export function TodaysPlanSection({
           </div>
         </div>
 
-        <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
-          <div
-            className="h-full w-full origin-left rounded-full bg-[var(--primary)] transition-transform duration-300"
-            style={{ transform: `scaleX(${percent / 100})` }}
-          />
-        </div>
+        <DailyGoalProgressBar
+          doneCount={doneCount}
+          totalCount={totalCount}
+          label="Today's study goal"
+          className="mb-4"
+        />
 
         <form
           onSubmit={(e) => void handleSubmit(e)}

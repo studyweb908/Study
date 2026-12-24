@@ -7,6 +7,9 @@ export type DayActivitySummary = {
   tasksDone: number;
   actions: string[];
   tasks: PlannerTaskRecord[];
+  studySeconds?: number;
+  goalCompleted?: boolean;
+  streakEligible?: boolean;
 };
 
 export type CalendarDayCell = {
@@ -63,12 +66,76 @@ export function getTimeGreeting(date = new Date()): string {
   return "Good evening";
 }
 
+export const DAILY_STUDY_GOAL_PRESETS = [5, 10, 15, 20, 30, 45, 60] as const;
+export const DEFAULT_DAILY_STUDY_GOAL_MINUTES = 15;
+export const MIN_DAILY_STUDY_GOAL_MINUTES = 1;
+export const MAX_DAILY_STUDY_GOAL_MINUTES = 240;
+
+export function normalizeDailyStudyGoalMinutes(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_DAILY_STUDY_GOAL_MINUTES;
+  return Math.max(
+    MIN_DAILY_STUDY_GOAL_MINUTES,
+    Math.min(MAX_DAILY_STUDY_GOAL_MINUTES, Math.round(n))
+  );
+}
+
+export function formatStudyDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  if (mins > 0) {
+    return `${mins}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${secs}s`;
+}
+
+export function pruneStudyTimeByDate(
+  raw: unknown,
+  keepDays = 90,
+  now = new Date()
+): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const cutoff = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - keepDays,
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+    const secs = Number(v);
+    if (!Number.isFinite(secs) || secs <= 0) continue;
+    if (parseLocalDateKey(k).getTime() < cutoff) continue;
+    out[k] = Math.min(86_400, Math.round(secs));
+  }
+  return out;
+}
+
 export function buildDayActivityMap(input: {
   activities?: { action: string; subject: string; time: string }[];
   activityDates?: string[];
   tasks?: PlannerTaskRecord[];
+  studyTimeByDate?: Record<string, number>;
+  streakCompletedDates?: string[];
+  dailyGoalMinutes?: number;
+  todayKey?: string | null;
+  strictDailyGoalForToday?: boolean;
 }): Map<string, DayActivitySummary> {
   const map = new Map<string, DayActivitySummary>();
+  const goalMinutes = normalizeDailyStudyGoalMinutes(input.dailyGoalMinutes);
+  const goalSeconds = goalMinutes * 60;
+  const completedSet = new Set(
+    (input.streakCompletedDates ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+  );
 
   const ensure = (dateKey: string): DayActivitySummary => {
     let entry = map.get(dateKey);
@@ -120,6 +187,36 @@ export function buildDayActivityMap(input: {
     entry.tasks.push(task);
   }
 
+  if (input.studyTimeByDate) {
+    for (const [key, secs] of Object.entries(input.studyTimeByDate)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+      const safeSecs = Math.max(0, Math.round(Number(secs) || 0));
+      if (safeSecs <= 0 && !completedSet.has(key)) continue;
+      const entry = ensure(key);
+      entry.studySeconds = Math.max(entry.studySeconds ?? 0, safeSecs);
+    }
+  }
+
+  for (const key of completedSet) {
+    const entry = ensure(key);
+    entry.goalCompleted = true;
+    entry.activityCount = Math.max(1, entry.activityCount);
+  }
+
+  if (input.strictDailyGoalForToday || input.studyTimeByDate || completedSet.size > 0) {
+    for (const [key, entry] of map.entries()) {
+      const secs = entry.studySeconds ?? 0;
+      const completed = completedSet.has(key) || secs >= goalSeconds;
+      entry.goalCompleted = completed;
+      if (input.strictDailyGoalForToday && input.todayKey && key === input.todayKey) {
+        // Today earns +1 streak only when the user's daily study goal is completed
+        entry.streakEligible = completed;
+      } else {
+        entry.streakEligible = completed || entry.activityCount > 0;
+      }
+    }
+  }
+
   return map;
 }
 
@@ -140,7 +237,11 @@ export function computeStreakSummary(
 
   const activeKeys = new Set<string>();
   for (const [key, summary] of activityMap.entries()) {
-    if (summary.activityCount > 0) {
+    const isEligible =
+      summary.streakEligible !== undefined
+        ? summary.streakEligible
+        : summary.activityCount > 0;
+    if (isEligible) {
       activeKeys.add(key);
     }
   }
@@ -193,6 +294,7 @@ export function computeStreakSummary(
     const key = toLocalDateKey(d)!;
     const summary = activityMap.get(key);
     const count = summary?.activityCount ?? 0;
+    const isDayActive = activeKeys.has(key);
     const shortLabel = d.toLocaleDateString("en-US", { weekday: "short" });
     return {
       dateKey: key,
@@ -201,7 +303,7 @@ export function computeStreakSummary(
       dayNumber: d.getDate(),
       isToday: key === todayKey,
       isFuture: d.getTime() > today.getTime(),
-      active: count > 0,
+      active: isDayActive,
       count,
     };
   });
@@ -260,4 +362,58 @@ export function buildCalendarMonthGrid(
       intensity,
     };
   });
+}
+
+export type DailyGoalSummary = {
+  doneCount: number;
+  totalCount: number;
+  percent: number;
+  isComplete: boolean;
+};
+
+export function computeDailyGoalProgress(
+  doneCount: number,
+  totalCount: number
+): DailyGoalSummary {
+  const safeTotal = Math.max(0, Math.round(totalCount));
+  const safeDone = Math.max(0, Math.min(safeTotal, Math.round(doneCount)));
+  const percent = safeTotal === 0 ? 0 : Math.round((safeDone / safeTotal) * 100);
+  return {
+    doneCount: safeDone,
+    totalCount: safeTotal,
+    percent,
+    isComplete: safeTotal > 0 && safeDone >= safeTotal,
+  };
+}
+
+export const STREAK_GOAL_OPTIONS = [7, 14, 30, 50] as const;
+export type StreakGoalDays = (typeof STREAK_GOAL_OPTIONS)[number];
+
+export type StreakMilestoneProgress = {
+  targetDays: StreakGoalDays;
+  currentDays: number;
+  remainingDays: number;
+  percent: number;
+  reached: boolean;
+};
+
+export function resolveDefaultStreakGoal(currentStreak: number): StreakGoalDays {
+  const safe = Math.max(0, Math.round(currentStreak));
+  return STREAK_GOAL_OPTIONS.find((goal) => safe < goal) ?? 50;
+}
+
+export function computeStreakMilestoneProgress(
+  currentStreak: number,
+  goalDays?: StreakGoalDays
+): StreakMilestoneProgress {
+  const currentDays = Math.max(0, Math.round(currentStreak));
+  const targetDays = goalDays ?? resolveDefaultStreakGoal(currentDays);
+  const percent = Math.min(100, Math.round((currentDays / targetDays) * 100));
+  return {
+    targetDays,
+    currentDays,
+    remainingDays: Math.max(0, targetDays - currentDays),
+    percent,
+    reached: currentDays >= targetDays,
+  };
 }

@@ -18,6 +18,7 @@ import {
   Target,
   Trash2,
   Trophy,
+  Zap,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,14 @@ import { Input, Textarea } from "@/components/ui/input";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
+import { gradeQuizAnswer } from "@/lib/study-validation";
+import type { QuizQuestionType } from "@/lib/workspace-types";
 import { buildQuestionReviewTutorHref } from "@/lib/weak-topics";
 import {
   QUIZ_AUTO_ADVANCE_DELAY_MS,
   canAutoAdvanceFromIndex,
   computeQuizStepProgressPercent,
+  evaluateQuizComboSequence,
   findFirstUnansweredQuestionIndex,
   formatQuestionTypeLabel,
   isQuizQuestionAnswered,
@@ -64,39 +68,76 @@ function SingleStageOptionGroup({
   options,
   value,
   onSelect,
+  locked = false,
+  checkedCorrect,
+  correctValue,
 }: {
   options: { label: string; value: string }[];
   value: string;
-  onSelect: (value: string) => void;
+  onSelect: (value: string, el: HTMLElement) => void;
+  locked?: boolean;
+  checkedCorrect?: boolean;
+  correctValue?: string;
 }) {
   return (
     <ul className="mt-5 space-y-2.5">
       {options.map((opt, idx) => {
         const selected = value === opt.value;
+        const isCorrectOpt =
+          locked &&
+          typeof correctValue === "string" &&
+          normalizeAnswer(opt.value) === normalizeAnswer(correctValue);
+        const isWrongPick = locked && selected && checkedCorrect === false;
         const keyBadge = OPTION_LETTERS[idx] || String(idx + 1);
         return (
           <li key={opt.value}>
             <button
               type="button"
+              disabled={locked}
               data-testid={`quiz-option-${idx}`}
+              data-selected-option={selected ? "true" : undefined}
               aria-pressed={selected}
-              onClick={() => onSelect(opt.value)}
+              onClick={(e) => onSelect(opt.value, e.currentTarget)}
               className={cn(
-                "flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-2xl border px-3.5 py-3 text-left text-sm transition active:scale-[0.99] sm:px-4 sm:py-3.5 sm:text-[15px]",
-                selected
-                  ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
-                  : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 text-foreground hover:border-[var(--primary)]/50 hover:bg-[var(--panel-hover)]"
+                "flex min-h-12 w-full touch-manipulation items-center gap-3 rounded-2xl border px-3.5 py-3 text-left text-sm transition active:scale-[0.99] disabled:cursor-default sm:px-4 sm:py-3.5 sm:text-[15px]",
+                locked
+                  ? isCorrectOpt
+                    ? "border-emerald-500/60 bg-emerald-500/15 text-foreground shadow-sm"
+                    : isWrongPick
+                      ? "border-amber-500/60 bg-amber-500/15 text-foreground"
+                      : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 text-muted opacity-75"
+                  : selected
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                    : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 text-foreground hover:border-[var(--primary)]/50 hover:bg-[var(--panel-hover)]"
               )}
             >
               <span
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold",
-                  selected
-                    ? "bg-white/20 text-[var(--primary-fg)]"
-                    : "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted"
+                  locked
+                    ? isCorrectOpt
+                      ? "bg-emerald-500 text-white"
+                      : isWrongPick
+                        ? "bg-amber-500 text-slate-950"
+                        : "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted"
+                    : selected
+                      ? "bg-white/20 text-[var(--primary-fg)]"
+                      : "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted"
                 )}
               >
-                {selected ? <Check className="h-4 w-4" /> : keyBadge}
+                {locked ? (
+                  isCorrectOpt ? (
+                    <Check className="h-4 w-4" />
+                  ) : isWrongPick ? (
+                    <AlertCircle className="h-4 w-4" />
+                  ) : (
+                    keyBadge
+                  )
+                ) : selected ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  keyBadge
+                )}
               </span>
               <span className="min-w-0 flex-1 break-words font-medium leading-snug">
                 {opt.label}
@@ -245,6 +286,18 @@ function QuestionStatusBadge({
   return null;
 }
 
+function buildStrikePath(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+  p3: { x: number; y: number }
+): string {
+  const mid1x = (p1.x + p2.x) / 2 + 16;
+  const mid1y = (p1.y + p2.y) / 2;
+  const mid2x = (p2.x + p3.x) / 2 - 14;
+  const mid2y = (p2.y + p3.y) / 2;
+  return `M ${p1.x} ${p1.y} L ${mid1x} ${mid1y} L ${p2.x} ${p2.y} L ${mid2x} ${mid2y} L ${p3.x} ${p3.y}`;
+}
+
 function QuizAttemptContent() {
   const params = useParams();
   const router = useRouter();
@@ -267,7 +320,20 @@ function QuizAttemptContent() {
   const [retrying, setRetrying] = useState(false);
   const [practicingDrill, setPracticingDrill] = useState(false);
   const [matchSelections, setMatchSelections] = useState<Record<string, string>>({});
+  const [checkedResults, setCheckedResults] = useState<
+    Record<number, QuestionResult>
+  >({});
+  const [checkedSequence, setCheckedSequence] = useState<boolean[]>([]);
+  const [comboFlashKey, setComboFlashKey] = useState(0);
+  const [sheetDismissedFor, setSheetDismissedFor] = useState<number | null>(null);
+  const [strikePath, setStrikePath] = useState<{
+    id: number;
+    d: string;
+  } | null>(null);
 
+  const comboBadgeRef = useRef<HTMLDivElement | null>(null);
+  const questionCardRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLElement | null>(null);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function clearAutoAdvanceTimer() {
@@ -309,15 +375,22 @@ function QuizAttemptContent() {
     return extractMissedQuizItems(quiz.questions, answers, results);
   }, [quiz, answers, results]);
 
+  const combo = useMemo(
+    () => evaluateQuizComboSequence(checkedSequence),
+    [checkedSequence]
+  );
+
   function goToQuestion(nextIndex: number) {
     if (!quiz || nextIndex < 0 || nextIndex >= quiz.questions.length) return;
     clearAutoAdvanceTimer();
     setSlideDirection(nextIndex >= currentIndex ? 1 : -1);
     setCurrentIndex(nextIndex);
+    setSheetDismissedFor(null);
     setError("");
   }
 
   function setAnswer(index: number, value: string) {
+    if (checkedResults[index]) return;
     setAnswers((prev) => {
       const next = [...prev];
       next[index] = value;
@@ -326,13 +399,98 @@ function QuizAttemptContent() {
     setError("");
   }
 
+  function checkQuestionAnswer(
+    q: QuizQuestion,
+    index: number,
+    rawValue: string,
+    sourceEl?: HTMLElement | null
+  ) {
+    if (checkedResults[index] || !q.answer?.trim()) return;
+
+    const graded = gradeQuizAnswer(
+      {
+        type: (q.type as QuizQuestionType) || "short",
+        answer: q.answer,
+        matchPairs: q.matchPairs,
+      },
+      rawValue
+    );
+    const explanation = graded.correct
+      ? (q.explanation || "").trim()
+      : buildMistakeExplanationSummary({
+          prompt: q.prompt,
+          userAnswer: rawValue,
+          expectedAnswer: q.answer,
+          explanation: q.explanation,
+          points: graded.points,
+        });
+
+    const stepResult: QuestionResult = {
+      index,
+      correct: graded.correct,
+      points: graded.points,
+      expected: q.answer,
+      explanation,
+    };
+
+    const nextSeq = [...checkedSequence, graded.correct];
+    const nextCombo = evaluateQuizComboSequence(nextSeq);
+
+    setCheckedResults((prev) => ({ ...prev, [index]: stepResult }));
+    setCheckedSequence(nextSeq);
+    setComboFlashKey((k) => k + 1);
+    setSheetDismissedFor(null);
+
+    if (nextCombo.isMilestone && !prefersReduced && typeof window !== "undefined") {
+      // Measure anchor coordinates after the streak badge/sheet state settles
+      window.requestAnimationFrame(() => {
+        const badgeRect = comboBadgeRef.current?.getBoundingClientRect();
+        const cardRect =
+          sourceEl?.getBoundingClientRect() ||
+          questionCardRef.current?.getBoundingClientRect();
+        const footRect = footerRef.current?.getBoundingClientRect();
+        if (cardRect && footRect) {
+          const p1 = badgeRect
+            ? {
+                x: badgeRect.left + badgeRect.width / 2,
+                y: badgeRect.bottom,
+              }
+            : {
+                x: cardRect.left + cardRect.width / 2,
+                y: Math.max(40, cardRect.top - 28),
+              };
+          const p2 = {
+            x: cardRect.left + cardRect.width / 2,
+            y: cardRect.top + cardRect.height / 2,
+          };
+          const p3 = {
+            x: footRect.left + footRect.width / 2,
+            y: footRect.top + 18,
+          };
+          setStrikePath({
+            id: Date.now(),
+            d: buildStrikePath(p1, p2, p3),
+          });
+        }
+      });
+    }
+  }
+
   function handleOptionSelectAndMaybeSwipe(
     q: QuizQuestion,
     index: number,
-    value: string
+    value: string,
+    el?: HTMLElement | null
   ) {
+    if (checkedResults[index]) return;
     setAnswer(index, value);
     clearAutoAdvanceTimer();
+
+    if (q.answer?.trim()) {
+      checkQuestionAnswer(q, index, value, el);
+      return;
+    }
+
     if (canAutoAdvanceFromIndex(index, total, q.type)) {
       autoAdvanceTimerRef.current = setTimeout(() => {
         autoAdvanceTimerRef.current = null;
@@ -366,12 +524,16 @@ function QuizAttemptContent() {
   }
 
   function renderSingleQuestionInput(q: QuizQuestion, index: number) {
+    const checked = checkedResults[index];
     if (q.type === "mcq" && q.options?.length) {
       return (
         <SingleStageOptionGroup
           options={q.options.map((o) => ({ label: o, value: o }))}
           value={answers[index] ?? ""}
-          onSelect={(v) => handleOptionSelectAndMaybeSwipe(q, index, v)}
+          locked={Boolean(checked)}
+          checkedCorrect={checked?.correct}
+          correctValue={checked?.expected ?? q.answer}
+          onSelect={(v, el) => handleOptionSelectAndMaybeSwipe(q, index, v, el)}
         />
       );
     }
@@ -383,7 +545,10 @@ function QuizAttemptContent() {
             { label: "False", value: "False" },
           ]}
           value={answers[index] ?? ""}
-          onSelect={(v) => handleOptionSelectAndMaybeSwipe(q, index, v)}
+          locked={Boolean(checked)}
+          checkedCorrect={checked?.correct}
+          correctValue={checked?.expected ?? q.answer}
+          onSelect={(v, el) => handleOptionSelectAndMaybeSwipe(q, index, v, el)}
         />
       );
     }
@@ -405,11 +570,12 @@ function QuizAttemptContent() {
                 </span>
                 <select
                   aria-label={`Match for ${pair.left}`}
+                  disabled={Boolean(checked)}
                   value={matchSelections[key] || ""}
                   onChange={(e) =>
                     handleMatchSelect(index, pair.left, e.target.value, q.matchPairs!)
                   }
-                  className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground sm:h-10"
+                  className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground disabled:opacity-75 sm:h-10"
                 >
                   <option value="">Choose match…</option>
                   {rightOptions.map((r) => (
@@ -429,6 +595,7 @@ function QuizAttemptContent() {
         <div className="mt-5">
           <Input
             data-testid="quiz-fill-blank-input"
+            disabled={Boolean(checked)}
             className="h-12 rounded-2xl px-4 text-sm sm:text-base"
             placeholder="Type the missing word or phrase…"
             value={answers[index] ?? ""}
@@ -441,8 +608,9 @@ function QuizAttemptContent() {
       <div className="mt-5">
         <Textarea
           data-testid="quiz-written-textarea"
+          disabled={Boolean(checked)}
           className="min-h-[120px] rounded-2xl p-3.5 text-sm leading-relaxed sm:text-base"
-          placeholder="Write your response clearly, then tap Next question…"
+          placeholder="Write your response clearly, then click Check answer…"
           value={answers[index] ?? ""}
           onChange={(e) => setAnswer(index, e.target.value)}
         />
@@ -528,6 +696,11 @@ function QuizAttemptContent() {
     clearAutoAdvanceTimer();
     setAnswers(quiz.questions.map(() => ""));
     setMatchSelections({});
+    setCheckedResults({});
+    setCheckedSequence([]);
+    setComboFlashKey(0);
+    setSheetDismissedFor(null);
+    setStrikePath(null);
     setCurrentIndex(0);
     setSlideDirection(1);
     setScore(null);
@@ -546,6 +719,11 @@ function QuizAttemptContent() {
       setQuiz(next);
       setAnswers(next.questions.map(() => ""));
       setMatchSelections({});
+      setCheckedResults({});
+      setCheckedSequence([]);
+      setComboFlashKey(0);
+      setSheetDismissedFor(null);
+      setStrikePath(null);
       setCurrentIndex(0);
       setSlideDirection(1);
       setScore(null);
@@ -642,9 +820,13 @@ function QuizAttemptContent() {
 
   const isReview = score !== null && results !== null;
   const activeQuestion = quiz?.questions[currentIndex] || null;
+  const activeChecked = checkedResults[currentIndex] ?? null;
+  const activeHasAnswer = isQuizQuestionAnswered(answers[currentIndex]);
   const isLastQuestion = total > 0 && currentIndex === total - 1;
   const allAnswered = total > 0 && answeredCount === total;
   const stepProgress = computeQuizStepProgressPercent(currentIndex, total);
+  const showAnswerSheet =
+    !isReview && Boolean(activeChecked) && sheetDismissedFor !== currentIndex;
 
   return (
     <PageShell scrollBody={false} inset>
@@ -671,6 +853,47 @@ function QuizAttemptContent() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {!isReview && combo.currentStreak >= 2 ? (
+                <div ref={comboBadgeRef}>
+                  <AnimatePresence mode="popLayout">
+                    <motion.div
+                      key={`combo-${comboFlashKey}-${combo.currentStreak}`}
+                      data-testid="quiz-combo-badge"
+                      initial={
+                        prefersReduced
+                          ? { opacity: 1 }
+                          : { opacity: 0, scale: 0.85, y: -4 }
+                      }
+                      animate={
+                        prefersReduced
+                          ? { opacity: 1, scale: 1, y: 0 }
+                          : {
+                              opacity: 1,
+                              scale: combo.isMilestone
+                                ? [0.88, 1.12, 1]
+                                : [0.92, 1.05, 1],
+                              y: 0,
+                            }
+                      }
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 22,
+                      }}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold uppercase tracking-wide tabular-nums",
+                        combo.currentStreak >= 5
+                          ? "border-amber-400/55 bg-amber-500/15 text-amber-700 shadow-[0_0_16px_rgba(245,158,11,0.22)] dark:text-amber-300"
+                          : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      )}
+                    >
+                      <Zap className="h-3.5 w-3.5 shrink-0 fill-current" />
+                      <span>{combo.label}</span>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              ) : null}
               {isReview ? (
                 <div className="flex items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1.5">
                   <div
@@ -730,6 +953,7 @@ function QuizAttemptContent() {
                 {quiz?.questions.map((_, idx) => {
                   const isCurrent = idx === currentIndex;
                   const isDone = isQuizQuestionAnswered(answers[idx]);
+                  const checkedStep = checkedResults[idx];
                   return (
                     <button
                       key={idx}
@@ -741,9 +965,13 @@ function QuizAttemptContent() {
                         "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition",
                         isCurrent
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
-                          : isDone
-                            ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                            : "border-[var(--panel-border)] bg-transparent text-muted hover:text-foreground"
+                          : checkedStep
+                            ? checkedStep.correct
+                              ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-amber-300"
+                            : isDone
+                              ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                              : "border-[var(--panel-border)] bg-transparent text-muted hover:text-foreground"
                       )}
                     >
                       {idx + 1}
@@ -864,6 +1092,7 @@ function QuizAttemptContent() {
               <div className="mx-auto w-full max-w-2xl">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
+                    ref={questionCardRef}
                     key={`${currentIndex}-${activeQuestion.prompt}`}
                     initial={
                       prefersReduced
@@ -896,13 +1125,11 @@ function QuizAttemptContent() {
                       {renderSingleQuestionInput(activeQuestion, currentIndex)}
 
                       <p className="mt-5 text-xs text-muted">
-                        {shouldAutoAdvanceQuestionType(activeQuestion.type)
-                          ? isLastQuestion
-                            ? "Tap your answer, then click Submit quiz below."
-                            : "Tap any option to swipe automatically to the next question."
-                          : isLastQuestion
-                            ? "Finish your response, then click Submit quiz below."
-                            : "Complete your answer, then tap Next question."}
+                        {activeChecked
+                          ? "Answer checked — review the feedback below and continue."
+                          : shouldAutoAdvanceQuestionType(activeQuestion.type)
+                            ? "Tap an option to check your answer immediately."
+                            : "Complete your response, then click Check answer below."}
                       </p>
                     </GlassCard>
                   </motion.div>
@@ -912,7 +1139,10 @@ function QuizAttemptContent() {
           </div>
         )}
 
-        <footer className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl">
+        <footer
+          ref={footerRef}
+          className="relative shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl"
+        >
           {isReview ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               {missedItems.length > 0 || score < 70 ? (
@@ -989,59 +1219,242 @@ function QuizAttemptContent() {
               </Button>
             </div>
           ) : (
-            <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                data-testid="quiz-prev-button"
-                disabled={currentIndex === 0 || submitting}
-                onClick={() => goToQuestion(currentIndex - 1)}
-                className="min-h-12 shrink-0 rounded-2xl px-4 text-sm font-semibold sm:min-h-10"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Previous
-              </Button>
-
-              {!isLastQuestion ? (
-                <Button
-                  type="button"
-                  data-testid="quiz-next-button"
-                  onClick={() => goToQuestion(currentIndex + 1)}
-                  className="min-h-12 flex-1 rounded-2xl px-5 text-sm font-semibold sm:min-h-10 sm:flex-none"
-                >
-                  Next question
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : null}
-
-              {isLastQuestion || allAnswered ? (
-                <Button
-                  type="button"
-                  data-testid="quiz-submit-button"
+            <AnimatePresence mode="wait" initial={false}>
+              {showAnswerSheet && activeChecked ? (
+                <motion.div
+                  key={`sheet-${currentIndex}`}
+                  data-testid="quiz-answer-sheet"
+                  aria-live="polite"
+                  initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 28 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 20 }}
+                  transition={
+                    prefersReduced
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 380, damping: 32 }
+                  }
                   className={cn(
-                    "min-h-12 rounded-2xl px-5 text-sm font-semibold sm:min-h-10",
-                    isLastQuestion ? "flex-1 sm:flex-none" : "shrink-0"
+                    "mx-auto w-full max-w-2xl rounded-2xl border p-3.5 shadow-lg sm:p-4",
+                    activeChecked.correct
+                      ? "border-emerald-500/40 bg-emerald-500/10"
+                      : "border-amber-500/45 bg-amber-500/10"
                   )}
-                  onClick={() => void submit()}
-                  disabled={submitting || !quiz}
                 >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Submitting…
-                    </>
-                  ) : (
-                    <>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {activeChecked.correct ? (
+                          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-4 w-4 shrink-0" />
+                            {combo.isMilestone
+                              ? `${combo.milestoneCount} in a row · Milestone!`
+                              : combo.currentStreak >= 2
+                                ? `Correct · ${combo.currentStreak} in a row`
+                                : "Correct answer"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-300">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            {activeChecked.points >= 45
+                              ? "Partial credit · Review note"
+                              : "Review the correct answer"}
+                          </span>
+                        )}
+                      </div>
+                      {!activeChecked.correct ? (
+                        <p className="break-words text-xs text-foreground">
+                          <span className="font-semibold">Correct answer: </span>
+                          {activeChecked.expected}
+                        </p>
+                      ) : null}
+                      {activeChecked.explanation ? (
+                        <p className="line-clamp-3 break-words text-xs leading-relaxed text-muted">
+                          {activeChecked.explanation}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {!isLastQuestion ? (
+                        <Button
+                          type="button"
+                          data-testid="quiz-continue-button"
+                          onClick={() => goToQuestion(currentIndex + 1)}
+                          className={cn(
+                            "min-h-11 w-full rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            activeChecked.correct
+                              ? "bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+                              : ""
+                          )}
+                        >
+                          Continue
+                          <ArrowRight className="h-4 w-4" />
+                        </Button>
+                      ) : allAnswered ? (
+                        <Button
+                          type="button"
+                          data-testid="quiz-submit-button"
+                          disabled={submitting || !quiz}
+                          onClick={() => void submit()}
+                          className={cn(
+                            "min-h-11 w-full rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            activeChecked.correct
+                              ? "bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+                              : ""
+                          )}
+                        >
+                          {submitting ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Submitting…
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="h-4 w-4" />
+                              Submit quiz
+                            </>
+                          )}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          data-testid="quiz-continue-button"
+                          onClick={() => {
+                            const missing = findFirstUnansweredQuestionIndex(answers);
+                            if (missing !== -1) {
+                              goToQuestion(missing);
+                            } else {
+                              setSheetDismissedFor(currentIndex);
+                            }
+                          }}
+                          className="min-h-11 w-full rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto"
+                        >
+                          Finish unanswered
+                          <ArrowRight className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              ) : (
+                <div
+                  key="footer-controls"
+                  className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2.5"
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="quiz-prev-button"
+                    disabled={currentIndex === 0 || submitting}
+                    onClick={() => goToQuestion(currentIndex - 1)}
+                    className="min-h-12 shrink-0 rounded-2xl px-4 text-sm font-semibold sm:min-h-10"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+
+                  {activeQuestion &&
+                  !activeChecked &&
+                  activeHasAnswer &&
+                  activeQuestion.answer?.trim() &&
+                  !shouldAutoAdvanceQuestionType(activeQuestion.type) ? (
+                    <Button
+                      type="button"
+                      data-testid="quiz-check-button"
+                      onClick={(e) =>
+                        checkQuestionAnswer(
+                          activeQuestion,
+                          currentIndex,
+                          answers[currentIndex] ?? "",
+                          e.currentTarget
+                        )
+                      }
+                      className="min-h-12 flex-1 rounded-2xl px-5 text-sm font-semibold sm:min-h-10 sm:flex-none"
+                    >
                       <CheckCircle2 className="h-4 w-4" />
-                      Submit quiz
-                    </>
-                  )}
-                </Button>
-              ) : null}
-            </div>
+                      Check answer
+                    </Button>
+                  ) : !isLastQuestion ? (
+                    <Button
+                      type="button"
+                      data-testid="quiz-next-button"
+                      onClick={() => goToQuestion(currentIndex + 1)}
+                      className="min-h-12 flex-1 rounded-2xl px-5 text-sm font-semibold sm:min-h-10 sm:flex-none"
+                    >
+                      Next question
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  ) : null}
+
+                  {isLastQuestion || allAnswered ? (
+                    <Button
+                      type="button"
+                      data-testid="quiz-submit-button"
+                      className={cn(
+                        "min-h-12 rounded-2xl px-5 text-sm font-semibold sm:min-h-10",
+                        isLastQuestion ? "flex-1 sm:flex-none" : "shrink-0"
+                      )}
+                      onClick={() => void submit()}
+                      disabled={submitting || !quiz}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Submitting…
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-4 w-4" />
+                          Submit quiz
+                        </>
+                      )}
+                    </Button>
+                  ) : null}
+                </div>
+              )}
+            </AnimatePresence>
           )}
         </footer>
       </div>
+
+      {/* Refined 5-in-a-row strike-through energy path connecting badge -> answer -> footer */}
+      <AnimatePresence>
+        {strikePath && !prefersReduced ? (
+          <motion.svg
+            key={strikePath.id}
+            aria-hidden="true"
+            initial={{ opacity: 0.95 }}
+            animate={{ opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.9, ease: "easeOut" }}
+            onAnimationComplete={() => setStrikePath(null)}
+            className="pointer-events-none fixed inset-0 z-[90] h-full w-full"
+          >
+            <motion.path
+              d={strikePath.d}
+              fill="none"
+              stroke="rgba(245, 158, 11, 0.35)"
+              strokeWidth={8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.38, ease: "easeOut" }}
+            />
+            <motion.path
+              d={strikePath.d}
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.36, ease: "easeOut" }}
+            />
+          </motion.svg>
+        ) : null}
+      </AnimatePresence>
 
       {quiz && score !== null && results ? (
         <QuizPerformanceOverlay
@@ -1049,6 +1462,7 @@ function QuizAttemptContent() {
           quizTitle={quiz.title}
           score={score}
           results={results}
+          bestStreak={combo.bestStreak}
           takenAt={quiz.attempts?.[quiz.attempts.length - 1]?.takenAt}
           onReviewAnswers={() => setShowPerformanceOverlay(false)}
           onRetake={retakeSameQuiz}

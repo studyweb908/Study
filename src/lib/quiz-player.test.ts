@@ -4,6 +4,7 @@ import {
   QUIZ_AUTO_ADVANCE_DELAY_MS,
   canAutoAdvanceFromIndex,
   computeQuizStepProgressPercent,
+  evaluateQuizComboSequence,
   findFirstUnansweredQuestionIndex,
   formatQuestionTypeLabel,
   isQuizQuestionAnswered,
@@ -45,4 +46,41 @@ test("answer completeness, unanswered lookup, and step progress work accurately"
   assert.equal(formatQuestionTypeLabel("mcq"), "Multiple Choice");
   assert.equal(formatQuestionTypeLabel("true_false"), "True or False");
   assert.equal(formatQuestionTypeLabel("fill_blank"), "Fill in the Blank");
+});
+
+test("evaluateQuizComboSequence tracks consecutive streaks and 5-in-a-row milestones", () => {
+  assert.deepEqual(evaluateQuizComboSequence([]), {
+    currentStreak: 0,
+    bestStreak: 0,
+    isMilestone: false,
+    milestoneCount: null,
+    label: null,
+  });
+
+  assert.deepEqual(evaluateQuizComboSequence([true]), {
+    currentStreak: 1,
+    bestStreak: 1,
+    isMilestone: false,
+    milestoneCount: null,
+    label: null,
+  });
+
+  assert.deepEqual(evaluateQuizComboSequence([true, true, true, true, true]), {
+    currentStreak: 5,
+    bestStreak: 5,
+    isMilestone: true,
+    milestoneCount: 5,
+    label: "5 in a row",
+  });
+
+  assert.deepEqual(
+    evaluateQuizComboSequence([true, true, true, true, true, false, true, true]),
+    {
+      currentStreak: 2,
+      bestStreak: 5,
+      isMilestone: false,
+      milestoneCount: null,
+      label: "2 in a row",
+    }
+  );
 });

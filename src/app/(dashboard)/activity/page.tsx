@@ -151,14 +151,95 @@ export default function ActivityPage() {
         />
       }
     >
-      <div className="space-y-4 pb-3 sm:pb-2">
+      <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-3 sm:pb-2">
         {error ? (
           <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
           </div>
         ) : null}
 
-        <GlassCard className="p-4 sm:p-5">
+        {/* Activity Studio Header Stats */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Total events
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {items.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {items.length === 1 ? "event" : "events"} logged
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
+                <ActivityIcon className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Notes &amp; uploads
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {counts.notes}
+                  </span>
+                  <span className="text-sm font-medium text-muted">events</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
+                <FileText className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Quizzes taken
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {counts.quizzes}
+                  </span>
+                  <span className="text-sm font-medium text-muted">events</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
+                <ClipboardCheck className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Decks reviewed
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {counts.flashcards}
+                  </span>
+                  <span className="text-sm font-medium text-muted">events</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/12 text-purple-600">
+                <Layers className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+
+        <GlassCard className="h-full p-4 sm:p-5">
           <div className="mb-4 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0 max-w-full">

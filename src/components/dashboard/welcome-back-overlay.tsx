@@ -13,7 +13,6 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Check,
-  Flame,
   Quote,
   RefreshCw,
   Sparkles,
@@ -30,6 +29,7 @@ import {
 import {
   buildDayActivityMap,
   computeStreakSummary,
+  toLocalDateKey,
   type WeekStreakDay,
 } from "@/lib/dashboard-calendar";
 import {
@@ -44,6 +44,7 @@ import {
 } from "@/lib/welcome-quotes";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { Button } from "@/components/ui/button";
+import { StreakFlameCounter } from "@/components/dashboard/streak-flame-counter";
 import { cn } from "@/lib/utils";
 
 type CelebrationParticle = {
@@ -376,9 +377,21 @@ export function WelcomeBackOverlay() {
     const dayMap = buildDayActivityMap({
       activityDates: progress?.activityDates,
       tasks: todayTasks,
+      studyTimeByDate: user?.preferences?.studyTimeByDate,
+      streakCompletedDates: user?.preferences?.streakCompletedDates,
+      dailyGoalMinutes: user?.preferences?.dailyStudyGoalMinutes,
+      todayKey: toLocalDateKey(now),
+      strictDailyGoalForToday: true,
     });
     return computeStreakSummary(dayMap, now);
-  }, [now, progress?.activityDates, todayTasks]);
+  }, [
+    now,
+    progress?.activityDates,
+    todayTasks,
+    user?.preferences?.studyTimeByDate,
+    user?.preferences?.streakCompletedDates,
+    user?.preferences?.dailyStudyGoalMinutes,
+  ]);
 
   const activeDayDetail = useMemo(() => {
     const days = streakSummary.weekDays;
@@ -841,17 +854,12 @@ export function WelcomeBackOverlay() {
                       </svg>
 
                       <div className="absolute inset-4 flex flex-col items-center justify-center rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 shadow-inner transition-transform duration-200 group-hover:scale-[1.03] group-active:scale-95">
-                        {checkedIn ? (
-                          <Check className="h-6 w-6 text-emerald-500" />
-                        ) : (
-                          <Flame className="h-6 w-6 text-amber-500" />
-                        )}
-                        <span className="mt-1 font-mono text-3xl font-bold tabular-nums leading-none text-foreground">
-                          {displayedStreak}
-                        </span>
-                        <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-                          {displayedStreak === 1 ? "Day Streak" : "Days Streak"}
-                        </span>
+                        <StreakFlameCounter
+                          count={displayedStreak}
+                          active={isArrivalMarked}
+                          size="md"
+                          layout="stacked"
+                        />
                       </div>
                     </button>
 

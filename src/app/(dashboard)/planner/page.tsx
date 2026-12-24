@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  ClipboardList,
+  Flame,
+  LayoutDashboard,
+} from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { PlannerSubNav } from "@/components/planner/planner-subnav";
@@ -15,6 +22,7 @@ import {
   PLANNER_PREVIEW_LIMIT,
   weekDayBuckets,
 } from "@/components/planner/planner-utils";
+import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
 import { GlassCard } from "@/components/ui/glass-card";
 import { plannerApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -59,9 +67,6 @@ export default function PlannerPage() {
     return tasks.slice(start, start + PLANNER_PREVIEW_LIMIT);
   }, [tasks, currentPage]);
 
-  const todayProgress =
-    tasks.length === 0 ? 0 : Math.round((doneCount / tasks.length) * 100);
-
   async function addTask() {
     if (!draft.title.trim() || adding) return;
     setAdding(true);
@@ -99,12 +104,96 @@ export default function PlannerPage() {
         />
       }
     >
-      <div className="space-y-4 pb-3 sm:pb-2">
+      <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-3 sm:pb-2">
         {error ? (
           <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
           </div>
         ) : null}
+
+        {/* Planner Studio Header Stats */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Total tasks
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {tasks.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {tasks.length === 1 ? "task" : "tasks"} this week
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
+                <ClipboardList className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Completed
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {doneCount}
+                  </span>
+                  <span className="text-sm font-medium text-muted">done</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) + "% completion rate" : "Start completing tasks"}
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  In progress
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {inProgressCount}
+                  </span>
+                  <span className="text-sm font-medium text-muted">active</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
+                <Flame className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Pending
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {pendingCount}
+                  </span>
+                  <span className="text-sm font-medium text-muted">up next</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/12 text-amber-600">
+                <LayoutDashboard className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+        </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {stats.map((s) => (
@@ -119,8 +208,8 @@ export default function PlannerPage() {
           ))}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-2">
+        <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-7 h-full">
             <PlannerSubNav />
 
             <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
@@ -130,17 +219,14 @@ export default function PlannerPage() {
                   Click a status badge or icon to cycle progress
                 </p>
               </div>
-              <span className="font-mono text-xs font-medium tabular-nums text-foreground">
-                {todayProgress}% complete
-              </span>
             </div>
 
-            <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
-              <div
-                className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-                style={{ width: `${todayProgress}%` }}
-              />
-            </div>
+            <DailyGoalProgressBar
+              doneCount={doneCount}
+              totalCount={tasks.length}
+              label="Daily goal progress"
+              className="mb-4"
+            />
 
             <div className="mb-5 border-b border-[var(--panel-divider)] pb-4">
               <PlannerAddTaskForm
@@ -187,7 +273,7 @@ export default function PlannerPage() {
             ) : null}
           </GlassCard>
 
-          <GlassCard className="min-w-0 p-4 sm:p-5">
+          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-5 h-full">
             <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
             <p className="mb-5 mt-0.5 text-xs text-muted">
               Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}

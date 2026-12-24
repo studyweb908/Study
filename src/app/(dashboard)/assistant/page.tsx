@@ -546,7 +546,7 @@ function AssistantPageContent() {
                       Workspace context
                     </p>
                     {workspaces.length === 0 ? (
-                      <p className="truncate text-xs text-muted sm:text-sm">
+                      <p className="text-xs leading-snug text-muted sm:truncate sm:text-sm">
                         No workspaces yet —{" "}
                         <Link
                           href="/workspace"
@@ -825,13 +825,13 @@ function AssistantPageContent() {
                     <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
                       Suggested starting points
                     </p>
-                    <div className="-mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0">
+                    <div className="scrollbar-none flex max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0">
                       {STARTER_PROMPTS.map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => void sendMessage(prompt)}
-                          className="glass-interactive w-[224px] shrink-0 snap-start whitespace-normal rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-left text-xs leading-snug text-foreground/90 shadow-xs hover:bg-[var(--panel-hover)] hover:text-foreground sm:w-auto sm:shrink sm:bg-[var(--panel-subtle)] sm:leading-relaxed"
+                          className="glass-interactive w-[min(220px,84%)] shrink-0 snap-start whitespace-normal rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-left text-xs leading-snug text-foreground/90 shadow-xs hover:bg-[var(--panel-hover)] hover:text-foreground sm:w-auto sm:shrink sm:bg-[var(--panel-subtle)] sm:leading-relaxed"
                         >
                           {prompt}
                         </button>
@@ -852,7 +852,7 @@ function AssistantPageContent() {
 
               <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2 sm:p-3">
                 <form
-                  className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1 pl-3 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:rounded-2xl sm:p-1.5 sm:pl-4"
+                  className="mx-auto flex max-w-3xl items-center gap-1.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1 pl-3 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:items-end sm:gap-2 sm:rounded-2xl sm:p-1.5 sm:pl-4"
                   onSubmit={onSend}
                 >
                   <textarea
@@ -861,7 +861,7 @@ function AssistantPageContent() {
                     placeholder={
                       selectedWorkspace
                         ? `Ask about "${selectedWorkspace.name}"…`
-                        : "Ask a question about your notes…"
+                        : "Ask about your study notes…"
                     }
                     value={input}
                     onChange={(e) => {
@@ -874,7 +874,7 @@ function AssistantPageContent() {
                         void onSend();
                       }
                     }}
-                    className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent py-2 text-base text-foreground outline-none placeholder:text-muted sm:min-h-[34px] sm:py-1.5 sm:text-sm"
+                    className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none bg-transparent py-2 text-base leading-snug text-foreground outline-none placeholder:text-muted sm:min-h-[34px] sm:py-1.5 sm:text-sm"
                   />
                   <Button
                     size="icon"

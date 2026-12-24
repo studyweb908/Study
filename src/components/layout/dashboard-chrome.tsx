@@ -23,6 +23,7 @@ import { OnboardingModal } from "@/components/auth/onboarding-modal";
 import { WelcomeBackOverlay } from "@/components/dashboard/welcome-back-overlay";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { NotificationProvider } from "@/components/providers/notification-provider";
+import { StudyTimeProvider } from "@/components/providers/study-time-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import {
   BackgroundUploadDock,
@@ -86,7 +87,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
       <AuthGuard>
         <ThemeProvider>
           <NotificationProvider>
-            <WorkspaceUploadProvider>
+            <StudyTimeProvider>
+              <WorkspaceUploadProvider>
               <PageHeaderProvider>
                 <div
                   data-section={sectionId}
@@ -97,7 +99,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                   <Sidebar />
                   <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
                     <DashboardTopBar onOpenMobileSidebar={handleOpenMobileSidebar} />
-                    <main className="min-h-0 flex-1 overflow-hidden">
+                    <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
                       <RouteSlideViewport>{children}</RouteSlideViewport>
                     </main>
                   </div>
@@ -134,6 +136,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 </div>
               </PageHeaderProvider>
             </WorkspaceUploadProvider>
+            </StudyTimeProvider>
           </NotificationProvider>
         </ThemeProvider>
       </AuthGuard>

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Users } from "lucide-react";
+import { FileText, Loader2, Plus, Users } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GroupListSection } from "@/components/groups/group-list-card";
@@ -84,12 +84,96 @@ export default function GroupsPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-6xl space-y-5 pb-3 sm:pb-2">
+      <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-3 sm:pb-2">
         {error ? (
           <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
           </div>
         ) : null}
+
+        {/* Groups Studio Header Stats */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Total groups
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {groups.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">
+                    {groups.length === 1 ? "group" : "groups"}
+                  </span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {activeGroups.length} active · {otherGroups.length} quiet
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Active groups
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {activeGroups.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">discussing now</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Quiet groups
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {otherGroups.length}
+                  </span>
+                  <span className="text-sm font-medium text-muted">resume anytime</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/12 text-amber-600">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  Shared materials
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-1">
+                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
+                    {groups.reduce((sum, g) => sum + (g.materialCount ?? 0), 0)}
+                  </span>
+                  <span className="text-sm font-medium text-muted">across groups</span>
+                </div>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
+                <FileText className="h-5 w-5" />
+              </div>
+            </div>
+          </GlassCard>
+        </div>
 
         <GlassCard className="p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-3 border-b border-[var(--panel-divider)] pb-4">

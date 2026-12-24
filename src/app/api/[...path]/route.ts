@@ -55,6 +55,11 @@ import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-to
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
 import { DEMO_USER_PROFILE, isDemoEmail } from "@/lib/demo-seed";
+import {
+  normalizeDailyStudyGoalMinutes,
+  pruneStudyTimeByDate,
+  toLocalDateKey,
+} from "@/lib/dashboard-calendar";
 import { sanitizeStudyProfile } from "@/lib/onboarding-profile";
 import {
   MAX_TUTOR_MESSAGE_CHARS,
@@ -539,6 +544,7 @@ async function getOrCreateDemoUser(db: DbAdapter): Promise<DbUser> {
       theme: "light",
       aiResponseLength: "balanced",
       onboardingCompleted: true,
+      dailyStudyGoalMinutes: 15,
     },
   });
   return (
@@ -549,6 +555,7 @@ async function getOrCreateDemoUser(db: DbAdapter): Promise<DbUser> {
         theme: "light",
         aiResponseLength: "balanced",
         onboardingCompleted: true,
+        dailyStudyGoalMinutes: 15,
       },
     })) || created
   );
@@ -716,6 +723,7 @@ async function handleRequest(
             theme: "dark",
             aiResponseLength: "balanced",
             onboardingCompleted: false,
+            dailyStudyGoalMinutes: 15,
           },
         });
         await recordUserPresence(db, user, { login: true });
@@ -954,6 +962,8 @@ async function handleRequest(
 
         if (!sub && method === "PATCH") {
           const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+          const latestUser = (await db.findUserById(user.id)) || user;
+          const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
           const incomingPrefs =
             body.preferences && typeof body.preferences === "object"
               ? ({ ...(body.preferences as Record<string, unknown>) })
@@ -962,7 +972,7 @@ async function handleRequest(
           if (incomingPrefs && "studyProfile" in incomingPrefs) {
             const sanitized = sanitizeStudyProfile(
               incomingPrefs.studyProfile,
-              user.preferences?.studyProfile?.completedAt
+              latestUser.preferences?.studyProfile?.completedAt
             );
             if (!sanitized.valid) {
               const firstError =
@@ -977,19 +987,65 @@ async function handleRequest(
             incomingPrefs.onboardingCompleted = true;
           }
 
+          if (incomingPrefs && "dailyStudyGoalMinutes" in incomingPrefs) {
+            incomingPrefs.dailyStudyGoalMinutes = normalizeDailyStudyGoalMinutes(
+              incomingPrefs.dailyStudyGoalMinutes
+            );
+          }
+
+          let goalNewlyCompleted = false;
           const mergedPrefs = incomingPrefs
             ? {
-                ...(user.preferences || {}),
+                ...currentPrefs,
                 ...incomingPrefs,
               }
             : undefined;
+
+          if (mergedPrefs && incomingPrefs && "dailyStudyGoalMinutes" in incomingPrefs) {
+            const dateKey =
+              typeof body.clientDateKey === "string" &&
+              /^\d{4}-\d{2}-\d{2}$/.test(body.clientDateKey)
+                ? body.clientDateKey
+                : toLocalDateKey(new Date()) || new Date().toISOString().slice(0, 10);
+            const goalMins = normalizeDailyStudyGoalMinutes(
+              mergedPrefs.dailyStudyGoalMinutes
+            );
+            const timeMap = pruneStudyTimeByDate(mergedPrefs.studyTimeByDate);
+            const completedList = Array.isArray(mergedPrefs.streakCompletedDates)
+              ? (mergedPrefs.streakCompletedDates as unknown[]).filter(
+                  (d): d is string =>
+                    typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)
+                )
+              : [];
+            const studiedSecs = timeMap[dateKey] ?? 0;
+            if (studiedSecs >= goalMins * 60 && !completedList.includes(dateKey)) {
+              completedList.push(dateKey);
+              completedList.sort();
+              mergedPrefs.streakCompletedDates = completedList.slice(-365);
+              goalNewlyCompleted = true;
+            }
+          }
+
           const updated = await db.updateUser(user.id, {
             name: typeof body.name === "string" ? body.name.trim() : undefined,
             bio: typeof body.bio === "string" ? body.bio : undefined,
             avatar: typeof body.avatar === "string" ? body.avatar : undefined,
             preferences: mergedPrefs as ApiUser["preferences"],
           });
-          return NextResponse.json({ user: toPublicUser(updated || user) });
+
+          if (goalNewlyCompleted && mergedPrefs) {
+            await safeAddActivity(
+              db,
+              user.id,
+              "Completed daily study goal",
+              `${normalizeDailyStudyGoalMinutes(mergedPrefs.dailyStudyGoalMinutes)} min focus goal completed`
+            );
+          }
+
+          return NextResponse.json({
+            user: toPublicUser(updated || latestUser),
+            goalNewlyCompleted,
+          });
         }
 
         if (sub === "avatar" && method === "POST") {
@@ -1747,6 +1803,81 @@ Rules:
     // PROGRESS ROUTES
     // ------------------------------------------------------------------
     if (resource === "progress") {
+      if (id === "study-time" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          dateKey?: unknown;
+          deltaSeconds?: unknown;
+        };
+        const dateKey =
+          typeof body.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.dateKey)
+            ? body.dateKey
+            : toLocalDateKey(new Date()) || new Date().toISOString().slice(0, 10);
+        const rawDelta = Number(body.deltaSeconds);
+        const deltaSeconds =
+          Number.isFinite(rawDelta) && rawDelta > 0
+            ? Math.min(300, Math.round(rawDelta))
+            : 0;
+
+        const latestUser = (await db.findUserById(user.id)) || user;
+        const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+        const goalMinutes = normalizeDailyStudyGoalMinutes(
+          currentPrefs.dailyStudyGoalMinutes
+        );
+        const timeMap = pruneStudyTimeByDate(currentPrefs.studyTimeByDate);
+        const prevSeconds = timeMap[dateKey] ?? 0;
+        const nextSeconds = Math.min(86_400, prevSeconds + deltaSeconds);
+        timeMap[dateKey] = nextSeconds;
+
+        const completedList = Array.isArray(currentPrefs.streakCompletedDates)
+          ? (currentPrefs.streakCompletedDates as unknown[]).filter(
+              (d): d is string =>
+                typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)
+            )
+          : [];
+        const goalCompleted =
+          nextSeconds >= goalMinutes * 60 || completedList.includes(dateKey);
+        let newlyCompleted = false;
+        if (goalCompleted && !completedList.includes(dateKey)) {
+          completedList.push(dateKey);
+          completedList.sort();
+          newlyCompleted = true;
+        }
+
+        const nextPrefs = {
+          ...currentPrefs,
+          dailyStudyGoalMinutes: goalMinutes,
+          studyTimeByDate: timeMap,
+          streakCompletedDates: completedList.slice(-365),
+          _lastActivityDateKey: dateKey,
+        };
+        const updated = await db.updateUser(user.id, {
+          preferences: nextPrefs as ApiUser["preferences"],
+        });
+
+        if (newlyCompleted) {
+          await safeAddActivity(
+            db,
+            user.id,
+            "Completed daily study goal",
+            `${goalMinutes} min focus goal completed`
+          );
+        }
+
+        return NextResponse.json({
+          dateKey,
+          studiedSeconds: nextSeconds,
+          goalMinutes,
+          goalCompleted,
+          newlyCompleted,
+          user: toPublicUser(
+            updated || {
+              ...latestUser,
+              preferences: nextPrefs as ApiUser["preferences"],
+            }
+          ),
+        });
+      }
+
       if (id === "activities" && method === "DELETE") {
         await db.clearActivities(user.id);
         return NextResponse.json({ success: true });
@@ -1780,6 +1911,15 @@ Rules:
           return d;
         });
         const dayLabel = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short" });
+        const recordedStudyTimeMap = pruneStudyTimeByDate(
+          user.preferences?.studyTimeByDate,
+          90,
+          now
+        );
+        const totalRecordedHours =
+          Object.values(recordedStudyTimeMap).reduce((sum, secs) => sum + secs, 0) /
+          3600;
+        const legacyStudyHours = activities.length * 0.35 + notes.length * 0.5;
 
         const completedTasks = tasks.filter((t) => t.status === "Done").length;
         const taskRatio = tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0;
@@ -1790,7 +1930,8 @@ Rules:
 
         const payload: ProgressPayload = {
           stats: {
-            studyHours: Math.round((activities.length * 0.35 + notes.length * 0.5) * 10) / 10,
+            studyHours:
+              Math.round(Math.max(legacyStudyHours, totalRecordedHours) * 10) / 10,
             quizzesCompleted: attempts.length,
             flashcardsStudied,
             averageScore,
@@ -1807,13 +1948,20 @@ Rules:
           activityDates: activities.map((a) => a.time),
           weakTopicDetails,
           trends: {
-            studyHours: days.map((day) => ({
-              day: dayLabel(day),
-              value:
+            studyHours: days.map((day) => {
+              const key = toLocalDateKey(day);
+              const recordedHours = key
+                ? Math.round(((recordedStudyTimeMap[key] ?? 0) / 3600) * 10) / 10
+                : 0;
+              const legacyHours =
                 Math.round(
                   activities.filter((a) => sameDay(day, new Date(a.time))).length * 0.4 * 10
-                ) / 10,
-            })),
+                ) / 10;
+              return {
+                day: dayLabel(day),
+                value: Math.max(legacyHours, recordedHours),
+              };
+            }),
             quizzesCompleted: days.map((day) => ({
               day: dayLabel(day),
               value: attempts.filter((a) => a.takenAt && sameDay(day, new Date(a.takenAt))).length,
@@ -1839,13 +1987,17 @@ Rules:
               day: dayLabel(day),
               value: activities.filter((a) => sameDay(day, new Date(a.time))).length,
             })),
-            studyTime: days.map((day) => ({
-              day: dayLabel(day),
-              value:
-                Math.round(
-                  activities.filter((a) => sameDay(day, new Date(a.time))).length * 25
-                ),
-            })),
+            studyTime: days.map((day) => {
+              const key = toLocalDateKey(day);
+              const recordedMins = key ? Math.round((recordedStudyTimeMap[key] ?? 0) / 60) : 0;
+              const legacyMins = Math.round(
+                activities.filter((a) => sameDay(day, new Date(a.time))).length * 25
+              );
+              return {
+                day: dayLabel(day),
+                value: Math.max(legacyMins, recordedMins),
+              };
+            }),
           },
           overviewBreakdown: [
             { name: "Notes", value: notes.length, color: "#8b5cf6" },

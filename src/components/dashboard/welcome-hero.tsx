@@ -50,7 +50,7 @@ export function WelcomeHero({
       <GlassCard className="glass-stage relative overflow-hidden p-4 sm:p-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full opacity-55 blur-3xl"
+          className="pointer-events-none absolute right-0 top-0 h-56 w-56 rounded-full opacity-45 blur-3xl"
           style={{ background: "var(--orb-1)" }}
         />
         <div className="relative z-10 flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">

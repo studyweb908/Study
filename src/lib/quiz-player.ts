@@ -68,3 +68,46 @@ export function formatQuestionTypeLabel(
       return "Question";
   }
 }
+
+export type QuizComboState = {
+  currentStreak: number;
+  bestStreak: number;
+  isMilestone: boolean;
+  milestoneCount: number | null;
+  label: string | null;
+};
+
+/**
+ * Evaluates consecutive correct answers from an ordered sequence of checked results.
+ * Highlights 5-in-a-row milestones (5, 10, 15, ...) inspired by Shots 1601022019.
+ */
+export function evaluateQuizComboSequence(
+  orderedCorrectness: readonly boolean[]
+): QuizComboState {
+  let currentStreak = 0;
+  let bestStreak = 0;
+
+  for (const ok of orderedCorrectness) {
+    if (ok) {
+      currentStreak += 1;
+      if (currentStreak > bestStreak) {
+        bestStreak = currentStreak;
+      }
+    } else {
+      currentStreak = 0;
+    }
+  }
+
+  const isMilestone = currentStreak >= 5 && currentStreak % 5 === 0;
+  const milestoneCount = isMilestone ? currentStreak : null;
+  const label =
+    currentStreak >= 2 ? `${currentStreak} in a row` : null;
+
+  return {
+    currentStreak,
+    bestStreak,
+    isMilestone,
+    milestoneCount,
+    label,
+  };
+}

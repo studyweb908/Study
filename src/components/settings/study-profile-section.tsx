@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   BookOpen,
@@ -37,6 +38,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export function StudyProfileSection() {
+  const prefersReduced = useReducedMotion();
   const { user, setUser } = useAuth();
   const profile = user?.preferences?.studyProfile;
 
@@ -181,6 +183,10 @@ export function StudyProfileSection() {
       ]
     : [];
 
+  const completedProfileCount = profileFields.filter(
+    (item) => Boolean(item.value && item.value.trim())
+  ).length;
+
   return (
     <section
       data-testid="study-profile-section"
@@ -190,9 +196,17 @@ export function StudyProfileSection() {
         <div className="flex items-start gap-2">
           <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]" />
           <div>
-            <h3 className="text-sm font-semibold text-foreground">
-              Student Study Profile
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground">
+                Student Study Profile
+              </h3>
+              {profile ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Check className="h-3 w-3" strokeWidth={2.6} />
+                  {completedProfileCount}/{profileFields.length} set
+                </span>
+              ) : null}
+            </div>
             <p className="mt-0.5 text-xs text-muted">
               Your background, location, current studies, challenges, and AI preferences.
             </p>
@@ -233,8 +247,14 @@ export function StudyProfileSection() {
         </div>
       ) : null}
 
+      <AnimatePresence mode="wait" initial={false}>
       {editing ? (
-        <form
+        <motion.form
+          key="study-profile-form"
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           onSubmit={handleSave}
           noValidate
           data-testid="study-profile-edit-form"
@@ -579,26 +599,39 @@ export function StudyProfileSection() {
               )}
             </Button>
           </div>
-        </form>
+        </motion.form>
       ) : profile ? (
-        <div
+        <motion.div
+          key="study-profile-summary"
+          initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={prefersReduced ? undefined : { opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           data-testid="study-profile-summary"
           className="grid gap-3 sm:grid-cols-2"
         >
           {profileFields.map((item) => {
             const Icon = item.icon;
+            const hasVal = Boolean(item.value && item.value.trim());
             return (
               <div
                 key={item.id}
                 data-testid={`study-profile-item-${item.id}`}
                 className={cn(
-                  "rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-3",
+                  "rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-3 transition-colors hover:border-[var(--section-border)]",
                   item.wide && "sm:col-span-2"
                 )}
               >
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                  <span>{item.label}</span>
+                <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-muted">
+                  <span className="flex items-center gap-1.5">
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                    <span>{item.label}</span>
+                  </span>
+                  {hasVal ? (
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                    </span>
+                  ) : null}
                 </div>
                 <p className="mt-1 break-words text-sm font-medium text-foreground">
                   {item.value}
@@ -606,14 +639,20 @@ export function StudyProfileSection() {
               </div>
             );
           })}
-        </div>
+        </motion.div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 p-4 text-xs leading-relaxed text-muted">
+        <motion.div
+          key="study-profile-empty"
+          initial={prefersReduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="rounded-2xl border border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 p-4 text-xs leading-relaxed text-muted"
+        >
           You haven&apos;t added your study profile answers yet. Click{" "}
           <span className="font-semibold text-foreground">Add study profile</span>{" "}
           above to share your school, location, study goals, and preferred tools.
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </section>
   );
 }

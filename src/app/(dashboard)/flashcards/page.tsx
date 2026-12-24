@@ -23,7 +23,11 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { ProgressRing } from "@/components/charts/lazy-charts";
+import {
+  CircularMilestoneRing,
+  FannedRecapEmblem,
+  StaggeredRecapStatsGrid,
+} from "@/components/ui/circular-milestone-ring";
 import { FlashcardFlipCard } from "@/components/flashcards/flashcard-flip-card";
 import {
   aiApi,
@@ -79,6 +83,8 @@ export default function FlashcardsPage() {
   const [dueDirection, setDueDirection] = useState(1);
   const [dueFlipped, setDueFlipped] = useState(false);
   const [ratingLoading, setRatingLoading] = useState(false);
+  const [sessionReviewed, setSessionReviewed] = useState(0);
+  const [sessionKnown, setSessionKnown] = useState(0);
   const [drillingQuizId, setDrillingQuizId] = useState<string | null>(null);
 
   const [workspaceId, setWorkspaceId] = useState("");
@@ -239,6 +245,10 @@ export default function FlashcardsPage() {
         activeDueCard.id,
         rating
       );
+      setSessionReviewed((c) => c + 1);
+      if (rating === "known") {
+        setSessionKnown((c) => c + 1);
+      }
       setDueFlipped(false);
       await refreshQueue();
       if (rating === "difficult" && dueCards.length > 1) {
@@ -329,7 +339,7 @@ export default function FlashcardsPage() {
         />
       }
     >
-      <div className="space-y-3 pb-2">
+      <div className="mx-auto w-full max-w-[1600px] space-y-3 pb-2">
         <GlassCard className="p-3 sm:p-4">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -414,8 +424,8 @@ export default function FlashcardsPage() {
           </div>
         ) : null}
 
-        <div className="grid min-w-0 gap-5 lg:grid-cols-3 lg:items-start">
-          <div className="flex min-w-0 flex-col items-center gap-4 lg:col-span-2">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:items-start">
+          <div className="flex min-w-0 flex-col items-center gap-4 lg:col-span-8">
             {viewMode === "due" ? (
               activeDueCard ? (
                 <>
@@ -549,21 +559,90 @@ export default function FlashcardsPage() {
                   data-testid="due-queue-empty"
                   className="flex min-h-[240px] w-full flex-col items-center justify-center p-5 text-center sm:min-h-[300px]"
                 >
-                  <CheckCircle2 className="h-9 w-9 text-emerald-600 dark:text-emerald-400" />
-                  <h2 className="mt-2.5 text-sm font-semibold text-foreground sm:text-base">
-                    {loading
-                      ? "Loading your spaced-repetition queue…"
-                      : queue && queue.totalCards > 0
-                        ? "All caught up for today!"
-                        : "No workspace flashcards queued yet"}
-                  </h2>
-                  <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
-                    {queue && queue.upcomingCount > 0
-                      ? `${queue.upcomingCount} scheduled ${
-                          queue.upcomingCount === 1 ? "card" : "cards"
-                        } waiting for later review. Next due: ${formatNextDueLabel(queue.nextDueAt)}.`
-                      : "Generate a Study Pack from any workspace material or create flashcards to start your daily SM-2 queue."}
-                  </p>
+                  {sessionReviewed > 0 ? (
+                    <div className="flex w-full max-w-md flex-col items-center">
+                      <FannedRecapEmblem className="mb-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Queue Complete
+                        </span>
+                      </FannedRecapEmblem>
+                      <CircularMilestoneRing
+                        value={100}
+                        centerLabel="Due Cleared"
+                        ringColor="var(--success)"
+                        thresholds={[25, 50, 75, 100]}
+                        size="md"
+                        className="my-3"
+                      />
+                      <h2 className="text-sm font-semibold text-foreground sm:text-base">
+                        All caught up for today!
+                      </h2>
+                      <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
+                        {queue && queue.upcomingCount > 0
+                          ? `${queue.upcomingCount} scheduled ${
+                              queue.upcomingCount === 1 ? "card" : "cards"
+                            } waiting for later review. Next due: ${formatNextDueLabel(queue.nextDueAt)}.`
+                          : "Your active spaced-repetition queue is clear."}
+                      </p>
+                      <StaggeredRecapStatsGrid
+                        className="mt-4"
+                        items={[
+                          {
+                            id: "reviewed",
+                            label: "Reviewed",
+                            value: sessionReviewed,
+                            icon: <Layers className="h-4 w-4 text-[var(--primary)]" />,
+                            cardClassName:
+                              "border-[var(--panel-border)] bg-[var(--panel-subtle)]",
+                            valueClassName: "text-foreground",
+                            labelClassName: "text-muted",
+                          },
+                          {
+                            id: "known",
+                            label: "Known",
+                            value: sessionKnown,
+                            icon: (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                            ),
+                            cardClassName:
+                              "border-emerald-500/25 bg-emerald-500/10",
+                            valueClassName: "text-foreground",
+                            labelClassName: "text-emerald-700 dark:text-emerald-300",
+                          },
+                          {
+                            id: "scheduled",
+                            label: "Scheduled",
+                            value: queue?.upcomingCount ?? 0,
+                            icon: (
+                              <CalendarClock className="h-4 w-4 text-sky-600 dark:text-sky-300" />
+                            ),
+                            cardClassName: "border-sky-500/25 bg-sky-500/10",
+                            valueClassName: "text-foreground",
+                            labelClassName: "text-sky-700 dark:text-sky-300",
+                          },
+                        ]}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-9 w-9 text-emerald-600 dark:text-emerald-400" />
+                      <h2 className="mt-2.5 text-sm font-semibold text-foreground sm:text-base">
+                        {loading
+                          ? "Loading your spaced-repetition queue…"
+                          : queue && queue.totalCards > 0
+                            ? "All caught up for today!"
+                            : "No workspace flashcards queued yet"}
+                      </h2>
+                      <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
+                        {queue && queue.upcomingCount > 0
+                          ? `${queue.upcomingCount} scheduled ${
+                              queue.upcomingCount === 1 ? "card" : "cards"
+                            } waiting for later review. Next due: ${formatNextDueLabel(queue.nextDueAt)}.`
+                          : "Generate a Study Pack from any workspace material or create flashcards to start your daily SM-2 queue."}
+                      </p>
+                    </>
+                  )}
                   <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
                     {sets.length > 0 ? (
                       <Button
@@ -674,8 +753,8 @@ export default function FlashcardsPage() {
             )}
           </div>
 
-          <div className="min-w-0 space-y-3">
-            <GlassCard className="min-w-0 p-3.5 sm:p-4">
+          <div className="min-w-0 space-y-3 lg:col-span-4">
+            <GlassCard className="min-w-0 h-full p-3.5 sm:p-4">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <h2 className="text-xs font-semibold text-foreground sm:text-sm">
                   Spaced-Repetition Status
@@ -707,7 +786,7 @@ export default function FlashcardsPage() {
             </GlassCard>
 
             {weakTopics.length > 0 ? (
-              <GlassCard className="min-w-0 p-5" data-testid="flashcards-weak-topics-panel">
+              <GlassCard className="min-w-0 h-full p-5" data-testid="flashcards-weak-topics-panel">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Target className="h-4 w-4 text-[var(--primary)]" />
@@ -778,7 +857,7 @@ export default function FlashcardsPage() {
               </GlassCard>
             ) : null}
 
-            <GlassCard className="min-w-0 p-5">
+            <GlassCard className="min-w-0 h-full p-5">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Decks</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">
@@ -830,7 +909,7 @@ export default function FlashcardsPage() {
               )}
             </GlassCard>
 
-            <GlassCard className="p-5">
+            <GlassCard className="min-w-0 h-full p-5">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Session progress</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">
@@ -844,7 +923,9 @@ export default function FlashcardsPage() {
                 </span>
               </div>
               <div className="flex justify-center">
-                <ProgressRing
+                <CircularMilestoneRing
+                  size="md"
+                  thresholds={[25, 50, 75, 100]}
                   value={
                     viewMode === "due"
                       ? dueCards.length
@@ -854,7 +935,7 @@ export default function FlashcardsPage() {
                         ? Math.round(((index + 1) / cards.length) * 100)
                         : 0
                   }
-                  label={viewMode === "due" ? "Due Queue" : "Reviewed"}
+                  centerLabel={viewMode === "due" ? "Due Queue" : "Reviewed"}
                 />
               </div>
             </GlassCard>

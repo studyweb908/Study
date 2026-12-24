@@ -44,16 +44,16 @@ export function PageShell({
   return (
     <div
       className={cn(
-        "flex h-full min-h-0 w-full flex-col",
+        "flex h-full min-h-0 w-full min-w-0 flex-col",
         !scrollBody && "pb-[calc(3.6rem+env(safe-area-inset-bottom))] md:pb-0",
         className
       )}
     >
       <div
         className={cn(
-          "min-h-0 w-full flex-1",
+          "min-h-0 w-full min-w-0 flex-1",
           scrollBody
-            ? "scrollbar-thin overflow-y-auto overscroll-contain"
+            ? "scrollbar-thin overflow-x-hidden overflow-y-auto overscroll-contain"
             : "flex flex-col overflow-hidden",
           inset && "px-2.5 py-2 sm:px-5 sm:py-3.5",
           bodyClassName,

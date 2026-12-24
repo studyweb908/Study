@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Award,
   CheckCircle2,
   ClipboardCheck,
+  Flame,
   RotateCcw,
   Share2,
   Sparkles,
@@ -14,8 +15,14 @@ import {
   TrendingUp,
   X,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { QuizShareModal } from "@/components/quizzes/quiz-share-modal";
+import {
+  CircularMilestoneRing,
+  FannedRecapEmblem,
+  StaggeredRecapStatsGrid,
+} from "@/components/ui/circular-milestone-ring";
 import {
   evaluateQuizPerformance,
   type QuizResultEntry,
@@ -26,6 +33,7 @@ type QuizPerformanceOverlayProps = {
   quizTitle: string;
   score: number;
   results: QuizResultEntry[];
+  bestStreak?: number;
   takenAt?: string | Date | null;
   onReviewAnswers: () => void;
   onRetake: () => void;
@@ -41,19 +49,18 @@ const CONFETTI_COLORS = [
   "#a855f7",
 ];
 
-const RING_RADIUS = 72;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
-
 export function QuizPerformanceOverlay({
   open,
   quizTitle,
   score,
   results,
+  bestStreak,
   takenAt,
   onReviewAnswers,
   onRetake,
   onClose,
 }: QuizPerformanceOverlayProps) {
+  const prefersReduced = useReducedMotion();
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [displayScore, setDisplayScore] = useState(0);
   const [shareOpen, setShareOpen] = useState(false);
@@ -87,8 +94,13 @@ export function QuizPerformanceOverlay({
       return;
     }
 
+    if (prefersReduced) {
+      setDisplayScore(summary.score);
+      return;
+    }
+
     let rafId = 0;
-    const duration = 450;
+    const duration = 680;
     const start = performance.now();
     const target = summary.score;
 
@@ -103,7 +115,7 @@ export function QuizPerformanceOverlay({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [open, summary.score]);
+  }, [open, summary.score, prefersReduced]);
 
   useEffect(() => {
     if (!open || shareOpen) return;
@@ -116,8 +128,75 @@ export function QuizPerformanceOverlay({
 
   if (typeof document === "undefined") return null;
 
-  const strokeOffset =
-    RING_CIRCUMFERENCE - (RING_CIRCUMFERENCE * summary.score) / 100;
+  const recapStatItems = [
+    {
+      id: "correct",
+      label: "Correct",
+      value: summary.correctCount,
+      icon: <CheckCircle2 className="h-4 w-4 text-emerald-400" />,
+      cardClassName: "border-emerald-400/20 bg-emerald-500/10",
+      valueClassName: "text-white",
+      labelClassName: "text-emerald-300",
+    },
+    {
+      id: "partial",
+      label: "Partial",
+      value: summary.partialCount,
+      icon: <Target className="h-4 w-4 text-amber-400" />,
+      cardClassName: "border-amber-400/20 bg-amber-500/10",
+      valueClassName: "text-white",
+      labelClassName: "text-amber-300",
+    },
+    {
+      id: "review",
+      label: "Needs Review",
+      value: summary.incorrectCount,
+      icon: <XCircle className="h-4 w-4 text-rose-400" />,
+      cardClassName: "border-rose-400/20 bg-rose-500/10",
+      valueClassName: "text-white",
+      labelClassName: "text-rose-300",
+    },
+    {
+      id: "questions",
+      label: "Questions",
+      value: summary.totalQuestions,
+      icon: <ClipboardCheck className="h-4 w-4 text-sky-400" />,
+      cardClassName: "border-sky-400/20 bg-sky-500/10",
+      valueClassName: "text-white",
+      labelClassName: "text-sky-300",
+    },
+    {
+      id: "streak",
+      label: bestStreak && bestStreak >= 2 ? "Best Streak" : "Accuracy",
+      value:
+        bestStreak && bestStreak >= 2 ? `${bestStreak}x` : `${summary.score}%`,
+      icon:
+        bestStreak && bestStreak >= 2 ? (
+          <Zap className="h-4 w-4 text-amber-300" />
+        ) : (
+          <TrendingUp className="h-4 w-4 text-indigo-300" />
+        ),
+      cardClassName: "border-indigo-400/20 bg-indigo-500/10",
+      valueClassName: "text-white",
+      labelClassName: "text-indigo-200",
+    },
+    {
+      id: "mastery",
+      label: "Standing",
+      value:
+        summary.tier === "mastery"
+          ? "Mastery"
+          : summary.tier === "strong"
+            ? "Strong"
+            : summary.tier === "progressing"
+              ? "Steady"
+              : "Practice",
+      icon: <Flame className="h-4 w-4 text-orange-300" />,
+      cardClassName: "border-white/15 bg-white/5",
+      valueClassName: "text-white",
+      labelClassName: "text-slate-300",
+    },
+  ];
 
   return createPortal(
     <AnimatePresence>
@@ -192,65 +271,42 @@ export function QuizPerformanceOverlay({
             </button>
 
             <div className="flex flex-col items-center text-center">
-              <motion.span
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${summary.accentBg} ${summary.accentText}`}
-              >
-                {summary.tier === "mastery" ? (
-                  <Award className="h-3.5 w-3.5" />
-                ) : summary.tier === "strong" ? (
-                  <Sparkles className="h-3.5 w-3.5" />
-                ) : summary.tier === "progressing" ? (
-                  <TrendingUp className="h-3.5 w-3.5" />
-                ) : (
-                  <Target className="h-3.5 w-3.5" />
-                )}
-                {summary.badge}
-              </motion.span>
+              <FannedRecapEmblem surface="dark" className="mb-1">
+                <motion.span
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.1 }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold uppercase tracking-wider shadow-sm ${summary.accentBg} ${summary.accentText}`}
+                >
+                  {summary.tier === "mastery" ? (
+                    <Award className="h-3.5 w-3.5" />
+                  ) : summary.tier === "strong" ? (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  ) : summary.tier === "progressing" ? (
+                    <TrendingUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <Target className="h-3.5 w-3.5" />
+                  )}
+                  {summary.badge}
+                </motion.span>
+              </FannedRecapEmblem>
 
               <p className="mt-2 max-w-md truncate text-xs font-medium text-slate-400">
                 {quizTitle}
               </p>
 
-              {/* Animated SVG circular gauge */}
-              <div className="relative my-5 flex h-44 w-44 items-center justify-center">
-                <svg className="h-44 w-44 -rotate-90" viewBox="0 0 180 180">
-                  <circle
-                    cx="90"
-                    cy="90"
-                    r={RING_RADIUS}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.12)"
-                    strokeWidth="12"
-                  />
-                  <motion.circle
-                    cx="90"
-                    cy="90"
-                    r={RING_RADIUS}
-                    fill="none"
-                    stroke={summary.ringColor}
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                    strokeDasharray={RING_CIRCUMFERENCE}
-                    initial={{ strokeDashoffset: RING_CIRCUMFERENCE }}
-                    animate={{ strokeDashoffset: strokeOffset }}
-                    transition={{ duration: 0.95, ease: "easeOut" }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span
-                    data-testid="quiz-performance-score"
-                    className="text-4xl font-extrabold tracking-tight text-white"
-                  >
-                    {displayScore}%
-                  </span>
-                  <span className="mt-0.5 text-xs font-medium text-slate-400">
-                    {summary.correctCount} / {summary.totalQuestions} correct
-                  </span>
-                </div>
-              </div>
+              {/* Animated SVG circular gauge with milestone markers */}
+              <CircularMilestoneRing
+                value={summary.score}
+                displayValue={displayScore}
+                centerLabel={`${summary.correctCount} / ${summary.totalQuestions} correct`}
+                ringColor={summary.ringColor}
+                thresholds={[50, 75, 90]}
+                size="lg"
+                surface="dark"
+                scoreTestId="quiz-performance-score"
+                className="my-5"
+              />
 
               <motion.h2
                 initial={{ opacity: 0, y: 10 }}
@@ -269,29 +325,8 @@ export function QuizPerformanceOverlay({
                 {summary.subtitle}
               </motion.p>
 
-              {/* Breakdown metrics */}
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.12, duration: 0.2 }}
-                className="mt-6 grid w-full grid-cols-3 gap-2 sm:gap-3"
-              >
-                <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-center sm:p-3">
-                  <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-400" />
-                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.correctCount}</p>
-                  <p className="text-[11px] font-medium leading-tight text-emerald-300">Correct</p>
-                </div>
-                <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 p-2.5 text-center sm:p-3">
-                  <Target className="mx-auto h-4 w-4 text-amber-400" />
-                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.partialCount}</p>
-                  <p className="text-[11px] font-medium leading-tight text-amber-300">Partial</p>
-                </div>
-                <div className="rounded-2xl border border-rose-400/20 bg-rose-500/10 p-2.5 text-center sm:p-3">
-                  <XCircle className="mx-auto h-4 w-4 text-rose-400" />
-                  <p className="mt-1 text-lg font-bold text-white sm:text-xl">{summary.incorrectCount}</p>
-                  <p className="text-[11px] font-medium leading-tight text-rose-300">Needs Review</p>
-                </div>
-              </motion.div>
+              {/* Staggered spring stat recap cards */}
+              <StaggeredRecapStatsGrid items={recapStatItems} className="mt-6" />
 
               {/* Actions */}
               <motion.div
