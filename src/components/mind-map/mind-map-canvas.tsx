@@ -19,6 +19,7 @@ import type { MindMapRecord } from "@/lib/api";
 import {
   buildRichMindMapTree,
   computeNotebookLmLayout,
+  computeStageFitScale,
   formatMindMapMarkdownOutline,
   getDefaultCollapsedNodeIds,
   type MindMapTreeNode,
@@ -206,9 +207,7 @@ export function MindMapCanvas({
   }
 
   const { placed, edges, width, height } = layout;
-  const baseFit = compact
-    ? Math.min(1, 300 / width, 124 / height)
-    : Math.min(1.05, Math.max(0.45, Math.min((stageSize.w - 32) / width, (stageSize.h - 48) / height)));
+  const baseFit = computeStageFitScale(stageSize.w, stageSize.h, width, height, compact);
   const stageScale = baseFit * (compact ? 1 : zoom);
   const hasCollapsibleNodes = placed.some((p) => p.childCount > 0 && p.depth >= 1);
 
@@ -218,8 +217,8 @@ export function MindMapCanvas({
         ref={stageRef}
         data-testid={compact ? undefined : "mindmap-interactive-stage"}
         className={cn(
-          "relative min-h-0 overflow-hidden rounded-2xl",
-          compact ? "h-[140px] bg-transparent" : "flex-1 touch-none bg-[var(--canvas-bg)]"
+          "relative min-h-0 overflow-hidden rounded-xl sm:rounded-2xl",
+          compact ? "h-[132px] bg-transparent" : "flex-1 touch-none bg-[var(--canvas-bg)]"
         )}
         onPointerDown={(e) => {
           if (compact) return;
@@ -243,17 +242,17 @@ export function MindMapCanvas({
         }}
       >
         {!compact && !hideToolbar ? (
-          <div className="glass-panel absolute right-2.5 top-2.5 z-30 flex flex-wrap items-center gap-0.5 rounded-xl p-1 sm:right-3 sm:top-3">
+          <div className="glass-panel absolute right-2 top-2 z-30 flex flex-wrap items-center gap-0.5 rounded-lg p-0.5 sm:right-3 sm:top-3 sm:rounded-xl sm:p-1">
             {[
               {
                 icon: ZoomIn,
                 label: "Zoom in",
-                onClick: () => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2))),
+                onClick: () => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2))),
               },
               {
                 icon: ZoomOut,
                 label: "Zoom out",
-                onClick: () => setZoom((z) => Math.max(0.65, +(z - 0.15).toFixed(2))),
+                onClick: () => setZoom((z) => Math.max(0.55, +(z - 0.15).toFixed(2))),
               },
               { icon: Focus, label: "Fit view", onClick: fitView },
               ...(hasCollapsibleNodes
@@ -297,11 +296,14 @@ export function MindMapCanvas({
                   onClick();
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
+                className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-md text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7 sm:rounded-lg"
               >
-                <Icon className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                <Icon className="h-3.5 w-3.5" />
               </button>
             ))}
+            <span className="hidden px-1.5 font-mono text-[10px] tabular-nums text-muted sm:inline">
+              {Math.round(zoom * 100)}%
+            </span>
           </div>
         ) : null}
 

@@ -60,7 +60,7 @@ export function FlashcardFlipCard({
         }
         onClick={onFlip}
         onKeyDown={handleKeyDown}
-        className="flashcard-scene group relative h-[270px] w-full min-w-0 cursor-pointer touch-manipulation rounded-[28px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[360px]"
+        className="flashcard-scene group relative h-[215px] w-full min-w-0 cursor-pointer touch-manipulation rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[310px] sm:rounded-[26px]"
       >
         <div
           data-flipped={flipped ? "true" : "false"}
@@ -69,13 +69,13 @@ export function FlashcardFlipCard({
           <div
             aria-hidden={flipped}
             className={cn(
-              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-[28px] p-4 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:p-8",
+              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-2xl p-3.5 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:rounded-[26px] sm:p-6",
               flipped ? "pointer-events-none" : "pointer-events-auto"
             )}
           >
-            <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-muted">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted sm:text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-foreground sm:text-[11px]">
                   Question
                 </span>
                 {deckName ? (
@@ -92,19 +92,19 @@ export function FlashcardFlipCard({
               </span>
             </div>
 
-            <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-4 text-center scrollbar-thin sm:px-2">
-              <h2 className="max-w-xl text-balance break-words text-lg font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-2xl">
+            <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-2.5 text-center scrollbar-thin sm:px-2 sm:py-4">
+              <h2 className="max-w-xl text-balance break-words text-base font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-xl">
                 {question}
               </h2>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3.5 text-xs text-muted sm:pt-4">
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-2.5 text-[11px] text-muted sm:pt-3 sm:text-xs">
               <span className="truncate">
                 <span className="sm:hidden">Tap card to flip</span>
                 <span className="hidden sm:inline">Click card or press Space to flip</span>
               </span>
-              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-foreground transition-transform duration-200 group-hover:translate-x-0.5">
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-foreground transition-transform duration-200 group-hover:translate-x-0.5">
+                <RotateCw className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 Reveal answer
               </span>
             </div>
@@ -113,13 +113,13 @@ export function FlashcardFlipCard({
           <div
             aria-hidden={!flipped}
             className={cn(
-              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-[28px] border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-4 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:p-8",
+              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-3.5 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:rounded-[26px] sm:p-6",
               flipped ? "pointer-events-auto" : "pointer-events-none"
             )}
           >
-            <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-muted">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted sm:text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-foreground sm:text-[11px]">
                   Answer
                 </span>
                 {deckName ? (
@@ -136,19 +136,19 @@ export function FlashcardFlipCard({
               </span>
             </div>
 
-            <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-4 text-center scrollbar-thin sm:px-2">
-              <p className="max-w-xl text-balance break-words text-base font-medium leading-relaxed text-foreground [overflow-wrap:anywhere] sm:text-xl">
+            <div className="my-auto flex flex-col items-center justify-center overflow-y-auto px-1 py-2.5 text-center scrollbar-thin sm:px-2 sm:py-4">
+              <p className="max-w-xl text-balance break-words text-sm font-medium leading-relaxed text-foreground [overflow-wrap:anywhere] sm:text-lg">
                 {answer}
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-3.5 text-xs text-muted sm:pt-4">
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-2.5 text-[11px] text-muted sm:pt-3 sm:text-xs">
               <span className="truncate">
                 <span className="sm:hidden">Tap to show question</span>
                 <span className="hidden sm:inline">Click card to return to question</span>
               </span>
-              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-foreground transition-transform duration-200 group-hover:-translate-x-0.5">
-                <RotateCw className="h-3.5 w-3.5 -scale-x-100" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-foreground transition-transform duration-200 group-hover:-translate-x-0.5">
+                <RotateCw className="h-3 w-3 -scale-x-100 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 Show question
               </span>
             </div>

@@ -466,6 +466,38 @@ export function computeNotebookLmLayout(
   return { placed, edges, width, height };
 }
 
+export function computeStageFitScale(
+  stageWidth: number,
+  stageHeight: number,
+  contentWidth: number,
+  contentHeight: number,
+  compact = false
+): number {
+  if (
+    !Number.isFinite(stageWidth) ||
+    !Number.isFinite(stageHeight) ||
+    !Number.isFinite(contentWidth) ||
+    !Number.isFinite(contentHeight) ||
+    stageWidth <= 0 ||
+    stageHeight <= 0 ||
+    contentWidth <= 0 ||
+    contentHeight <= 0
+  ) {
+    return 1;
+  }
+
+  const horizontalPad = compact ? 20 : 28;
+  const verticalPad = compact ? 16 : 36;
+  const availW = Math.max(80, stageWidth - horizontalPad);
+  const availH = Math.max(80, stageHeight - verticalPad);
+  const raw = Math.min(availW / contentWidth, availH / contentHeight);
+
+  if (compact) {
+    return Math.min(1, Math.max(0.18, raw));
+  }
+  return Math.min(1.05, Math.max(0.24, raw));
+}
+
 export function formatMindMapMarkdownOutline(
   title: string,
   nodes: RawMindMapNodeInput[] | undefined | null

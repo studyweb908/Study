@@ -37,7 +37,7 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
   return (
     <header
       className={cn(
-        "relative z-20 shrink-0 items-center gap-2 border-b border-[var(--panel-divider)] bg-[var(--surface)]/95 px-3 py-2 backdrop-blur-md sm:gap-3 sm:px-6 sm:py-2.5",
+        "relative z-20 shrink-0 items-center gap-2 border-b border-[var(--panel-divider)] bg-[var(--surface)]/95 px-2.5 py-1.5 backdrop-blur-md sm:gap-3 sm:px-5 sm:py-2",
         pageHeader ? "flex" : "flex md:hidden"
       )}
     >
@@ -49,7 +49,7 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
         type="button"
         onClick={onOpenMobileSidebar}
         aria-label="Open navigation menu"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition-colors hover:bg-[var(--panel-hover)] md:hidden"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition-colors hover:bg-[var(--panel-hover)] md:hidden"
       >
         <Menu className="h-4 w-4" />
       </button>
@@ -60,8 +60,8 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
           aria-label="StudyWeb Dashboard"
           className="flex shrink-0 items-center gap-2 md:hidden"
         >
-          <BrandEmblem className="h-8 w-8" />
-          <span className="text-base font-bold tracking-tight text-foreground">
+          <BrandEmblem className="h-7 w-7" />
+          <span className="text-sm font-bold tracking-tight text-foreground">
             StudyWeb
           </span>
         </Link>

@@ -927,12 +927,14 @@ export function WorkspaceOverviewSection({
         {showQuizCustomizer && notes.length > 0 ? (
           <div
             data-testid="workspace-overview-quiz-customizer"
-            className="space-y-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/75 p-4"
+            className="space-y-2.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 p-3 sm:p-3.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--panel-divider)] pb-2.5">
               <div>
-                <h3 className="text-sm font-semibold text-foreground">Customize Practice Quiz</h3>
-                <p className="text-xs text-muted">
+                <h3 className="text-xs font-semibold text-foreground sm:text-sm">
+                  Customize Practice Quiz
+                </h3>
+                <p className="text-[11px] text-muted">
                   Pick difficulty, question count (3–20), and formats like MCQs, Fill in the Blanks, True/False, or Match.
                 </p>
               </div>
@@ -940,9 +942,9 @@ export function WorkspaceOverviewSection({
                 type="button"
                 aria-label="Close quiz customizer"
                 onClick={() => setShowQuizCustomizer(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
 
@@ -957,7 +959,7 @@ export function WorkspaceOverviewSection({
               testIdPrefix="overview-quiz-options"
             />
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-2.5">
               <Button
                 type="button"
                 size="sm"

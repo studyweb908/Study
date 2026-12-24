@@ -12,9 +12,11 @@ import type { WorkspaceFlashcardDeck } from "./workspace-types";
 
 const NOW = new Date("2026-12-18T12:00:00.000Z");
 
-test("isUpperStudyGroupBoundary marks Voice Tutor as the cutoff for the upper study section", () => {
+test("isUpperStudyGroupBoundary marks Voice Tutor as the cutoff with Mind Maps inside the upper study section", () => {
   const cutoffIndex = mainNav.findIndex((item) => isUpperStudyGroupBoundary(item.href));
-  assert.equal(cutoffIndex, 6);
+  const mindMapsIndex = mainNav.findIndex((item) => item.href === "/mind-maps");
+  assert.equal(cutoffIndex, 7);
+  assert.ok(mindMapsIndex >= 0 && mindMapsIndex < cutoffIndex);
   assert.equal(mainNav[cutoffIndex]?.href, "/voice-tutor");
   assert.equal(isUpperStudyGroupBoundary("/dashboard"), false);
   assert.equal(isUpperStudyGroupBoundary("/planner"), false);

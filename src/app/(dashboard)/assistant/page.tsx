@@ -530,17 +530,17 @@ function AssistantPageContent() {
 
           <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
             <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
-              <div className="flex shrink-0 flex-col gap-2.5 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3">
-                <div className="flex w-full min-w-0 items-center gap-2.5 sm:flex-1">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
-                    <FolderKanban className="h-4 w-4" />
+              <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-2.5">
+                <div className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
+                    <FolderKanban className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-muted">
                       Workspace context
                     </p>
                     {workspaces.length === 0 ? (
-                      <p className="truncate text-sm text-muted">
+                      <p className="truncate text-xs text-muted sm:text-sm">
                         No workspaces yet —{" "}
                         <Link
                           href="/workspace"
@@ -556,6 +556,7 @@ function AssistantPageContent() {
                         value={workspaceId}
                         onChange={onWorkspaceChange}
                         placeholder="General study mode (no workspace)"
+                        triggerClassName="h-8 sm:h-9"
                         className="mt-0.5 sm:max-w-sm"
                         testId="assistant-workspace-select"
                       />
@@ -580,7 +581,7 @@ function AssistantPageContent() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    className="h-10 gap-1.5 px-3 text-xs sm:h-8 sm:px-2.5"
+                    className="h-8 gap-1 px-2.5 text-xs"
                     disabled={!canQuizMe}
                     onClick={() => void handleQuizFromChat()}
                     title={
@@ -603,7 +604,7 @@ function AssistantPageContent() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-10 gap-1.5 px-2.5 text-xs text-muted hover:text-foreground sm:h-8"
+                    className="h-8 gap-1 px-2 text-xs text-muted hover:text-foreground"
                     aria-label={soundEnabled ? "Mute answer sound" : "Enable answer sound"}
                     aria-pressed={soundEnabled}
                     title={soundEnabled ? "Answer sound on" : "Answer sound muted"}
@@ -621,12 +622,12 @@ function AssistantPageContent() {
                     )}
                     <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
                   </Button>
-                  <div className="flex items-center gap-1.5 lg:hidden">
+                  <div className="flex items-center gap-1 lg:hidden">
                     <Button
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="h-10 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
+                      className="h-8 gap-1 px-2.5 text-xs"
                       onClick={() => setMobileHistoryOpen((v) => !v)}
                       aria-expanded={mobileHistoryOpen}
                     >
@@ -637,7 +638,7 @@ function AssistantPageContent() {
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="h-10 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
+                      className="h-8 gap-1 px-2.5 text-xs"
                       onClick={startNewChat}
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -703,7 +704,7 @@ function AssistantPageContent() {
 
               <div
                 ref={scrollRef}
-                className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-6"
+                className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:space-y-5 sm:px-6 sm:py-5"
               >
                 {messages.map((m, i) => (
                   <motion.div
@@ -712,21 +713,21 @@ function AssistantPageContent() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className={cn(
-                      "flex gap-2.5 sm:gap-3.5",
+                      "flex gap-2 sm:gap-3",
                       m.role === "user" ? "justify-end" : "justify-start"
                     )}
                   >
                     {m.role === "assistant" ? (
-                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm">
-                        <Bot className="h-4 w-4" />
+                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground shadow-sm sm:h-8 sm:w-8 sm:rounded-xl">
+                        <Bot className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                       </div>
                     ) : null}
                     <div
                       className={cn(
-                        "min-w-0 max-w-[calc(100%-2.75rem)] sm:max-w-[min(100%,720px)]",
+                        "min-w-0 max-w-[calc(100%-2.25rem)] sm:max-w-[min(100%,720px)]",
                         m.role === "user"
-                          ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-3.5 py-2.5 text-sm font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-3"
-                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 backdrop-blur-md sm:px-4"
+                          ? "rounded-2xl rounded-tr-sm bg-[var(--primary)] px-3 py-2 text-[13px] font-medium text-[var(--primary-fg)] shadow-sm sm:px-4 sm:py-2.5 sm:text-sm"
+                          : "flex-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2 text-[13px] backdrop-blur-md sm:px-4 sm:py-3 sm:text-sm"
                       )}
                     >
                       {m.role === "user" ? (
@@ -734,11 +735,11 @@ function AssistantPageContent() {
                           {m.content}
                         </p>
                       ) : (
-                        <div className="space-y-3">
+                        <div className="space-y-2.5">
                           <ChatMarkdown content={m.content} />
                           {m.sources && m.sources.length > 0 ? (
-                            <div className="border-t border-[var(--panel-divider)] pt-2.5">
-                              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                            <div className="border-t border-[var(--panel-divider)] pt-2">
+                              <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.1em] text-muted sm:text-[11px]">
                                 <BookOpen className="h-3 w-3" />
                                 Referenced from your workspace materials
                               </p>
@@ -746,10 +747,10 @@ function AssistantPageContent() {
                                 {m.sources.map((src, idx) => (
                                   <div
                                     key={`${src.title}-${idx}`}
-                                    className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-3 py-2 text-xs"
+                                    className="rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/65 px-2.5 py-1.5 text-xs sm:px-3 sm:py-2"
                                   >
                                     <p className="font-medium text-foreground">{src.title}</p>
-                                    <p className="mt-0.5 line-clamp-3 leading-relaxed text-muted">
+                                    <p className="mt-0.5 line-clamp-2 leading-relaxed text-muted sm:line-clamp-3">
                                       {src.excerpt}
                                     </p>
                                   </div>
@@ -767,17 +768,17 @@ function AssistantPageContent() {
                 ))}
 
                 {isFreshConversation && !pending ? (
-                  <div className="mx-auto max-w-2xl pt-2">
-                    <p className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  <div className="mx-auto max-w-2xl pt-1">
+                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
                       Suggested starting points
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="grid gap-1.5 sm:grid-cols-3 sm:gap-2">
                       {STARTER_PROMPTS.map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => void sendMessage(prompt)}
-                          className="glass-interactive rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-3 text-left text-xs leading-relaxed text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                          className="glass-interactive rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-2 text-left text-xs leading-snug text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground sm:rounded-2xl sm:py-2.5 sm:leading-relaxed"
                         >
                           {prompt}
                         </button>
@@ -787,18 +788,18 @@ function AssistantPageContent() {
                 ) : null}
 
                 {pending ? (
-                  <div className="flex items-center gap-3 text-sm text-muted">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]">
-                      <Loader2 className="h-4 w-4 animate-spin text-foreground" />
+                  <div className="flex items-center gap-2.5 text-xs text-muted sm:text-sm">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] sm:h-8 sm:w-8 sm:rounded-xl">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-foreground sm:h-4 sm:w-4" />
                     </div>
                     <span>Analyzing workspace context &amp; composing response…</span>
                   </div>
                 ) : null}
               </div>
 
-              <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2.5 sm:p-3.5">
+              <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2 sm:p-3">
                 <form
-                  className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-2xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1.5 pl-3.5 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:p-2 sm:pl-4"
+                  className="mx-auto flex max-w-3xl items-end gap-1.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1 pl-3 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:gap-2 sm:rounded-2xl sm:p-1.5 sm:pl-4"
                   onSubmit={onSend}
                 >
                   <textarea
@@ -806,8 +807,8 @@ function AssistantPageContent() {
                     rows={1}
                     placeholder={
                       selectedWorkspace
-                        ? `Ask anything about "${selectedWorkspace.name}" files, images, or links…`
-                        : "Ask a question about your workspace materials or any topic…"
+                        ? `Ask about "${selectedWorkspace.name}"…`
+                        : "Ask a question about your notes…"
                     }
                     value={input}
                     onChange={(e) => {
@@ -820,13 +821,13 @@ function AssistantPageContent() {
                         void onSend();
                       }
                     }}
-                    className="max-h-40 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2 text-base text-foreground outline-none placeholder:text-muted sm:text-sm"
+                    className="max-h-32 min-h-[34px] min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm text-foreground outline-none placeholder:text-muted"
                   />
                   <Button
                     size="icon"
                     variant="ghost"
                     asChild
-                    className="shrink-0"
+                    className="h-8 w-8 shrink-0"
                     title="Switch to Voice Tutor"
                   >
                     <Link
@@ -838,17 +839,17 @@ function AssistantPageContent() {
                       prefetch={false}
                       aria-label="Open Voice Tutor"
                     >
-                      <Mic className="h-4 w-4" />
+                      <Mic className="h-3.5 w-3.5" />
                     </Link>
                   </Button>
                   <Button
                     size="icon"
                     type="submit"
                     disabled={pending || !input.trim()}
-                    className="shrink-0"
+                    className="h-8 w-8 shrink-0"
                     aria-label="Send message"
                   >
-                    <Send className="h-4 w-4" />
+                    <Send className="h-3.5 w-3.5" />
                   </Button>
                 </form>
               </div>

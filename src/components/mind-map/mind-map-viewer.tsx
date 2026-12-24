@@ -69,26 +69,27 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
 
   return (
     <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto px-0.5 pb-2 lg:overflow-hidden sm:px-2">
-      <header className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-[var(--panel-divider)] pb-3">
+      <header className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-2.5">
         <div className="min-w-0 flex-1">
           <Link
             href="/mind-maps"
             prefetch={false}
-            className="mb-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:mb-1.5 sm:min-h-0"
+            className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             All mind maps
           </Link>
-          <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+          <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
             {map.title}
           </h1>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-muted">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted">
             <span className="inline-flex items-center gap-1">
-              <GitBranch className="h-3.5 w-3.5" />
+              <GitBranch className="h-3 w-3" />
               {branchCount} branches
             </span>
+            <span>·</span>
             <span className="inline-flex items-center gap-1">
-              <Layers className="h-3.5 w-3.5" />
+              <Layers className="h-3 w-3" />
               {nodeCount} nodes
             </span>
           </p>
@@ -98,7 +99,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
       <div
         role="tablist"
         aria-label="Mind map view"
-        className="mb-3 grid shrink-0 grid-cols-2 gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 lg:hidden"
+        className="mb-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 lg:hidden"
       >
         <button
           type="button"
@@ -106,7 +107,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
           aria-selected={mobilePane === "map"}
           onClick={() => setMobilePane("map")}
           className={cn(
-            "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
             mobilePane === "map"
               ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
               : "text-muted hover:text-foreground"
@@ -121,7 +122,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
           aria-selected={mobilePane === "outline"}
           onClick={() => setMobilePane("outline")}
           className={cn(
-            "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition",
+            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
             mobilePane === "outline"
               ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
               : "text-muted hover:text-foreground"
@@ -132,46 +133,99 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
         </button>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_min(348px,33%)] lg:gap-5">
-        <section
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_min(348px,33%)] lg:gap-4">
+        <div
           className={cn(
-            "glass-panel min-h-[380px] min-w-0 flex-col overflow-hidden rounded-3xl sm:min-h-[440px] lg:flex lg:min-h-0",
+            "min-w-0 flex-col gap-2.5 lg:flex lg:min-h-0",
             mobilePane === "map" ? "flex flex-1" : "hidden"
           )}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-5">
-            <p className="text-sm font-semibold text-foreground">Interactive concept map</p>
-            <p className="text-[11px] text-muted">
-              Click any node to open full notes · toggle +/− to expand subtopics
-            </p>
-          </div>
-          <div className="min-h-0 flex-1 p-2.5 sm:p-4">
-            <MindMapCanvas
-              map={map}
-              selectedId={selectedId}
-              onSelect={handleInspectNode}
-              className="h-full"
-            />
-          </div>
-        </section>
+          <section className="glass-panel flex min-h-[290px] flex-1 flex-col overflow-hidden rounded-2xl sm:min-h-[380px] sm:rounded-3xl lg:min-h-0">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--panel-divider)] px-3 py-2 sm:px-4 sm:py-2.5">
+              <p className="text-xs font-semibold text-foreground sm:text-sm">
+                Interactive concept map
+              </p>
+              <p className="text-[11px] text-muted">
+                Tap any node for full study notes · +/− subtopics
+              </p>
+            </div>
+            <div className="min-h-0 flex-1 p-2 sm:p-3">
+              <MindMapCanvas
+                map={map}
+                selectedId={selectedId}
+                onSelect={handleInspectNode}
+                className="h-full"
+              />
+            </div>
+          </section>
+
+          {/* Mobile Selected Concept Dock — instant readable details below the map */}
+          {selected ? (
+            <section
+              data-testid="mindmap-mobile-dock"
+              className="glass-panel shrink-0 space-y-2 rounded-2xl p-3 lg:hidden"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--primary)]">
+                    {role}
+                  </span>
+                  <h2 className="truncate text-sm font-semibold text-foreground">
+                    {selected.label}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  data-testid="mindmap-mobile-read-notes"
+                  onClick={() => setModalNodeId(selected.id)}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-[11px] font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                >
+                  <BookOpen className="h-3 w-3 text-[var(--primary)]" />
+                  Read full notes
+                </button>
+              </div>
+              {selected.detail?.trim() ? (
+                <p className="line-clamp-3 text-xs leading-relaxed text-foreground/85">
+                  {selected.detail}
+                </p>
+              ) : null}
+              {selectedKeyPoints.length > 0 ? (
+                <ul className="space-y-1 border-t border-[var(--panel-divider)] pt-2 text-[11px] leading-snug text-foreground/85">
+                  {selectedKeyPoints.slice(0, 2).map((pt, i) => (
+                    <li key={i} className="flex items-start gap-1.5">
+                      <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[var(--primary)]" />
+                      <span>{pt}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {selectedExamples.length > 0 ? (
+                <p className="rounded-lg border border-amber-500/20 bg-amber-500/8 px-2.5 py-1.5 text-[11px] leading-snug text-foreground/90">
+                  <span className="font-semibold">Example: </span>
+                  {selectedExamples[0]}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
 
         <aside
           className={cn(
-            "min-w-0 flex-col gap-3.5 lg:flex lg:min-h-0 lg:overflow-hidden",
+            "min-w-0 flex-col gap-3 lg:flex lg:min-h-0 lg:overflow-hidden",
             mobilePane === "outline" ? "flex flex-1" : "hidden"
           )}
         >
-          <section className="glass-panel flex max-h-[320px] flex-col overflow-hidden rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
-            <div className="shrink-0 border-b border-[var(--panel-divider)] px-4 py-3">
+          <section className="glass-panel flex max-h-[300px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
+            <div className="shrink-0 border-b border-[var(--panel-divider)] px-3.5 py-2.5">
               <p className="text-sm font-semibold text-foreground">Topics</p>
               <p className="text-[11px] text-muted">Click any topic to read key points &amp; examples</p>
             </div>
-            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-2.5">
               <MindMapOutline map={map} selectedId={selectedId} onSelect={handleInspectNode} />
             </div>
           </section>
 
-          <section className="glass-panel max-h-[320px] shrink-0 overflow-y-auto rounded-3xl p-4 scrollbar-thin">
+          <section className="glass-panel max-h-[340px] shrink-0 overflow-y-auto rounded-2xl p-3.5 scrollbar-thin sm:rounded-3xl">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                 Selected node
@@ -181,7 +235,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                   type="button"
                   data-testid="open-mindmap-guide-btn"
                   onClick={() => setModalNodeId(selected.id)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 text-[11px] font-semibold text-foreground transition hover:border-[var(--primary)]/40 hover:bg-[var(--panel-hover)]"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 text-[11px] font-semibold text-foreground transition hover:border-[var(--primary)]/40 hover:bg-[var(--panel-hover)]"
                 >
                   <BookOpen className="h-3 w-3 text-[var(--primary)]" />
                   Full guide
@@ -191,7 +245,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
             {selected ? (
               <>
                 <div className="mt-2 flex items-start justify-between gap-2">
-                  <h2 className="break-words text-base font-semibold leading-snug text-foreground">
+                  <h2 className="break-words text-sm font-semibold leading-snug text-foreground sm:text-base">
                     {selected.label}
                   </h2>
                   <span
@@ -205,7 +259,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                     {role}
                   </span>
                 </div>
-                <p className="mt-2 break-words text-sm leading-relaxed text-foreground/85">
+                <p className="mt-1.5 break-words text-xs leading-relaxed text-foreground/85 sm:text-sm">
                   {selected.detail?.trim()
                     ? selected.detail
                     : role === "Central topic"
@@ -216,7 +270,7 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                 </p>
 
                 {selectedKeyPoints.length > 0 ? (
-                  <div className="mt-3 space-y-1.5 border-t border-[var(--panel-divider)] pt-2.5">
+                  <div className="mt-2.5 space-y-1 border-t border-[var(--panel-divider)] pt-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                       Key Points ({selectedKeyPoints.length})
                     </p>
@@ -232,17 +286,29 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
                 ) : null}
 
                 {selectedExamples.length > 0 ? (
-                  <p className="mt-2 text-xs text-muted">
-                    +{selectedExamples.length} example{selectedExamples.length === 1 ? "" : "s"} in full guide
-                  </p>
+                  <div className="mt-2.5 space-y-1 border-t border-[var(--panel-divider)] pt-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      Examples ({selectedExamples.length})
+                    </p>
+                    <ul className="space-y-1 text-xs leading-relaxed text-foreground/85">
+                      {selectedExamples.slice(0, 2).map((ex, i) => (
+                        <li
+                          key={i}
+                          className="rounded-lg border border-amber-500/20 bg-amber-500/8 px-2.5 py-1.5"
+                        >
+                          {ex}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : null}
 
                 {parentLabel ? (
-                  <p className="mt-3 text-xs text-muted">
+                  <p className="mt-2.5 text-xs text-muted">
                     Parent:{" "}
                     <button
                       type="button"
-                      className="inline-flex min-h-9 items-center font-medium text-foreground underline underline-offset-4 hover:opacity-80 sm:min-h-0"
+                      className="inline-flex min-h-8 items-center font-medium text-foreground underline underline-offset-4 hover:opacity-80 sm:min-h-0"
                       onClick={() => selected.parentId && setSelectedId(selected.parentId)}
                     >
                       {parentLabel}

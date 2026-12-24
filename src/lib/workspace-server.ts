@@ -1259,6 +1259,7 @@ function resolveWorkspaceSourceContext(
     customText?: string;
     chatContext?: string;
     chatThreadTitle?: string;
+    focusTopic?: string;
   }
 ): { sourceText: string; sourceTitle: string; sourceNoteId?: string; sourceSummaryId?: string } {
   const parts: string[] = [];
@@ -1273,6 +1274,12 @@ function resolveWorkspaceSourceContext(
         a.keyTopics.length ? `\nKey Topics: ${a.keyTopics.join(", ")}` : ""
       }`
     );
+  }
+
+  if (input.focusTopic?.trim()) {
+    const cleanFocus = input.focusTopic.trim().slice(0, 140);
+    sourceTitle = cleanFocus;
+    parts.push(`Requested Focus Topic:\n${cleanFocus}`);
   }
 
   if (input.summaryId) {
@@ -1292,7 +1299,14 @@ function resolveWorkspaceSourceContext(
       sourceNoteId = selected[0].id;
       sourceTitle = selected.length === 1 ? selected[0].title : `${detail.workspace.name} Materials`;
       for (const n of selected) {
-        parts.push(`Material "${n.title}":\n${n.content}`);
+        const highlightLines =
+          n.highlights && n.highlights.length > 0
+            ? `\nKey Highlights:\n${n.highlights
+                .slice(0, 6)
+                .map((h) => `- ${h.quote}${h.note ? ` (${h.note})` : ""}`)
+                .join("\n")}`
+            : "";
+        parts.push(`Material "${n.title}":\n${n.content}${highlightLines}`);
       }
     }
   }
@@ -1306,20 +1320,27 @@ function resolveWorkspaceSourceContext(
     parts.push(`Previous AI Tutor Conversation ("${label}"):\n${input.chatContext.trim().slice(0, 3500)}`);
   }
 
-  // If user didn't filter to a single source, gather all workspace notes + summaries
+  // If user didn't filter to a single source, gather workspace notes + highlights + summaries
   const hasDirectContent =
     Boolean(input.summaryId) ||
     (Array.isArray(input.noteIds) && input.noteIds.length > 0) ||
     Boolean(input.customText?.trim());
   if (!hasDirectContent) {
-    for (const n of detail.notes.slice(0, 6)) {
+    for (const n of detail.notes.slice(0, 8)) {
       if (n.content.trim() && !looksLikeAiRefusal(n.content)) {
-        parts.push(`Note "${n.title}":\n${n.content.slice(0, 4000)}`);
+        const highlightLines =
+          n.highlights && n.highlights.length > 0
+            ? `\nHighlights:\n${n.highlights
+                .slice(0, 6)
+                .map((h) => `- ${h.quote}${h.note ? ` (${h.note})` : ""}`)
+                .join("\n")}`
+            : "";
+        parts.push(`Note "${n.title}":\n${n.content.slice(0, 3200)}${highlightLines}`);
       }
     }
-    for (const s of detail.summaries.slice(0, 3)) {
+    for (const s of detail.summaries.slice(0, 4)) {
       if (s.content.trim()) {
-        parts.push(`Summary "${s.title}":\n${s.content.slice(0, 2200)}`);
+        parts.push(`Summary "${s.title}":\n${s.content.slice(0, 2000)}`);
       }
     }
   }
@@ -4527,15 +4548,18 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           noteIds?: string[];
           summaryId?: string;
           customText?: string;
+          focusTopic?: string;
           title?: string;
         }>(req);
 
         const detail = hydrateWorkspaceData(workspace, loaded);
         await ensureWorkspaceAnalysis(workspace, detail, envelope, db, user);
+        const focusTopic = body.focusTopic?.trim().slice(0, 140) || "";
         const { sourceText, sourceTitle, sourceNoteId } = resolveWorkspaceSourceContext(detail, {
           noteIds: body.noteIds,
           summaryId: body.summaryId,
           customText: body.customText,
+          focusTopic,
         });
 
         if (sourceText.trim().length < 20) {
@@ -4552,7 +4576,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           title?: string;
           nodes?: WorkspaceMindMapNode[];
         }>(
-          `You are StudyWeb's NotebookLM-style concept-mapping architect. Thoroughly analyze the student's uploaded workspace materials and construct a rich, descriptive, multi-level hierarchical mind map grounded strictly in those materials.
+          `You are StudyWeb's NotebookLM-style concept-mapping architect. Thoroughly analyze the student's uploaded workspace materials${focusTopic ? ` with special focus on "${focusTopic}"` : ""} and construct a rich, crystal-clear, multi-level hierarchical mind map grounded strictly in those materials.
 Return ONLY valid JSON:
 {
   "title": "Concise Mind Map Title",
@@ -4561,28 +4585,29 @@ Return ONLY valid JSON:
       "id": "root",
       "label": "Central Topic Title",
       "parentId": null,
-      "detail": "2-3 sentence comprehensive overview synthesizing the entire subject and why it matters.",
-      "keyPoints": ["Core takeaway 1", "Core takeaway 2", "Core takeaway 3"],
-      "examples": ["Concrete real-world example or scenario from the material"]
+      "detail": "2-3 sentence comprehensive overview synthesizing concrete facts from the source material.",
+      "keyPoints": ["Specific fact/formula/step 1 from source", "Specific fact/distinction 2", "Specific metric/rule 3"],
+      "examples": ["Concrete real-world example, equation, or case cited in the material"]
     },
     {
       "id": "b1",
       "label": "Main Branch Theme",
       "parentId": "root",
-      "detail": "2-3 sentences explaining this pillar concept, how it operates, and how it connects to the central topic.",
+      "detail": "2-3 sentences explaining this pillar concept, how it operates, and how it connects to the central topic using exact terminology from the notes.",
       "keyPoints": ["Key fact/mechanism 1", "Key fact/mechanism 2", "Key distinction 3"],
-      "examples": ["Specific case study, formula, or application"]
+      "examples": ["Specific case study, formula, or application from the notes"]
     }
   ]
 }
-Strict Quality Rules:
+Strict Quality & Factual Grounding Rules:
 - Build 14 to 22 well-connected nodes spanning 3-4 levels: 1 "root", 4-5 main branches ("parentId": "root"), 2-3 child subtopics under each main branch, plus deeper child nodes where concepts naturally decompose.
+- Cite concrete facts, numbers, dates, formulas, steps, and mechanisms directly from the uploaded materials instead of vague summaries.
 - EVERY single node MUST have:
   1. "label": clear descriptive phrase (2-7 words, never truncated filler).
   2. "detail": rich, informative 2-4 sentence explanation grounded strictly in the material (so clicking any node reads like an expert mini study guide).
-  3. "keyPoints": array of 3-5 specific, high-yield bullet takeaways from the material.
-  4. "examples": array of 1-2 concrete examples, definitions, equations, or clinical/practical applications when relevant.
-- Never invent unrelated content outside the uploaded materials.`,
+  3. "keyPoints": array of 3-5 specific, high-yield bullet takeaways grounded in the material.
+  4. "examples": array of 1-2 concrete examples, definitions, equations, or clinical/practical applications from the material when relevant.
+- Never invent unrelated facts outside the provided materials.`,
           `Material:\n${sourceText}`,
           3800,
           { thinkingLevel: "medium" }

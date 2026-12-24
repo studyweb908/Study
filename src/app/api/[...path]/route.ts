@@ -2355,7 +2355,12 @@ Rules:
           workspaceId?: string;
           noteId?: string;
           title?: string;
+          focusTopic?: string;
+          text?: string;
         };
+
+        const customNotes = body.text?.trim() || "";
+        const focusTopic = body.focusTopic?.trim().slice(0, 140) || "";
 
         let wsCtx: Awaited<ReturnType<typeof prepareWorkspaceStudyContext>> = null;
         if (body.workspaceId) {
@@ -2363,10 +2368,10 @@ Rules:
           if (!wsCtx) {
             return NextResponse.json({ message: "Workspace not found." }, { status: 404 });
           }
-          if (wsCtx.materialCount === 0) {
+          if (wsCtx.materialCount === 0 && customNotes.length < 20) {
             return NextResponse.json(
               {
-                message: `Workspace "${wsCtx.workspace.name}" has no study materials yet. Upload a file, image, or link in that workspace first.`,
+                message: `Workspace "${wsCtx.workspace.name}" has no study materials yet. Upload a file or paste study notes first.`,
               },
               { status: 400 }
             );
@@ -2374,9 +2379,12 @@ Rules:
         }
 
         const note = !wsCtx && body.noteId ? await db.getNote(body.noteId, user.id) : null;
-        if (!wsCtx && !note) {
+        if (!wsCtx && !note && customNotes.length < 20) {
           return NextResponse.json(
-            { message: "Please select a workspace with study materials first." },
+            {
+              message:
+                "Please select a workspace with study materials or paste at least 20 characters of study notes.",
+            },
             { status: 400 }
           );
         }
@@ -2391,10 +2399,21 @@ Rules:
           );
         }
 
-        const sourceText = wsCtx
-          ? wsCtx.sourceText
-          : `Study Material "${note!.title}":\n${(note!.extractedText || "").slice(0, 12000)}`;
-        const sourceTitle = wsCtx ? wsCtx.sourceTitle : note!.title;
+        const sourceParts: string[] = [];
+        if (focusTopic) {
+          sourceParts.push(`Requested Focus Topic: ${focusTopic}`);
+        }
+        if (wsCtx?.sourceText) {
+          sourceParts.push(wsCtx.sourceText);
+        } else if (note) {
+          sourceParts.push(`Study Material "${note.title}":\n${(note.extractedText || "").slice(0, 12000)}`);
+        }
+        if (customNotes) {
+          sourceParts.push(`Pasted Study Notes:\n${customNotes.slice(0, 12000)}`);
+        }
+        const sourceText = sourceParts.join("\n\n---\n\n");
+        const sourceTitle =
+          focusTopic || (wsCtx ? wsCtx.sourceTitle : note?.title || "Study Notes");
 
         const aiResult = await callStudyAiJson<{
           title?: string;
@@ -2407,7 +2426,7 @@ Rules:
             examples?: string[];
           }[];
         }>(
-          `You are StudyWeb's NotebookLM-style visual concept-mapping architect. Thoroughly analyze the student's uploaded workspace materials and construct a rich, descriptive, multi-level hierarchical mind map grounded strictly in those materials.
+          `You are StudyWeb's NotebookLM-style visual concept-mapping architect. Thoroughly analyze the student's study materials${focusTopic ? ` with special focus on "${focusTopic}"` : ""} and construct a rich, crystal-clear, multi-level hierarchical mind map grounded strictly in those materials.
 Return ONLY valid JSON:
 {
   "title": "Concise Mind Map title",
@@ -2416,31 +2435,32 @@ Return ONLY valid JSON:
       "id": "root",
       "label": "Central Topic",
       "parentId": null,
-      "detail": "2-3 sentence comprehensive overview explaining the central theme and scope.",
-      "keyPoints": ["Core takeaway 1", "Core takeaway 2", "Core takeaway 3"],
-      "examples": ["Concrete example or application from the material"]
+      "detail": "2-3 sentence comprehensive overview synthesizing the central theme, exact definitions, and scope from the material.",
+      "keyPoints": ["Core fact or formula 1 from source", "Core mechanism 2 from source", "Key metric or rule 3"],
+      "examples": ["Concrete example or application cited in the material"]
     },
     {
       "id": "b1",
       "label": "Key Theme",
       "parentId": "root",
-      "detail": "2-3 sentence detailed explanation of this branch and how it connects to the root.",
+      "detail": "2-3 sentence detailed explanation of this branch and how it connects to the root using exact terminology from the notes.",
       "keyPoints": ["Specific fact/mechanism 1", "Specific fact/mechanism 2", "Key distinction 3"],
-      "examples": ["Specific real-world case, formula, or scenario"]
+      "examples": ["Specific real-world case, formula, or scenario from the material"]
     },
     {
       "id": "b1-1",
       "label": "Specific Concept",
       "parentId": "b1",
-      "detail": "2-3 sentence deep-dive explanation with mechanisms, conditions, or cause-and-effect.",
+      "detail": "2-3 sentence deep-dive explanation with mechanisms, conditions, figures, or cause-and-effect from the notes.",
       "keyPoints": ["Takeaway A", "Takeaway B", "Takeaway C"],
-      "examples": ["Concrete example"]
+      "examples": ["Concrete example from the notes"]
     }
   ]
 }
-Strict Quality Rules:
+Strict Quality & Grounding Rules:
 - Create 14 to 22 well-connected nodes spanning 3-4 levels (1 root, 4-5 main branches, 2-3 sub-branches each, plus deeper detail nodes where topics naturally break down).
-- EVERY node must include a crisp "label" (2-7 words), a rich 2-4 sentence "detail", 3-5 specific "keyPoints", and 1-2 "examples" grounded strictly in the uploaded workspace materials.`,
+- Ground every node strictly in facts, definitions, formulas, figures, dates, and mechanisms present in the provided materials—never invent unrelated topics.
+- EVERY node must include a crisp "label" (2-7 words), a rich 2-4 sentence "detail", 3-5 specific "keyPoints", and 1-2 concrete "examples".`,
           sourceText.slice(0, 18000),
           3800,
           { thinkingLevel: "medium" }
@@ -2453,8 +2473,8 @@ Strict Quality Rules:
           return NextResponse.json(
             {
               message: detail
-                ? `AI could not build a mind map from your workspace materials (${detail}). Please retry.`
-                : "AI could not build a mind map from your workspace materials right now. Please retry.",
+                ? `AI could not build a mind map from your study materials (${detail}). Please retry.`
+                : "AI could not build a mind map from your study materials right now. Please retry.",
             },
             { status: 502 }
           );

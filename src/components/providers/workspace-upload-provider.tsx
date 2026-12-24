@@ -168,13 +168,8 @@ export function WorkspaceUploadProvider({
         }
 
         notify({
-          title:
-            source.kind === "url"
-              ? `Link analyzed · ${initialJob.workspaceName}`
-              : `Upload ready · ${initialJob.workspaceName}`,
-          message: res.summary
-            ? `"${res.note.title}" saved with an AI summary.`
-            : `"${res.note.title}" saved to your workspace.`,
+          action: source.kind === "url" ? "Link analyzed" : "Upload ready",
+          subject: `${res.note.title} · ${initialJob.workspaceName}${res.summary ? " (AI summary saved)" : ""}`,
           href: `/workspace/${initialJob.workspaceId}`,
           kind: "ai",
           ctaLabel: "Open workspace",
@@ -214,8 +209,8 @@ export function WorkspaceUploadProvider({
         }
 
         notify({
-          title: `Upload failed · ${initialJob.workspaceName}`,
-          message: errorMessage,
+          action: "Upload failed",
+          subject: `${initialJob.workspaceName}: ${errorMessage}`,
           href: `/workspace/${initialJob.workspaceId}`,
           kind: "ai",
           ctaLabel: "Open workspace",

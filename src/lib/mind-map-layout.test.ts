@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildRichMindMapTree,
   computeNotebookLmLayout,
+  computeStageFitScale,
   formatMindMapMarkdownOutline,
   getChildNodes,
   getDefaultCollapsedNodeIds,
@@ -125,4 +126,18 @@ test("breadcrumb, child lookup, default collapse, and markdown export helpers wo
   const md = formatMindMapMarkdownOutline("Bio Map", sample);
   assert.ok(md.includes("# Bio Map"));
   assert.ok(md.includes("Takeaway 1"));
+});
+
+test("computeStageFitScale fits wide multi-level mind maps cleanly on narrow mobile screens without clipping", () => {
+  const mobileScale = computeStageFitScale(340, 310, 1080, 620, false);
+  assert.ok(mobileScale < 0.4, `Expected mobile scale < 0.4 for 1080px map, got ${mobileScale}`);
+  assert.ok(1080 * mobileScale <= 340 - 20, "Scaled content width must fit inside mobile stage");
+  assert.ok(620 * mobileScale <= 310 - 28, "Scaled content height must fit inside mobile stage");
+
+  const desktopScale = computeStageFitScale(1000, 600, 820, 420, false);
+  assert.equal(desktopScale, 1.05);
+
+  const extremeScale = computeStageFitScale(320, 260, 2200, 1400, false);
+  assert.equal(extremeScale, 0.24);
+  assert.equal(computeStageFitScale(0, 200, 800, 400, false), 1);
 });

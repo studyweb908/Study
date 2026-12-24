@@ -269,7 +269,7 @@ test("resolveMobileCreateActions and getTabAnimationDuration return expected res
   assert.equal(getTabAnimationDuration("smooth"), 0.32);
 });
 
-test("mainNav places Dashboard, Workspace, AI Assistant, Quizzes, Flashcards, Summariser, and Voice Tutor in the upper section", () => {
+test("mainNav places Dashboard, Workspace, AI Assistant, Quizzes, Flashcards, Summariser, Mind Maps, and Voice Tutor in the upper section", () => {
   assert.deepEqual(
     mainNav.map((item) => item.href),
     [
@@ -279,11 +279,11 @@ test("mainNav places Dashboard, Workspace, AI Assistant, Quizzes, Flashcards, Su
       "/quizzes",
       "/flashcards",
       "/summariser",
+      "/mind-maps",
       "/voice-tutor",
       "/planner",
       "/progress",
       "/activity",
-      "/mind-maps",
       "/groups",
       "/settings",
     ]

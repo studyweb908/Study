@@ -560,7 +560,15 @@ export const aiApi = {
     });
   },
   generateMindMap: (
-    noteIdOrOptions: string | { workspaceId?: string; noteId?: string; title?: string }
+    noteIdOrOptions:
+      | string
+      | {
+          workspaceId?: string;
+          noteId?: string;
+          title?: string;
+          focusTopic?: string;
+          text?: string;
+        }
   ) => {
     const payload =
       typeof noteIdOrOptions === "string"
@@ -569,6 +577,8 @@ export const aiApi = {
             workspaceId: noteIdOrOptions.workspaceId || undefined,
             noteId: noteIdOrOptions.noteId || undefined,
             title: noteIdOrOptions.title || undefined,
+            focusTopic: noteIdOrOptions.focusTopic || undefined,
+            text: noteIdOrOptions.text || undefined,
           };
     return api<{ map: MindMapRecord }>("/ai/generate-mind-map", {
       method: "POST",

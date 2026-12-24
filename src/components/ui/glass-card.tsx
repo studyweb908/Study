@@ -38,7 +38,7 @@ export function GlassCard({
       ref={cardRef}
       onPointerMove={handlePointerMove}
       className={cn(
-        "glass-panel relative flex min-w-0 flex-col overflow-hidden rounded-2xl p-4 sm:p-5",
+        "glass-panel relative flex min-w-0 flex-col overflow-hidden rounded-xl p-3 sm:rounded-2xl sm:p-4",
         interactive && "glass-interactive",
         glow && "ring-1 ring-[var(--glass-specular)]",
         className

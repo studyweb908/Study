@@ -28,11 +28,11 @@ export const mainNav: NavItem[] = [
   { label: "Quizzes", href: "/quizzes", icon: ClipboardList },
   { label: "Flashcards", href: "/flashcards", icon: Layers },
   { label: "Summariser", href: "/summariser", icon: Sparkles },
+  { label: "Mind Maps", href: "/mind-maps", icon: GitBranch },
   { label: "Voice Tutor", href: "/voice-tutor", icon: Mic },
   { label: "Study Planner", href: "/planner", icon: CalendarDays },
   { label: "Progress", href: "/progress", icon: TrendingUp },
   { label: "Recent Activity", href: "/activity", icon: History },
-  { label: "Mind Maps", href: "/mind-maps", icon: GitBranch },
   { label: "Study Groups", href: "/groups", icon: Users },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

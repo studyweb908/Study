@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   QUIZ_COUNT_OPTIONS,
   QUIZ_FORMAT_PRESETS,
@@ -12,10 +12,10 @@ import { cn } from "@/lib/utils";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 
-const DIFFICULTIES: { value: Difficulty; hint: string }[] = [
-  { value: "Easy", hint: "Core recall" },
-  { value: "Medium", hint: "Balanced" },
-  { value: "Hard", hint: "Deep & tricky" },
+const DIFFICULTIES: { value: Difficulty; hint: string; dotClass: string }[] = [
+  { value: "Easy", hint: "Core recall", dotClass: "bg-emerald-500" },
+  { value: "Medium", hint: "Balanced", dotClass: "bg-amber-500" },
+  { value: "Hard", hint: "Deep & tricky", dotClass: "bg-rose-500" },
 ];
 
 export function QuizOptionsControls({
@@ -38,6 +38,10 @@ export function QuizOptionsControls({
   testIdPrefix?: string;
 }) {
   const activePreset = inferQuizFormatPreset(selectedTypes);
+  const presetDescription =
+    activePreset === "custom"
+      ? `Custom mix (${selectedTypes.length} active)`
+      : QUIZ_FORMAT_PRESETS.find((p) => p.id === activePreset)?.description || "";
 
   function toggleType(type: QuizQuestionType) {
     if (selectedTypes.includes(type)) {
@@ -49,17 +53,21 @@ export function QuizOptionsControls({
   }
 
   return (
-    <div data-testid={testIdPrefix} className={cn("space-y-3.5", compact && "space-y-3")}>
-      <div className="grid gap-3 md:grid-cols-2">
-        {/* Difficulty Selector */}
-        <div>
-          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+    <div
+      data-testid={testIdPrefix}
+      className={cn("divide-y divide-[var(--panel-divider)]", compact ? "text-xs" : "")}
+    >
+      {/* Row 1: Difficulty + Question Count */}
+      <div className={cn("grid gap-3 pb-3 sm:gap-4 lg:grid-cols-12", compact && "pb-2.5")}>
+        {/* Difficulty */}
+        <div className="lg:col-span-5">
+          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
             Difficulty
           </span>
           <div
             role="group"
             aria-label="Quiz difficulty"
-            className="grid grid-cols-3 gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1"
+            className="grid grid-cols-3 gap-1.5"
           >
             {DIFFICULTIES.map((item) => {
               const active = difficulty === item.value;
@@ -71,20 +79,19 @@ export function QuizOptionsControls({
                   aria-pressed={active}
                   onClick={() => onDifficultyChange(item.value)}
                   className={cn(
-                    "flex min-h-9 flex-col items-center justify-center rounded-lg px-2 py-1 text-center transition sm:min-h-8",
+                    "flex flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition",
+                    compact ? "min-h-8" : "min-h-9 sm:min-h-[42px]",
                     active
-                      ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                      : "text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      ? "border-[var(--primary)] bg-[var(--primary)]/10 text-foreground ring-1 ring-[var(--primary)]/35"
+                      : "border-[var(--panel-border)] bg-transparent text-muted hover:border-foreground/25 hover:text-foreground"
                   )}
                 >
-                  <span className="text-xs font-semibold leading-tight">{item.value}</span>
+                  <span className="flex items-center gap-1.5 text-xs font-semibold leading-tight">
+                    <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", item.dotClass)} />
+                    <span>{item.value}</span>
+                  </span>
                   {!compact ? (
-                    <span
-                      className={cn(
-                        "text-[10px] leading-tight",
-                        active ? "opacity-80" : "opacity-70"
-                      )}
-                    >
+                    <span className="mt-0.5 text-[10px] leading-tight text-muted">
                       {item.hint}
                     </span>
                   ) : null}
@@ -94,21 +101,21 @@ export function QuizOptionsControls({
           </div>
         </div>
 
-        {/* Question Count Selector (3 - 20) */}
-        <div>
+        {/* Question Count */}
+        <div className="lg:col-span-7">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Number of Questions
+            <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+              Questions
             </span>
             <span
               data-testid={`${testIdPrefix}-count-value`}
-              className="font-mono text-xs font-bold tabular-nums text-foreground"
+              className="font-mono text-xs font-semibold tabular-nums text-[var(--primary)]"
             >
               {questionCount} Qs
             </span>
           </div>
-          <div className="space-y-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2">
-            <div className="flex flex-wrap gap-1">
+          <div className="space-y-2">
+            <div className="grid grid-cols-7 gap-1">
               {QUIZ_COUNT_OPTIONS.map((count) => {
                 const active = questionCount === count;
                 return (
@@ -119,10 +126,10 @@ export function QuizOptionsControls({
                     aria-pressed={active}
                     onClick={() => onQuestionCountChange(count)}
                     className={cn(
-                      "min-h-8 flex-1 rounded-lg px-2 py-1 font-mono text-xs font-semibold tabular-nums transition sm:min-h-7",
+                      "flex h-8 items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums transition sm:h-7",
                       active
-                        ? "bg-foreground text-background shadow-xs"
-                        : "bg-[var(--surface-solid)]/60 text-muted hover:text-foreground"
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "border-[var(--panel-border)] bg-transparent text-muted hover:border-foreground/25 hover:text-foreground"
                     )}
                   >
                     {count}
@@ -130,8 +137,8 @@ export function QuizOptionsControls({
                 );
               })}
             </div>
-            <div className="flex items-center gap-2 px-1">
-              <span className="font-mono text-[10px] text-muted">3</span>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[10px] tabular-nums text-muted">3</span>
               <input
                 type="range"
                 min={3}
@@ -140,27 +147,23 @@ export function QuizOptionsControls({
                 aria-label="Custom number of quiz questions"
                 value={questionCount}
                 onChange={(e) => onQuestionCountChange(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer accent-foreground"
+                className="h-1 w-full cursor-pointer accent-[var(--primary)]"
               />
-              <span className="font-mono text-[10px] text-muted">20</span>
+              <span className="font-mono text-[10px] tabular-nums text-muted">20</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Format Presets */}
-      <div>
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Quiz Format Preset
+      {/* Row 2: Quiz Format Presets */}
+      <div className={cn("py-3", compact && "py-2.5")}>
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+            Quiz Format
           </span>
-          <span className="text-[11px] text-muted">
-            {activePreset === "custom"
-              ? `Custom mix (${selectedTypes.length} format${selectedTypes.length === 1 ? "" : "s"})`
-              : QUIZ_FORMAT_PRESETS.find((p) => p.id === activePreset)?.description}
-          </span>
+          <span className="text-[11px] text-muted">{presetDescription}</span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {QUIZ_FORMAT_PRESETS.map((preset) => {
             const active = activePreset === preset.id;
             return (
@@ -171,26 +174,33 @@ export function QuizOptionsControls({
                 aria-pressed={active}
                 onClick={() => onSelectedTypesChange([...preset.types])}
                 className={cn(
-                  "min-h-9 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-8",
+                  "flex min-h-8 items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition",
                   active
-                    ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                    : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:border-foreground/25 hover:text-foreground"
+                    ? "border-[var(--primary)] bg-[var(--primary)]/10 font-semibold text-foreground ring-1 ring-[var(--primary)]/30"
+                    : "border-[var(--panel-border)] bg-transparent text-muted hover:border-foreground/25 hover:text-foreground"
                 )}
               >
-                {preset.label}
+                <span className="truncate">{preset.label}</span>
+                {active ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                ) : null}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Custom Multi-Type Fine Tuning */}
-      <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/65 p-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-          <SlidersHorizontal className="h-3 w-3" />
-          <span>Fine-tune included question types (tap to mix &amp; match)</span>
+      {/* Row 3: Fine-Tune Question Mix */}
+      <div className={cn("pt-3", compact && "pt-2.5")}>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+            Question Mix
+          </span>
+          <span className="font-mono text-[11px] tabular-nums text-muted">
+            {selectedTypes.length}/{QUIZ_QUESTION_TYPES.length} active
+          </span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
           {QUIZ_QUESTION_TYPES.map((qt) => {
             const active = selectedTypes.includes(qt.value);
             return (
@@ -201,13 +211,23 @@ export function QuizOptionsControls({
                 aria-pressed={active}
                 onClick={() => toggleType(qt.value)}
                 className={cn(
-                  "min-h-8 rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-7",
+                  "flex min-h-8 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition",
                   active
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-muted hover:text-foreground"
+                    ? "border-foreground/35 bg-[var(--panel-subtle)] font-medium text-foreground"
+                    : "border-[var(--panel-border)] bg-transparent text-muted hover:border-foreground/20 hover:text-foreground"
                 )}
               >
-                {qt.label}
+                <span
+                  className={cn(
+                    "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition",
+                    active
+                      ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                      : "border-muted/50 bg-transparent"
+                  )}
+                >
+                  {active ? <Check className="h-2.5 w-2.5 stroke-[2.5]" /> : null}
+                </span>
+                <span className="truncate">{qt.label}</span>
               </button>
             );
           })}

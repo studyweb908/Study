@@ -64,7 +64,7 @@ export function WorkspaceSelect({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-11 w-full max-w-full items-center justify-between gap-2 truncate rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-left text-base backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:max-w-md sm:text-sm",
+          "flex h-9 w-full max-w-full items-center justify-between gap-2 truncate rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 text-left text-xs backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:max-w-md sm:rounded-xl sm:px-3 sm:text-sm",
           triggerClassName
         )}
       >

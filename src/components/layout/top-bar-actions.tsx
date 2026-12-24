@@ -70,7 +70,7 @@ export function TopBarActions() {
           variant="secondary"
           size="sm"
           data-testid="global-search-trigger"
-          className="h-10 w-10 shrink-0 gap-1.5 px-0 sm:h-9 sm:w-auto sm:px-3"
+          className="h-9 w-9 shrink-0 gap-1.5 px-0 sm:h-8 sm:w-auto sm:px-2.5"
           aria-label="Global search (Ctrl+K)"
           title="Search across all workspaces (Ctrl+K / Cmd+K)"
           onClick={() => setSearchOpen(true)}
@@ -86,7 +86,7 @@ export function TopBarActions() {
           type="button"
           variant="secondary"
           size="icon"
-          className="hidden h-10 w-10 shrink-0 min-[390px]:inline-flex sm:h-9 sm:w-9"
+          className="hidden h-9 w-9 shrink-0 min-[390px]:inline-flex sm:h-8 sm:w-8"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
           onClick={toggleTheme}
@@ -101,7 +101,7 @@ export function TopBarActions() {
         }}
       >
         <DropdownMenu.Trigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="relative h-10 w-10 shrink-0 sm:h-9 sm:w-9" aria-label="Notifications">
+          <Button type="button" variant="secondary" size="icon" className="relative h-9 w-9 shrink-0 sm:h-8 sm:w-8" aria-label="Notifications">
             <Bell className="h-4 w-4" />
             {unreadCount > 0 ? (
               <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[10px] font-bold text-[var(--primary-fg)]">
@@ -181,10 +181,10 @@ export function TopBarActions() {
         <DropdownMenu.Trigger asChild>
           <button
             type="button"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2 ring-transparent transition hover:ring-foreground/25"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-2 ring-transparent transition hover:ring-foreground/25 sm:h-8 sm:w-8"
             aria-label="Profile and account"
           >
-            <UserAvatar name={user?.name} avatar={user?.avatar} />
+            <UserAvatar name={user?.name} avatar={user?.avatar} size="sm" />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

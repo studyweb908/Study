@@ -557,20 +557,20 @@ export function WorkspaceQuizzesSection({
             {chatOptions.length > 0 ? (
               <div
                 data-testid="workspace-quiz-chat-context"
-                className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3"
+                className="border-t border-[var(--panel-divider)] pt-2.5"
               >
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2">
-                    <MessageSquareText className="h-4 w-4 text-[var(--primary)]" />
-                    <span className="text-xs font-semibold text-foreground">
-                      Include Previous AI Tutor Chat Context
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <MessageSquareText className="h-3.5 w-3.5 text-[var(--primary)]" />
+                    <span className="text-xs font-medium text-foreground">
+                      Previous AI Tutor Chat Context
                     </span>
                   </div>
                   <select
                     value={selectedChatId}
                     onChange={(e) => setSelectedChatId(e.target.value)}
                     aria-label="Workspace quiz previous AI chat context"
-                    className="h-11 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-base text-foreground sm:h-8 sm:w-64 sm:text-xs"
+                    className="h-9 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground sm:h-8 sm:w-64"
                   >
                     <option value="">None (workspace materials only)</option>
                     {chatOptions.map((c) => (
@@ -581,49 +581,53 @@ export function WorkspaceQuizzesSection({
                   </select>
                 </div>
                 {activeChatContext ? (
-                  <p className="mt-2 text-[11px] text-muted">
+                  <p className="mt-1.5 truncate text-[11px] text-muted">
                     {activeChatContext.previewText}
                   </p>
                 ) : null}
               </div>
             ) : null}
 
-            <QuizOptionsControls
-              difficulty={difficulty}
-              onDifficultyChange={setDifficulty}
-              questionCount={questionCount}
-              onQuestionCountChange={setQuestionCount}
-              selectedTypes={selectedTypes}
-              onSelectedTypesChange={setSelectedTypes}
-              testIdPrefix="workspace-quiz-options"
-            />
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted">
-                Quiz Title (optional)
-              </label>
-              <Input
-                value={aiTitle}
-                onChange={(e) => setAiTitle(e.target.value)}
-                placeholder="Auto-titled if blank"
-                className="h-11 max-w-md text-base sm:h-9 sm:text-xs"
+            <div className="border-t border-[var(--panel-divider)] pt-3">
+              <QuizOptionsControls
+                difficulty={difficulty}
+                onDifficultyChange={setDifficulty}
+                questionCount={questionCount}
+                onQuestionCountChange={setQuestionCount}
+                selectedTypes={selectedTypes}
+                onSelectedTypesChange={setSelectedTypes}
+                testIdPrefix="workspace-quiz-options"
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 border-t border-[var(--panel-divider)] pt-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full sm:max-w-xs">
+                <label className="mb-1 block text-[11px] font-medium text-muted">
+                  Quiz Title (optional)
+                </label>
+                <Input
+                  value={aiTitle}
+                  onChange={(e) => setAiTitle(e.target.value)}
+                  placeholder="Auto-titled if blank"
+                  className="h-9 text-xs"
+                />
+              </div>
+
               <Button
                 type="button"
+                size="sm"
                 data-testid="workspace-quiz-generate-button"
                 disabled={generating}
                 onClick={() => void handleGenerateAiQuiz()}
+                className="h-9 w-full shrink-0 sm:w-auto"
               >
                 {generating ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Generating Quiz...
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Generating Quiz...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" /> Generate {questionCount}-Question Quiz
+                    <Sparkles className="h-3.5 w-3.5" /> Generate {questionCount}-Question Quiz
                   </>
                 )}
               </Button>

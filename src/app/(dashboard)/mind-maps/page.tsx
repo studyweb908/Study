@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   GitBranch,
@@ -10,12 +11,14 @@ import {
   MoreVertical,
   Plus,
   Search,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 import { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 import { aiApi, mindMapsApi, workspacesApi, type MindMapRecord } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
@@ -64,7 +67,7 @@ function MindMapListCard({
             e.stopPropagation();
             setMenuOpen((o) => !o);
           }}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-sm backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-xs backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
@@ -117,6 +120,10 @@ export default function MindMapsPage() {
   const [maps, setMaps] = useState<MindMapRecord[]>([]);
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
+  const [showCustomSource, setShowCustomSource] = useState(false);
+  const [focusTopic, setFocusTopic] = useState("");
+  const [customText, setCustomText] = useState("");
+  const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -124,23 +131,27 @@ export default function MindMapsPage() {
   const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
-    const [mapRes, wsRes] = await Promise.all([
-      mindMapsApi.list(),
-      workspacesApi.list({ archived: "active" }),
-    ]);
-    const sorted = [...mapRes.maps].sort((a, b) => {
-      const ta = new Date(a.createdAt || a.updatedAt || 0).getTime();
-      const tb = new Date(b.createdAt || b.updatedAt || 0).getTime();
-      return tb - ta;
-    });
-    setMaps(sorted);
-    setWorkspaces(wsRes.workspaces);
-    if (wsRes.workspaces.length > 0) {
-      const preferred =
-        wsRes.workspaces.find(
-          (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
-        ) ?? wsRes.workspaces[0];
-      setWorkspaceId((prev) => prev || preferred.id);
+    try {
+      const [mapRes, wsRes] = await Promise.all([
+        mindMapsApi.list(),
+        workspacesApi.list({ archived: "active" }),
+      ]);
+      const sorted = [...mapRes.maps].sort((a, b) => {
+        const ta = new Date(a.createdAt || a.updatedAt || 0).getTime();
+        const tb = new Date(b.createdAt || b.updatedAt || 0).getTime();
+        return tb - ta;
+      });
+      setMaps(sorted);
+      setWorkspaces(wsRes.workspaces);
+      if (wsRes.workspaces.length > 0) {
+        const preferred =
+          wsRes.workspaces.find(
+            (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+          ) ?? wsRes.workspaces[0];
+        setWorkspaceId((prev) => prev || preferred.id);
+      }
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -169,16 +180,25 @@ export default function MindMapsPage() {
     return filteredMaps.slice(start, start + PAGE_SIZE);
   }, [filteredMaps, page]);
 
+  const trimmedNotes = customText.trim();
+  const canCreate = Boolean(workspaceId || trimmedNotes.length >= 20);
+
   async function createMap() {
-    if (!workspaceId) {
-      setError("Select a workspace with uploaded materials first.");
+    if (!canCreate) {
+      setError("Select a workspace with uploaded materials or paste at least 20 characters of study notes.");
       return;
     }
     setGenerating(true);
     setError("");
     try {
-      await aiApi.generateMindMap({ workspaceId });
+      await aiApi.generateMindMap({
+        workspaceId: workspaceId || undefined,
+        focusTopic: focusTopic.trim() || undefined,
+        text: trimmedNotes || undefined,
+      });
       setPage(1);
+      setFocusTopic("");
+      setCustomText("");
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generation failed");
@@ -210,29 +230,29 @@ export default function MindMapsPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1680px] space-y-4 pb-3 sm:pb-2">
-        <GlassCard className="p-4 sm:p-5">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="w-full sm:max-w-[230px]">
-                <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+      <div className="mx-auto w-full max-w-[1680px] space-y-3.5 pb-3 sm:space-y-4 sm:pb-2">
+        <GlassCard className="space-y-3 p-3 sm:p-4">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-end">
+              <div className="w-full sm:max-w-[220px]">
+                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                   Search maps
                 </label>
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                   <input
                     type="search"
                     placeholder="Filter by title…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:text-sm"
+                    className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-2.5 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:rounded-xl"
                   />
                 </div>
               </div>
 
               {workspaces.length > 0 ? (
                 <div className="w-full sm:max-w-xs sm:flex-1">
-                  <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                  <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                     Source workspace
                   </label>
                   <WorkspaceSelect
@@ -243,52 +263,113 @@ export default function MindMapsPage() {
                       setError("");
                     }}
                     placeholder="Choose a workspace"
-                    triggerClassName="min-h-11 sm:min-h-10 rounded-xl"
                     testId="mindmaps-workspace-select"
                   />
                 </div>
+              ) : loading ? (
+                <div className="w-full sm:max-w-xs sm:flex-1">
+                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+                    Source workspace
+                  </span>
+                  <div className="h-9 rounded-lg border border-[var(--panel-border)] px-3 py-2 text-xs text-muted">
+                    Loading workspaces…
+                  </div>
+                </div>
               ) : (
-                <p className="text-sm text-muted">
-                  Create a workspace and upload study materials to generate a mind map.{" "}
+                <p className="text-xs text-muted sm:text-sm">
+                  Upload materials in a{" "}
                   <Link
                     href="/workspace"
                     prefetch={false}
                     className="font-medium text-[var(--primary)] hover:underline"
                   >
-                    Open Workspaces
-                  </Link>
+                    Workspace
+                  </Link>{" "}
+                  or paste study notes below.
                 </p>
               )}
             </div>
 
-            <Button
-              className="w-full shrink-0 sm:w-auto"
-              onClick={() => void createMap()}
-              disabled={generating || !workspaceId}
-            >
-              {generating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating…
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" />
-                  Create mind map
-                </>
-              )}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="mindmaps-custom-source-toggle"
+                aria-expanded={showCustomSource}
+                onClick={() => setShowCustomSource((v) => !v)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--panel-border)] bg-transparent px-2.5 text-xs font-medium text-muted transition hover:border-foreground/25 hover:text-foreground sm:rounded-xl"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
+                <span>Focus or paste notes</span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 transition-transform",
+                    showCustomSource && "rotate-180"
+                  )}
+                />
+              </button>
+
+              <Button
+                size="sm"
+                className="h-9 flex-1 shrink-0 sm:flex-none sm:px-3.5"
+                data-testid="mindmaps-create-button"
+                onClick={() => void createMap()}
+                disabled={generating || !canCreate}
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Creating…
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" />
+                    Create mind map
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
+
+          {showCustomSource ? (
+            <div className="grid gap-2.5 border-t border-[var(--panel-divider)] pt-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                  Focus Topic (optional)
+                </label>
+                <Input
+                  data-testid="mindmaps-focus-input"
+                  value={focusTopic}
+                  onChange={(e) => setFocusTopic(e.target.value)}
+                  placeholder="e.g. Glycolysis regulation steps or Chapter 4 theorems"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                  Paste Study Notes (optional)
+                </label>
+                <Textarea
+                  data-testid="mindmaps-notes-textarea"
+                  value={customText}
+                  onChange={(e) => {
+                    setCustomText(e.target.value);
+                    setError("");
+                  }}
+                  placeholder="Paste key definitions, equations, dates, or lecture text here…"
+                  className="min-h-[76px]"
+                />
+              </div>
+            </div>
+          ) : null}
         </GlassCard>
 
         {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <div className="rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
             {error}
           </div>
         ) : null}
 
         {maps.length === 0 ? (
-          <GlassCard className="p-10 text-center">
+          <GlassCard className="p-7 text-center sm:p-10">
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
               <GitBranch className="h-5 w-5" />
             </div>

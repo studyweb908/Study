@@ -18,10 +18,10 @@ const buttonVariants = cva(
           "border border-[var(--panel-border)] bg-[var(--rail-bg)] text-foreground hover:bg-[var(--panel-hover)]",
       },
       size: {
-        default: "h-11 px-4 py-2 sm:h-10",
-        sm: "h-10 rounded-xl px-3 text-xs sm:h-8 sm:rounded-lg",
-        lg: "h-11 rounded-xl px-6",
-        icon: "h-11 w-11 sm:h-10 sm:w-10",
+        default: "h-9 px-3.5 py-1.5",
+        sm: "h-8 rounded-lg px-2.5 text-xs",
+        lg: "h-10 rounded-xl px-5",
+        icon: "h-9 w-9",
       },
     },
     defaultVariants: {

@@ -82,7 +82,7 @@ export function MindMapNodeDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2.5 backdrop-blur-xs sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="mindmap-modal-title"
@@ -91,11 +91,11 @@ export function MindMapNodeDetailModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:rounded-3xl"
       >
         {/* Top Breadcrumb & Close Header */}
-        <header className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-5 py-4 sm:px-6">
-          <div className="min-w-0 flex-1 space-y-2">
+        <header className="flex items-start justify-between gap-2.5 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <nav
               aria-label="Concept hierarchy"
               className="flex flex-wrap items-center gap-1 text-[11px] text-muted"
@@ -121,16 +121,16 @@ export function MindMapNodeDetailModal({
               })}
             </nav>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <h2
                 id="mindmap-modal-title"
-                className="break-words text-lg font-bold tracking-tight text-foreground sm:text-xl"
+                className="break-words text-base font-bold tracking-tight text-foreground sm:text-xl"
               >
                 {current.label}
               </h2>
               <span
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--panel-border)] px-2.5 py-0.5 text-[11px] font-semibold",
+                  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--panel-border)] px-2 py-0.5 text-[10px] font-semibold",
                   depth === 0
                     ? "bg-[var(--primary)] text-[var(--primary-fg)]"
                     : "bg-[var(--panel-subtle)] text-muted"
@@ -147,14 +147,14 @@ export function MindMapNodeDetailModal({
             onClick={onClose}
             aria-label="Close concept detail"
             data-testid="mindmap-modal-close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
         {/* Descriptive Scrollable Body */}
-        <div className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {/* Overview */}
           <section className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
@@ -260,7 +260,7 @@ export function MindMapNodeDetailModal({
         </div>
 
         {/* Modal Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)]/50 px-5 py-3 sm:px-6">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)]/50 px-4 py-2.5 sm:px-6 sm:py-3">
           <div className="flex items-center gap-2">
             {parent ? (
               <Button
