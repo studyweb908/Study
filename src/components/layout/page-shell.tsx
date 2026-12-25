@@ -59,8 +59,8 @@ export function PageShell({
           bodyClassName,
           scrollBody &&
             (inset
-              ? "pb-[calc(4.1rem+env(safe-area-inset-bottom))] md:pb-4"
-              : "pb-[calc(4.1rem+env(safe-area-inset-bottom))] md:pb-0")
+              ? "pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-24"
+              : "pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-20")
         )}
       >
         {scrollBody ? <NotificationPermissionBanner /> : null}

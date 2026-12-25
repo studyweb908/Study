@@ -19,9 +19,11 @@ import {
   weekDayBuckets,
 } from "@/components/planner/planner-utils";
 import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
+import { ScrubbableFocusRing } from "@/components/focus/scrubbable-focus-ring";
+import { useFocusTimer } from "@/components/providers/focus-timer-provider";
 import { GlassCard } from "@/components/ui/glass-card";
 import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
-import { plannerApi } from "@/lib/api";
+import { plannerApi, STUDYWEB_STREAK_EXTENDED_EVENT } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
@@ -39,10 +41,21 @@ export default function PlannerPage() {
     editTask,
     deleteTask,
   } = usePlannerTasks();
+  const { timer } = useFocusTimer();
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      void load();
+    };
+    window.addEventListener(STUDYWEB_STREAK_EXTENDED_EVENT, onRefresh);
+    return () => {
+      window.removeEventListener(STUDYWEB_STREAK_EXTENDED_EVENT, onRefresh);
+    };
+  }, [load]);
 
   const defaultDraft = useMemo(
     () => (mounted ? defaultPlannerAddValues() : EMPTY_PLANNER_ADD_VALUES),
@@ -201,11 +214,27 @@ export default function PlannerPage() {
             ) : null}
           </GlassCard>
 
-          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-5 h-full">
-            <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
-            <p className="mb-5 mt-0.5 text-xs text-muted">
-              Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
-            </p>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+            <GlassCard className="min-w-0 p-4 sm:p-5">
+              <div className="mb-3 flex items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Focus ring</h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Drag the dial to set your block · synced with Quick Dock
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                  {timer.completedSessions} done
+                </span>
+              </div>
+              <ScrubbableFocusRing size="card" className="pt-1" />
+            </GlassCard>
+
+            <GlassCard className="min-w-0 p-4 sm:p-5">
+              <h2 className="text-sm font-semibold text-foreground">Weekly rhythm</h2>
+              <p className="mb-5 mt-0.5 text-xs text-muted">
+                Mon–Sun · {weekTasks.length} task{weekTasks.length === 1 ? "" : "s"}
+              </p>
             <div className="flex h-28 items-end justify-between gap-2 pt-2">
               {weekDays.length > 0
                 ? weekDays.map((day) => (
@@ -254,6 +283,7 @@ export default function PlannerPage() {
                   ))}
             </div>
           </GlassCard>
+          </div>
         </div>
       </div>
     </PageShell>

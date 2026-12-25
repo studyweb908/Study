@@ -23,7 +23,9 @@ import { OnboardingModal } from "@/components/auth/onboarding-modal";
 import { WelcomeBackOverlay } from "@/components/dashboard/welcome-back-overlay";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { NotificationProvider } from "@/components/providers/notification-provider";
+import { FocusTimerProvider } from "@/components/providers/focus-timer-provider";
 import { StudyTimeProvider } from "@/components/providers/study-time-provider";
+import { MorphingQuickDock } from "@/components/layout/morphing-quick-dock";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import {
   BackgroundUploadDock,
@@ -88,7 +90,8 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
         <ThemeProvider>
           <NotificationProvider>
             <StudyTimeProvider>
-              <WorkspaceUploadProvider>
+              <FocusTimerProvider>
+                <WorkspaceUploadProvider>
               <PageHeaderProvider>
                 <div
                   data-section={sectionId}
@@ -108,6 +111,13 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                     isOpen={mobileSidebarOpen}
                     onClose={handleCloseMobileSidebar}
                   />
+                  <FeatureErrorBoundary
+                    title="Quick dock unavailable"
+                    description="You can continue navigating with the sidebar and top search."
+                    resetLabel="Reload dock"
+                  >
+                    <MorphingQuickDock />
+                  </FeatureErrorBoundary>
                   <FeatureErrorBoundary
                     title="Upload dock unavailable"
                     description="Your study workspace and background uploads remain unaffected."
@@ -136,6 +146,7 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
                 </div>
               </PageHeaderProvider>
             </WorkspaceUploadProvider>
+              </FocusTimerProvider>
             </StudyTimeProvider>
           </NotificationProvider>
         </ThemeProvider>
