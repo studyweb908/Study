@@ -1,7 +1,9 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { RotateCw } from "lucide-react";
+import { playCardFlipSound } from "@/lib/phase2-sound";
 import { cn } from "@/lib/utils";
 
 export type FlashcardFlipCardProps = {
@@ -25,6 +27,29 @@ export function FlashcardFlipCard({
   deckName,
   className,
 }: FlashcardFlipCardProps) {
+  const prefersReduced = useReducedMotion();
+  const [flipBounce, setFlipBounce] = useState(false);
+  const prevFlippedRef = useRef(flipped);
+  const prevIndexRef = useRef(index);
+
+  useEffect(() => {
+    if (prevIndexRef.current !== index) {
+      prevIndexRef.current = index;
+      prevFlippedRef.current = flipped;
+      setFlipBounce(false);
+      return;
+    }
+    if (prevFlippedRef.current !== flipped) {
+      prevFlippedRef.current = flipped;
+      void playCardFlipSound();
+      if (!prefersReduced) {
+        setFlipBounce(true);
+        const timer = window.setTimeout(() => setFlipBounce(false), 210);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [index, flipped, prefersReduced]);
+
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
@@ -38,12 +63,12 @@ export function FlashcardFlipCard({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-5 -bottom-3 h-8 rounded-[26px] border border-[var(--panel-border)] bg-[var(--surface)] opacity-75 backdrop-blur-md transition-transform duration-300 sm:inset-x-6"
+            className="pointer-events-none absolute inset-x-5 -bottom-3 h-8 rounded-[26px] border border-[var(--panel-border)] bg-[var(--surface-solid)] opacity-75 transition-transform duration-300 sm:inset-x-6"
           />
           {total > 2 ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 -bottom-5 h-6 rounded-[22px] border border-[var(--panel-border)] bg-[var(--surface)] opacity-45 backdrop-blur-md sm:inset-x-12"
+              className="pointer-events-none absolute inset-x-10 -bottom-5 h-6 rounded-[22px] border border-[var(--panel-border)] bg-[var(--surface-solid)] opacity-50 sm:inset-x-12"
             />
           ) : null}
         </>
@@ -60,16 +85,44 @@ export function FlashcardFlipCard({
         }
         onClick={onFlip}
         onKeyDown={handleKeyDown}
-        className="flashcard-scene group relative h-[215px] w-full min-w-0 cursor-pointer touch-manipulation rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[310px] sm:rounded-[26px]"
+        style={{ perspective: "1400px" }}
+        className="group relative h-[215px] w-full min-w-0 cursor-pointer touch-manipulation rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--background)] sm:h-[310px] sm:rounded-[26px]"
       >
-        <div
+        <motion.div
           data-flipped={flipped ? "true" : "false"}
-          className="flashcard-inner"
+          animate={{
+            rotateY: flipped ? 180 : 0,
+            scale: flipBounce ? 1.028 : 1,
+          }}
+          transition={
+            prefersReduced
+              ? { duration: 0.01 }
+              : {
+                  rotateY: {
+                    type: "spring",
+                    stiffness: 280,
+                    damping: 24,
+                    mass: 0.85,
+                  },
+                  scale: { duration: 0.22, ease: "easeOut" },
+                }
+          }
+          style={{
+            transformStyle: "preserve-3d",
+            position: "relative",
+            width: "100%",
+            height: "100%",
+          }}
         >
           <div
             aria-hidden={flipped}
+            style={{
+              backfaceVisibility: "hidden",
+              WebkitBackfaceVisibility: "hidden",
+              transform: "rotateY(0deg) translateZ(1px)",
+            }}
             className={cn(
-              "flashcard-face flashcard-face-front glass-panel flex min-w-0 flex-col justify-between rounded-2xl p-3.5 text-left transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:rounded-[26px] sm:p-6",
+              "absolute inset-0 flex h-full w-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5 text-left shadow-[var(--glass-shadow)] transition-shadow duration-300 group-hover:shadow-[var(--glass-shadow-hover)] sm:rounded-[26px] sm:p-6",
               flipped ? "pointer-events-none" : "pointer-events-auto"
             )}
           >
@@ -112,14 +165,19 @@ export function FlashcardFlipCard({
 
           <div
             aria-hidden={!flipped}
+            style={{
+              backfaceVisibility: "hidden",
+              WebkitBackfaceVisibility: "hidden",
+              transform: "rotateY(180deg) translateZ(1px)",
+            }}
             className={cn(
-              "flashcard-face flashcard-face-back flex min-w-0 flex-col justify-between rounded-2xl border border-[var(--glass-specular)] bg-[var(--surface-elevated)] p-3.5 text-left shadow-[var(--glass-shadow-hover)] backdrop-blur-2xl sm:rounded-[26px] sm:p-6",
+              "absolute inset-0 flex h-full w-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5 text-left shadow-[var(--glass-shadow-hover)] sm:rounded-[26px] sm:p-6",
               flipped ? "pointer-events-auto" : "pointer-events-none"
             )}
           >
             <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] text-muted sm:text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-foreground sm:text-[11px]">
+                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 sm:text-[11px]">
                   Answer
                 </span>
                 {deckName ? (
@@ -153,7 +211,7 @@ export function FlashcardFlipCard({
               </span>
             </div>
           </div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );

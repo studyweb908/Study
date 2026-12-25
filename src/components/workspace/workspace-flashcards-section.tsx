@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -19,7 +19,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { FlashcardFlipCard } from "@/components/flashcards/flashcard-flip-card";
+import {
+  SwipeableFlashcardStack,
+  type SwipeableFlashcardStackHandle,
+} from "@/components/flashcards/swipeable-flashcard-stack";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -104,6 +107,7 @@ export function WorkspaceFlashcardsSection({
   const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [studyError, setStudyError] = useState("");
+  const wsStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
 
   // Edit cards panel
   const [editingDeck, setEditingDeck] = useState(false);
@@ -819,14 +823,22 @@ export function WorkspaceFlashcardsSection({
 
               {currentCard ? (
                 <>
-                  <FlashcardFlipCard
-                    question={currentCard.question}
-                    answer={currentCard.answer}
-                    index={safeIndex}
-                    total={orderedCards.length}
+                  <SwipeableFlashcardStack
+                    ref={wsStackRef}
+                    cards={orderedCards.map((c) => ({
+                      id: c.id,
+                      question: c.question,
+                      answer: c.answer,
+                      deckName: activeDeck.name,
+                    }))}
+                    currentIndex={safeIndex}
                     flipped={flipped}
                     onFlip={() => setFlipped((f) => !f)}
-                    deckName={activeDeck.name}
+                    onSwipeRight={() => void handleRateCard("known")}
+                    onSwipeLeft={() => void handleRateCard("difficult")}
+                    rightLabel="KNOWN"
+                    leftLabel="REVIEW"
+                    disabled={reviewing}
                   />
 
                   <div className="flex flex-col gap-2.5 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -837,10 +849,19 @@ export function WorkspaceFlashcardsSection({
                         variant="outline"
                         disabled={orderedCards.length <= 1}
                         onClick={() => {
-                          setFlipped(false);
-                          setCardIndex((prev) =>
-                            prev === 0 ? orderedCards.length - 1 : prev - 1
-                          );
+                          const goPrevCard = () => {
+                            setFlipped(false);
+                            setCardIndex((prev) =>
+                              prev === 0 ? orderedCards.length - 1 : prev - 1
+                            );
+                          };
+                          if (wsStackRef.current) {
+                            wsStackRef.current.swipeOut("left", goPrevCard, {
+                              hideStamps: true,
+                            });
+                          } else {
+                            goPrevCard();
+                          }
                         }}
                         className="h-10 sm:h-8"
                       >
@@ -861,8 +882,17 @@ export function WorkspaceFlashcardsSection({
                         variant="outline"
                         disabled={orderedCards.length <= 1}
                         onClick={() => {
-                          setFlipped(false);
-                          setCardIndex((prev) => (prev + 1) % orderedCards.length);
+                          const goNextCard = () => {
+                            setFlipped(false);
+                            setCardIndex((prev) => (prev + 1) % orderedCards.length);
+                          };
+                          if (wsStackRef.current) {
+                            wsStackRef.current.swipeOut("right", goNextCard, {
+                              hideStamps: true,
+                            });
+                          } else {
+                            goNextCard();
+                          }
                         }}
                         className="h-10 sm:h-8"
                       >
@@ -876,7 +906,15 @@ export function WorkspaceFlashcardsSection({
                         size="sm"
                         variant="outline"
                         disabled={reviewing}
-                        onClick={() => void handleRateCard("difficult")}
+                        onClick={() => {
+                          if (wsStackRef.current) {
+                            wsStackRef.current.swipeOut("left", () =>
+                              void handleRateCard("difficult")
+                            );
+                          } else {
+                            void handleRateCard("difficult");
+                          }
+                        }}
                         className="h-11 border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300 sm:h-8"
                       >
                         Needs Review
@@ -885,7 +923,15 @@ export function WorkspaceFlashcardsSection({
                         type="button"
                         size="sm"
                         disabled={reviewing}
-                        onClick={() => void handleRateCard("known")}
+                        onClick={() => {
+                          if (wsStackRef.current) {
+                            wsStackRef.current.swipeOut("right", () =>
+                              void handleRateCard("known")
+                            );
+                          } else {
+                            void handleRateCard("known");
+                          }
+                        }}
                         className="h-11 sm:h-8"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" /> Mark Known

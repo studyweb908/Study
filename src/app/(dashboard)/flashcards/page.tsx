@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Bot,
@@ -29,7 +29,10 @@ import {
   FannedRecapEmblem,
   StaggeredRecapStatsGrid,
 } from "@/components/ui/circular-milestone-ring";
-import { SwipeableFlashcardStack } from "@/components/flashcards/swipeable-flashcard-stack";
+import {
+  SwipeableFlashcardStack,
+  type SwipeableFlashcardStackHandle,
+} from "@/components/flashcards/swipeable-flashcard-stack";
 import {
   aiApi,
   flashcardsApi,
@@ -77,6 +80,8 @@ export default function FlashcardsPage() {
   const [generating, setGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const dueStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
+  const deckStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
 
   const refreshQueue = useCallback(async () => {
     try {
@@ -179,6 +184,42 @@ export default function FlashcardsPage() {
     setShowAnswer((v) => !v);
   }, [viewMode, activeDueCard, card]);
 
+  const goPrevAnimated = useCallback(() => {
+    if (viewMode === "due") {
+      if (safeDueIndex <= 0) return;
+      if (dueStackRef.current) {
+        dueStackRef.current.swipeOut("left", goPrev, { hideStamps: true });
+      } else {
+        goPrev();
+      }
+      return;
+    }
+    if (index <= 0) return;
+    if (deckStackRef.current) {
+      deckStackRef.current.swipeOut("left", goPrev, { hideStamps: true });
+    } else {
+      goPrev();
+    }
+  }, [viewMode, safeDueIndex, index, goPrev]);
+
+  const goNextAnimated = useCallback(() => {
+    if (viewMode === "due") {
+      if (safeDueIndex >= dueCards.length - 1) return;
+      if (dueStackRef.current) {
+        dueStackRef.current.swipeOut("right", goNext, { hideStamps: true });
+      } else {
+        goNext();
+      }
+      return;
+    }
+    if (index >= cards.length - 1) return;
+    if (deckStackRef.current) {
+      deckStackRef.current.swipeOut("right", goNext, { hideStamps: true });
+    } else {
+      goNext();
+    }
+  }, [viewMode, safeDueIndex, dueCards.length, index, cards.length, goNext]);
+
   useEffect(() => {
     if (!card && !activeDueCard) return;
     function onKeyDown(e: KeyboardEvent) {
@@ -194,10 +235,10 @@ export default function FlashcardsPage() {
       }
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        goPrev();
+        goPrevAnimated();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        goNext();
+        goNextAnimated();
       } else if (
         e.key === " " &&
         target?.tagName !== "BUTTON" &&
@@ -209,7 +250,7 @@ export default function FlashcardsPage() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [card, activeDueCard, goNext, goPrev, toggleFlip]);
+  }, [card, activeDueCard, goNextAnimated, goPrevAnimated, toggleFlip]);
 
   async function handleRateDueCard(rating: "known" | "difficult") {
     if (!activeDueCard || ratingLoading) return;
@@ -492,6 +533,7 @@ export default function FlashcardsPage() {
 
                   {/* Swypn Spatial 3-Layer Swipeable Stack */}
                   <SwipeableFlashcardStack
+                    ref={dueStackRef}
                     cards={dueCards.map((c) => ({
                       id: `${c.deckId}-${c.id}`,
                       question: c.question,
@@ -515,7 +557,7 @@ export default function FlashcardsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={goPrev}
+                          onClick={goPrevAnimated}
                           disabled={safeDueIndex === 0}
                           className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
                           aria-label="Previous due card"
@@ -535,7 +577,7 @@ export default function FlashcardsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={goNext}
+                          onClick={goNextAnimated}
                           disabled={safeDueIndex >= dueCards.length - 1}
                           className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
                           aria-label="Next due card"
@@ -552,7 +594,15 @@ export default function FlashcardsPage() {
                           variant="outline"
                           data-testid="due-queue-rate-difficult"
                           disabled={ratingLoading}
-                          onClick={() => void handleRateDueCard("difficult")}
+                          onClick={() => {
+                            if (dueStackRef.current) {
+                              dueStackRef.current.swipeOut("left", () =>
+                                void handleRateDueCard("difficult")
+                              );
+                            } else {
+                              void handleRateDueCard("difficult");
+                            }
+                          }}
                           className="h-9 rounded-xl border-amber-500/40 px-3 text-xs text-amber-800 hover:bg-amber-500/10 sm:rounded-full sm:px-3.5 dark:text-amber-300"
                         >
                           <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -563,7 +613,15 @@ export default function FlashcardsPage() {
                           size="sm"
                           data-testid="due-queue-rate-known"
                           disabled={ratingLoading}
-                          onClick={() => void handleRateDueCard("known")}
+                          onClick={() => {
+                            if (dueStackRef.current) {
+                              dueStackRef.current.swipeOut("right", () =>
+                                void handleRateDueCard("known")
+                              );
+                            } else {
+                              void handleRateDueCard("known");
+                            }
+                          }}
                           className="h-9 rounded-xl px-3 text-xs shadow-sm sm:rounded-full sm:px-4"
                         >
                           {ratingLoading ? (
@@ -720,6 +778,7 @@ export default function FlashcardsPage() {
 
                 {/* Swypn Spatial Card Stack in Deck Mode */}
                 <SwipeableFlashcardStack
+                  ref={deckStackRef}
                   cards={cards.map((c, cIdx) => ({
                     id: `${activeSet?._id ?? "deck"}-${cIdx}-${shuffleKey}`,
                     question: c.question,
@@ -743,7 +802,7 @@ export default function FlashcardsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={goPrev}
+                      onClick={goPrevAnimated}
                       disabled={index === 0}
                       className="h-9 rounded-xl whitespace-nowrap px-3 text-xs sm:rounded-full"
                     >
@@ -775,7 +834,7 @@ export default function FlashcardsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={goNext}
+                      onClick={goNextAnimated}
                       disabled={index >= cards.length - 1}
                       className="h-9 rounded-xl whitespace-nowrap px-3.5 text-xs sm:rounded-full"
                     >

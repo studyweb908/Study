@@ -160,10 +160,10 @@ export function MorphingQuickDock() {
       data-testid="morphing-quick-dock"
       data-dock-mode={dockMode}
       className={cn(
-        "pointer-events-none fixed z-30 flex justify-end md:justify-center",
+        "pointer-events-none fixed z-30 flex justify-end",
         isExpanded
-          ? "inset-x-3 bottom-[62px] md:inset-x-auto md:bottom-5 md:left-1/2 md:-translate-x-1/2"
-          : "bottom-[62px] right-3 md:bottom-5 md:left-1/2 md:right-auto md:-translate-x-1/2"
+          ? "inset-x-3 bottom-[62px] md:inset-x-auto md:bottom-5 md:right-5"
+          : "bottom-[62px] right-3 md:bottom-5 md:right-5"
       )}
     >
       <motion.div
@@ -172,13 +172,13 @@ export function MorphingQuickDock() {
         className={cn(
           "pointer-events-auto relative overflow-hidden border border-[var(--panel-border)] text-foreground shadow-[0_22px_54px_-12px_rgba(15,23,42,0.34)] backdrop-blur-2xl ring-1 ring-black/[0.04] dark:ring-white/[0.08] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.78)]",
           dockMode === "collapsed" &&
-            "rounded-full bg-[var(--surface-solid)]/92",
+            "rounded-full bg-[var(--surface-solid)]/94",
           dockMode === "actions" &&
-            "w-full max-w-[412px] rounded-3xl bg-[var(--surface-solid)]/97 p-3.5",
+            "w-full max-w-[412px] md:w-[412px] rounded-3xl bg-[var(--surface-solid)]/97 p-3.5",
           dockMode === "timer" &&
-            "w-full max-w-[308px] rounded-[28px] bg-[var(--surface-solid)]/97 p-4",
+            "w-full max-w-[308px] md:w-[308px] rounded-[28px] bg-[var(--surface-solid)]/97 p-4",
           dockMode === "quick-task" &&
-            "w-full max-w-[360px] rounded-3xl bg-[var(--surface-solid)]/97 p-4"
+            "w-full max-w-[360px] md:w-[360px] rounded-3xl bg-[var(--surface-solid)]/97 p-4"
         )}
       >
         <AnimatePresence mode="wait" initial={false}>

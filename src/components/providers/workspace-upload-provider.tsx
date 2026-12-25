@@ -373,7 +373,7 @@ export function BackgroundUploadDock() {
     <aside
       data-testid="background-upload-dock"
       aria-label="Background uploads"
-      className="pointer-events-auto fixed bottom-20 right-3 z-40 w-[min(calc(100vw-1.5rem),23rem)] overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/95 shadow-2xl backdrop-blur-xl md:bottom-5 md:right-5"
+      className="pointer-events-auto fixed bottom-28 right-3 z-40 w-[min(calc(100vw-1.5rem),23rem)] overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/95 shadow-2xl backdrop-blur-xl md:bottom-20 md:right-5"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
