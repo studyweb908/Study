@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   BookOpen,
   Check,
@@ -8,6 +9,8 @@ import {
   FileText,
   History,
   Loader2,
+  Maximize2,
+  Minimize2,
   Search,
   Sparkles,
   Trash2,
@@ -25,6 +28,10 @@ import {
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { useAuth } from "@/components/providers/auth-provider";
 import { aiApi, notesApi, workspacesApi } from "@/lib/api";
+import {
+  computeArcLayoutState,
+  computeCompressionStats,
+} from "@/lib/phase2-motion";
 import {
   filterSavedAiSummaries,
   readLocalAiSummaries,
@@ -74,6 +81,7 @@ function formatSavedDate(iso: string): string {
 
 export default function SummariserPage() {
   const { user } = useAuth();
+  const prefersReduced = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [upload, setUpload] = useState<SessionUpload | null>(null);
@@ -89,6 +97,7 @@ export default function SummariserPage() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [mobileTab, setMobileTab] = useState<"source" | "brief" | "saved">("source");
+  const [sourceCollapsed, setSourceCollapsed] = useState(false);
 
   const [savedSummaries, setSavedSummaries] = useState<SavedAiSummaryItem[]>([]);
   const [savedSearch, setSavedSearch] = useState("");
@@ -113,12 +122,51 @@ export default function SummariserPage() {
     };
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        if (summary || pending) {
+          e.preventDefault();
+          setSourceCollapsed((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [summary, pending]);
+
   const filteredSaved = useMemo(
     () => filterSavedAiSummaries(savedSummaries, savedSearch),
     [savedSummaries, savedSearch]
   );
 
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const arcMode = computeArcLayoutState(Boolean(summary) || pending, sourceCollapsed);
+  const isSourceDocked = arcMode === "focused";
+  const summaryPlainText = useMemo(
+    () => (summary ? summaryToPlainText(summary) : ""),
+    [summary]
+  );
+  const compression = useMemo(
+    () => computeCompressionStats(text, summaryPlainText),
+    [text, summaryPlainText]
+  );
+  const selectedWorkspaceName = workspaces.find((w) => w.id === workspaceId)?.name || "";
+  const rawSourceTitle =
+    upload?.title || selectedWorkspaceName || summary?.title || "Source notes";
+  const dockedTitle =
+    rawSourceTitle.length > 52
+      ? `${rawSourceTitle.slice(0, 52).replace(/\s+\S*$/, "")}…`
+      : rawSourceTitle;
+  const dockedExcerpt = text.trim()
+    ? text.trim().slice(0, 240).replace(/\s+\S*$/, "")
+    : upload
+      ? `${upload.fileType.toUpperCase()} · ${upload.pageCount} pages attached`
+      : selectedWorkspaceName
+        ? `Synthesised from workspace notes in ${selectedWorkspaceName}`
+        : "Opened from your saved library";
+  const sourceReadMin =
+    wordCount > 0 ? Math.max(0.2, Math.round((wordCount / 220) * 10) / 10) : 0;
 
   async function handleUpload(file: File) {
     setUploading(true);
@@ -163,6 +211,7 @@ export default function SummariserPage() {
     });
     setFormat(hasStructured ? "structured" : "text");
     setActiveSavedId(item.id);
+    setSourceCollapsed(true);
     setMobileTab("brief");
   }
 
@@ -185,6 +234,8 @@ export default function SummariserPage() {
     setPending(true);
     setError("");
     setSummary(null);
+    setSourceCollapsed(true);
+    setMobileTab("brief");
     try {
       const result = await aiApi.summarise({
         text: text.trim() || undefined,
@@ -224,6 +275,7 @@ export default function SummariserPage() {
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Summarisation failed");
+      setSourceCollapsed(false);
     } finally {
       setPending(false);
     }
@@ -299,26 +351,179 @@ export default function SummariserPage() {
           </button>
         </div>
 
-        <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_280px] lg:gap-4">
+        <div
+          data-testid="summariser-arc-stage"
+          data-arc-state={arcMode}
+          className={cn(
+            "grid min-h-0 flex-1 gap-3 lg:gap-4",
+            !prefersReduced &&
+              "lg:transition-[grid-template-columns] lg:duration-500 lg:ease-[cubic-bezier(0.22,1,0.36,1)]",
+            isSourceDocked
+              ? "lg:grid-cols-[232px_minmax(0,1fr)_270px]"
+              : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_280px]"
+          )}
+        >
+          {/* Arc-style Shrinking Source Material Card */}
           <section
+            data-testid="summariser-source-card"
+            data-collapsed={isSourceDocked ? "true" : "false"}
             className={cn(
-              "glass-panel min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex h-full",
+              "relative min-h-0 flex-col lg:flex h-full",
               mobileTab === "source" ? "flex" : "hidden"
             )}
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5 sm:px-5 sm:py-3">
-              <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-muted" />
-                <h2 className="text-xs font-semibold tracking-tight text-foreground sm:text-sm">
-                  Source material
-                </h2>
-              </div>
-              <span className="font-mono text-[11px] tabular-nums text-muted sm:text-xs">
-                {wordCount} {wordCount === 1 ? "word" : "words"}
-              </span>
-            </div>
+            {/* Layered Arc depth sheet peeking behind docked card */}
+            {isSourceDocked ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-1.5 left-2 right-2 top-2.5 hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)]/75 shadow-sm lg:block"
+              />
+            ) : null}
 
-            <div className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+            <div
+              className={cn(
+                "glass-panel relative z-10 flex h-full min-h-0 flex-col overflow-hidden rounded-2xl sm:rounded-3xl",
+                !prefersReduced &&
+                  "transition-[transform,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                isSourceDocked &&
+                  "lg:border-[var(--section-border)] lg:shadow-[0_18px_42px_-20px_var(--primary-glow)]"
+              )}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {isSourceDocked ? (
+                  <motion.div
+                    key="arc-source-docked"
+                    data-testid="summariser-arc-dock"
+                    initial={prefersReduced ? false : { opacity: 0, scale: 0.96, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -8 }}
+                    transition={{ duration: prefersReduced ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex h-full flex-col justify-between p-4"
+                  >
+                    <div className="flex min-h-0 flex-1 flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
+                          <FileText className="h-4 w-4" />
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="summariser-expand-source"
+                          onClick={() => setSourceCollapsed(false)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 text-xs font-medium text-foreground transition hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+                        >
+                          <Maximize2 className="h-3 w-3" />
+                          Expand
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-medium text-muted">
+                          Source docked
+                        </p>
+                        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+                          {dockedTitle}
+                        </h3>
+                      </div>
+
+                      {/* Tactile mini-excerpt card filling the docked card naturally */}
+                      <div className="rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 p-3 shadow-xs">
+                        <p className="line-clamp-[8] text-xs leading-relaxed text-muted">
+                          {dockedExcerpt}
+                          {text.trim().length > 240 ? "…" : ""}
+                        </p>
+                        {sourceReadMin > 0 ? (
+                          <p className="mt-2.5 border-t border-[var(--panel-divider)] pt-2 font-mono text-[10px] tabular-nums text-muted">
+                            {wordCount} words · ~{sourceReadMin}m read
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {/* Real compression metrics */}
+                      <div className="space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                        <div className="flex items-center justify-between text-[11px] text-muted">
+                          <span>Distillation</span>
+                          <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
+                            {compression.ratioPercent > 0
+                              ? `${compression.ratioPercent}% tighter`
+                              : `${compression.summaryWords}w brief`}
+                          </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+                          <motion.div
+                            initial={prefersReduced ? false : { scaleX: 0 }}
+                            animate={{
+                              scaleX:
+                                compression.ratioPercent > 0
+                                  ? Math.max(0.1, compression.ratioPercent / 100)
+                                  : 0.45,
+                            }}
+                            transition={{ duration: prefersReduced ? 0 : 0.65, ease: [0.16, 1, 0.3, 1] }}
+                            className="h-full origin-left rounded-full bg-[var(--primary)]"
+                          />
+                        </div>
+                        <p className="font-mono text-[11px] tabular-nums text-muted">
+                          {compression.sourceWords > 0
+                            ? `${compression.sourceWords}w → ${compression.summaryWords}w`
+                            : `${compression.summaryWords} words`}
+                          {compression.savedMinutes >= 0.2
+                            ? ` · ~${compression.savedMinutes}m saved`
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => setSourceCollapsed(false)}
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                        Edit source
+                      </Button>
+                      <p className="text-center font-mono text-[10px] text-muted">
+                        Toggle with ⌘\ or Ctrl+\
+                      </p>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="arc-source-expanded"
+                    initial={prefersReduced ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0 }}
+                    transition={{ duration: prefersReduced ? 0 : 0.2 }}
+                    className="flex h-full min-h-0 flex-col"
+                  >
+                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5 sm:px-5 sm:py-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-muted" />
+                        <h2 className="text-xs font-semibold tracking-tight text-foreground sm:text-sm">
+                          Source material
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] tabular-nums text-muted sm:text-xs">
+                          {wordCount} {wordCount === 1 ? "word" : "words"}
+                        </span>
+                        {summary || pending ? (
+                          <button
+                            type="button"
+                            data-testid="summariser-dock-source"
+                            onClick={() => setSourceCollapsed(true)}
+                            aria-label="Shrink source card to focus brief"
+                            title="Shrink source card (⌘\)"
+                            className="hidden h-7 w-7 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:text-foreground lg:inline-flex"
+                          >
+                            <Minimize2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
               <input
                 ref={inputRef}
                 type="file"
@@ -439,51 +644,122 @@ export default function SummariserPage() {
               </div>
             </div>
 
-            <div className="shrink-0 border-t border-[var(--panel-divider)] p-2.5 sm:p-3.5">
-              <Button className="min-h-11 w-full sm:min-h-10" onClick={() => void generate()} disabled={pending}>
-                {pending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Distilling brief…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Generate study brief
-                  </>
+                    <div className="shrink-0 border-t border-[var(--panel-divider)] p-2.5 sm:p-3.5">
+                      <Button className="min-h-11 w-full sm:min-h-10" onClick={() => void generate()} disabled={pending}>
+                        {pending ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Distilling brief…
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-4 w-4" />
+                            Generate study brief
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </motion.div>
                 )}
-              </Button>
+              </AnimatePresence>
             </div>
           </section>
 
           <section
             className={cn(
               "glass-panel min-h-[260px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:flex lg:min-h-0 h-full",
+              isSourceDocked && "lg:border-[var(--section-border)] lg:shadow-[0_20px_48px_-24px_var(--primary-glow)]",
               mobileTab === "brief" ? "flex" : "hidden"
             )}
           >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-3.5 py-2.5 sm:px-5 sm:py-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-muted" />
-                <h2 className="text-xs font-semibold tracking-tight text-foreground sm:text-sm">
+              <div className="flex min-w-0 items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <h2 className="truncate text-xs font-semibold tracking-tight text-foreground sm:text-sm">
                   Study brief
                 </h2>
+                {summary ? (
+                  <span className="hidden font-mono text-[11px] tabular-nums text-muted sm:inline">
+                    · {compression.label}
+                  </span>
+                ) : null}
               </div>
-              {summary ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 gap-1.5 px-2.5 text-xs"
-                  onClick={() => void copySummary()}
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? "Copied" : "Copy brief"}
-                </Button>
-              ) : null}
+              <div className="flex shrink-0 items-center gap-1.5">
+                {summary || pending ? (
+                  <button
+                    type="button"
+                    onClick={() => setSourceCollapsed((prev) => !prev)}
+                    className="hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-xs font-medium text-muted transition hover:text-foreground lg:inline-flex"
+                  >
+                    {isSourceDocked ? (
+                      <>
+                        <Maximize2 className="h-3 w-3" />
+                        Show source
+                      </>
+                    ) : (
+                      <>
+                        <Minimize2 className="h-3 w-3" />
+                        Focus brief
+                      </>
+                    )}
+                  </button>
+                ) : null}
+                {summary ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    onClick={() => void copySummary()}
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied ? "Copied" : "Copy brief"}
+                  </Button>
+                ) : null}
+              </div>
             </div>
+
+            {/* Compact mobile Arc source strip when viewing a generated brief */}
+            {summary ? (
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] bg-[var(--section-tint)]/60 px-3.5 py-2 lg:hidden">
+                <p className="min-w-0 truncate font-mono text-[11px] tabular-nums text-foreground">
+                  {compression.label}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab("source")}
+                  className="shrink-0 text-xs font-semibold text-[var(--primary)]"
+                >
+                  Source
+                </button>
+              </div>
+            ) : null}
+
             <div className="min-h-0 flex-1">
-              <SummaryOutput summary={summary} format={format} />
+              {pending ? (
+                <div
+                  data-testid="summariser-distilling-skeleton"
+                  className="h-full space-y-5 p-5 sm:p-7"
+                >
+                  <div className="space-y-2">
+                    <div className="h-3 w-24 animate-pulse rounded bg-[var(--panel-subtle)]" />
+                    <div className="h-6 w-2/3 animate-pulse rounded-lg bg-[var(--panel-subtle)]" />
+                  </div>
+                  <div className="space-y-2.5">
+                    <div className="h-3.5 w-full animate-pulse rounded bg-[var(--panel-subtle)]" />
+                    <div className="h-3.5 w-11/12 animate-pulse rounded bg-[var(--panel-subtle)]" />
+                    <div className="h-3.5 w-4/5 animate-pulse rounded bg-[var(--panel-subtle)]" />
+                  </div>
+                  <div className="space-y-3 pt-2">
+                    <div className="h-3 w-28 animate-pulse rounded bg-[var(--panel-subtle)]" />
+                    <div className="h-12 w-full animate-pulse rounded-xl bg-[var(--panel-subtle)]" />
+                    <div className="h-12 w-full animate-pulse rounded-xl bg-[var(--panel-subtle)]" />
+                    <div className="h-12 w-5/6 animate-pulse rounded-xl bg-[var(--panel-subtle)]" />
+                  </div>
+                </div>
+              ) : (
+                <SummaryOutput summary={summary} format={format} />
+              )}
             </div>
           </section>
 

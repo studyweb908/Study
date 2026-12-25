@@ -1,18 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, RotateCw } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { ActivitySubNav } from "@/components/activity/activity-subnav";
 import { GlassCard } from "@/components/ui/glass-card";
+import { TapToUnlockMasteryGem } from "@/components/ui/mastery-gem";
+import { StaggeredFlipCard } from "@/components/ui/staggered-flip-card";
 import {
   ProgressRing,
   WeeklyActivityChart,
   WeeklyStudyBar,
 } from "@/components/charts/lazy-charts";
 import { progressApi } from "@/lib/api";
+import { computeMasteryGemTier } from "@/lib/phase2-motion";
+
+const GEM_MILESTONES = [
+  { label: "Quartz", score: 0 },
+  { label: "Sapphire", score: 30 },
+  { label: "Amethyst", score: 58 },
+  { label: "Emerald", score: 78 },
+  { label: "Diamond", score: 92 },
+] as const;
 
 function topicBarColor(score: number) {
   if (score >= 70) return "bg-emerald-600/80 dark:bg-emerald-400/80";
@@ -22,6 +33,7 @@ function topicBarColor(score: number) {
 
 export default function ProgressPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof progressApi.get>> | null>(null);
+  const [cascadeKey, setCascadeKey] = useState(0);
 
   useEffect(() => {
     progressApi.get().then(setData).catch(() => {});
@@ -31,18 +43,70 @@ export default function ProgressPage() {
   const weakTopics = data?.weakTopicDetails ?? [];
   const weakPreview = weakTopics.slice(0, 5);
 
+  const overall = s?.overallProgress || 0;
+  const avgQuiz = s?.averageScore || 0;
+  const cardsStudied = s?.flashcardsStudied || 0;
+  const notesCount = s?.notesCount || 0;
+  const quizzesTaken = s?.quizzesCompleted || 0;
+  const studyHours = s?.studyHours || 0;
+
+  // Derive real mastery score from actual learning signals
+  const masteryScore = useMemo(() => {
+    const weighted = overall * 0.55 + avgQuiz * 0.45;
+    return Math.round(Math.max(0, Math.min(100, weighted || overall || avgQuiz)));
+  }, [overall, avgQuiz]);
+
+  const currentTier = useMemo(() => computeMasteryGemTier(masteryScore), [masteryScore]);
+  const nextMilestone = GEM_MILESTONES.find((m) => m.score > masteryScore) ?? null;
+
   const metrics = [
-    { label: "Overall progress", ringLabel: "Overall", value: s?.overallProgress || 0 },
-    { label: "Quiz mastery", ringLabel: "Average", value: s?.averageScore || 0 },
     {
-      label: "Flashcard retention",
-      ringLabel: "Cards",
-      value: Math.min(100, (s?.flashcardsStudied || 0) * 2),
+      id: "overall",
+      label: "Overall progress",
+      ringLabel: "Overall",
+      value: overall,
+      statLine: `${studyHours}h logged total`,
+      detail:
+        overall >= 75
+          ? "You are ahead of schedule across active modules. Keep maintaining your daily cadence."
+          : "Complete one more quiz or flashcard block today to accelerate overall growth.",
+      target: overall >= 100 ? "Peak reached" : `${Math.min(100, overall + 15)}% next milestone`,
     },
     {
+      id: "quizzes",
+      label: "Quiz mastery",
+      ringLabel: "Average",
+      value: avgQuiz,
+      statLine: `${quizzesTaken} ${quizzesTaken === 1 ? "quiz" : "quizzes"} completed`,
+      detail:
+        avgQuiz >= 80
+          ? "Strong recall under timed pressure. Revisit edge-case questions to lock in 100%."
+          : "Retest weak topics from the analysis list below to raise your rolling average.",
+      target: avgQuiz >= 92 ? "Diamond tier precision" : `${nextMilestone?.score ?? 92}% target band`,
+    },
+    {
+      id: "cards",
+      label: "Flashcard retention",
+      ringLabel: "Cards",
+      value: Math.min(100, cardsStudied * 2),
+      statLine: `${cardsStudied} cards reviewed`,
+      detail:
+        cardsStudied >= 25
+          ? "Active recall sessions are reinforcing long-term memory curves steadily."
+          : "Swipe through 10 quick cards daily to build durable spaced-repetition streaks.",
+      target: `${Math.max(0, 50 - cardsStudied)} cards to full ring`,
+    },
+    {
+      id: "notes",
       label: "Library coverage",
       ringLabel: "Notes",
-      value: Math.min(100, (s?.notesCount || 0) * 15),
+      value: Math.min(100, notesCount * 15),
+      statLine: `${notesCount} ${notesCount === 1 ? "note" : "notes"} indexed`,
+      detail:
+        notesCount >= 5
+          ? "Rich note coverage keeps your Summariser briefs and Voice Tutor deeply grounded."
+          : "Upload slides or lecture notes to unlock tighter briefs and grounded Q&A.",
+      target: `${Math.max(0, 7 - notesCount)} notes to 100%`,
     },
   ];
 
@@ -54,16 +118,137 @@ export default function ProgressPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-3 sm:pb-2">
         <ActivitySubNav />
 
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {metrics.map((item) => (
-            <GlassCard key={item.label} className="h-full p-4 sm:p-5">
-              <div className="flex flex-col items-center">
-                <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  {item.label}
+        {/* Mastery Vault Hero with Tap-to-Unlock Gem */}
+        <GlassCard className="p-5 sm:p-6">
+          <div className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted">
+                  Mastery vault · {currentTier.label}
                 </p>
-                <ProgressRing value={item.value} label={item.ringLabel} />
+                <h2 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl [text-wrap:balance]">
+                  Your study momentum, cast in crystal
+                </h2>
+                <p className="max-w-xl text-sm leading-relaxed text-muted">
+                  Tap your Mastery Gem to crack the seal and reveal your earned tier, or tap any stat card below to flip for a closer breakdown.
+                </p>
               </div>
-            </GlassCard>
+
+              {/* Clean tier progress track */}
+              <div className="max-w-xl space-y-2">
+                <div className="flex items-center justify-between text-xs text-muted">
+                  <span className="font-medium text-foreground">
+                    Tier progression
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {nextMilestone
+                      ? `${nextMilestone.score - masteryScore}% to ${nextMilestone.label}`
+                      : "Highest tier unlocked"}
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-700 ease-out"
+                    style={{
+                      width: `${Math.max(4, masteryScore)}%`,
+                      background: `linear-gradient(90deg, ${currentTier.palette.facetDeep}, ${currentTier.palette.facetMid}, ${currentTier.palette.rim})`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-muted">
+                  {GEM_MILESTONES.map((m) => (
+                    <span
+                      key={m.label}
+                      className={
+                        masteryScore >= m.score
+                          ? "font-semibold text-foreground"
+                          : "opacity-65"
+                      }
+                    >
+                      {m.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-muted">
+                <span className="font-mono tabular-nums">{quizzesTaken} quizzes</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{cardsStudied} cards</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">{studyHours}h study time</span>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => setCascadeKey((k) => k + 1)}
+                  className="inline-flex items-center gap-1.5 font-medium text-[var(--primary)] transition hover:underline"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Replay card cascade
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-center lg:min-w-[248px] lg:border-l lg:border-[var(--panel-divider)] lg:pl-8">
+              <TapToUnlockMasteryGem
+                score={masteryScore}
+                size="lg"
+                surface="adaptive"
+                testId="progress-mastery-gem"
+              />
+            </div>
+          </div>
+        </GlassCard>
+
+        {/* Staggered 3D Flip-Card KPI Grid */}
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {metrics.map((item, idx) => (
+            <StaggeredFlipCard
+              key={item.id}
+              index={idx}
+              cascadeKey={cascadeKey}
+              testId={`progress-flip-card-${item.id}`}
+              ariaLabel={`${item.label} ${item.value} percent`}
+              className="min-h-[228px]"
+              front={
+                <div className="flex h-full flex-col items-center justify-between py-1">
+                  <p className="text-xs font-medium text-muted">
+                    {item.label}
+                  </p>
+                  <ProgressRing value={item.value} label={item.ringLabel} />
+                  <p className="font-mono text-[11px] tabular-nums text-muted">
+                    {item.statLine}
+                  </p>
+                </div>
+              }
+              back={
+                <div className="flex h-full flex-col justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-[var(--primary)]">
+                      {item.label}
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-foreground">
+                      {item.value}%
+                    </p>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--panel-subtle)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--primary)] transition-all duration-500"
+                        style={{ width: `${Math.max(item.value > 0 ? 6 : 0, Math.min(100, item.value))}%` }}
+                      />
+                    </div>
+                    <p className="mt-2.5 text-xs leading-relaxed text-muted">
+                      {item.detail}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-[var(--panel-divider)] pt-2.5 text-[11px]">
+                    <span className="font-mono tabular-nums text-foreground">
+                      {item.target}
+                    </span>
+                    <span className="text-muted">Tap to flip back</span>
+                  </div>
+                </div>
+              }
+            />
           ))}
         </div>
 

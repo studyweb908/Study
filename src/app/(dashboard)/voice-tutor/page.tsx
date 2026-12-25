@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import {
   ArrowUpRight,
   BookOpen,
@@ -16,10 +15,7 @@ import {
   Radio,
   RotateCcw,
   Send,
-  Sparkles,
   User,
-  Volume2,
-  Waves,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -33,6 +29,8 @@ import {
   canResumeHandsFreeListening,
   shouldAutoSubmitSpeech,
 } from "@/lib/voice-tutor-flow";
+import { resolveVoiceOrbMode } from "@/lib/phase2-motion";
+import { LiquidVoiceOrb } from "@/components/voice-tutor/liquid-voice-orb";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import { cn } from "@/lib/utils";
 
@@ -715,16 +713,17 @@ function VoiceTutorContent() {
   }
 
   const boostedLevel = Math.min(1, level * 8);
-  const bars = Array.from({ length: 16 }, (_, i) => {
-    const centerWeight = 1 - Math.abs(i - 7.5) / 9;
-    const active = listening && boostedLevel > 0.04;
+  const orbMode = resolveVoiceOrbMode(phase, speakingReply);
+  const bars = Array.from({ length: 18 }, (_, i) => {
+    const centerWeight = 1 - Math.abs(i - 8.5) / 10;
+    const active = (listening && boostedLevel > 0.04) || speakingReply;
+    const simPulse = speakingReply ? 0.42 + Math.sin(i * 0.9) * 0.25 : boostedLevel;
     const height = active
-      ? 8 + Math.min(30, boostedLevel * 38 * centerWeight * (0.85 + (i % 3) * 0.12))
-      : 6 + Math.round(centerWeight * 4);
+      ? 8 + Math.min(30, simPulse * 36 * centerWeight * (0.85 + (i % 3) * 0.14))
+      : 5 + Math.round(centerWeight * 6);
     return height;
   });
 
-  const lensScale = listening ? 1 + Math.min(0.14, boostedLevel * 0.16) : 1;
   const selectedWorkspace = workspaces.find((w) => w.id === workspaceId);
   const selectedMaterialCount = selectedWorkspace
     ? (selectedWorkspace.counts?.notes ?? 0) + (selectedWorkspace.counts?.materials ?? 0)
@@ -866,61 +865,31 @@ function VoiceTutorContent() {
           ) : null}
 
           <div className="grid gap-3 lg:grid-cols-[1.05fr_0.95fr]">
-          <GlassCard className="h-full p-3.5 sm:p-6">
+          <GlassCard className="h-full p-4 sm:p-6">
             <div className="flex flex-col items-center text-center">
-              <div className="relative mb-3 flex h-24 w-24 items-center justify-center sm:mb-4 sm:h-36 sm:w-36">
-                <motion.div
-                  aria-hidden="true"
-                  animate={{
-                    scale: listening ? lensScale * 1.12 : 1,
-                    opacity: listening ? 0.55 : 0.28,
-                  }}
-                  transition={{ type: "spring", stiffness: 220, damping: 24 }}
-                  className="absolute inset-0 rounded-full border border-[var(--panel-border)] bg-[var(--panel-subtle)] backdrop-blur-md"
-                />
-                <motion.div
-                  aria-hidden="true"
-                  animate={{
-                    scale: listening ? lensScale * 1.05 : 1,
-                    opacity: listening ? 0.8 : 0.5,
-                  }}
-                  transition={{ type: "spring", stiffness: 260, damping: 22 }}
-                  className="absolute inset-2.5 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)]/55 shadow-inner backdrop-blur-xl sm:inset-3"
-                />
-                <motion.button
-                  type="button"
+              <div className="relative mb-2 flex items-center justify-center sm:mb-3">
+                <LiquidVoiceOrb
+                  mode={orbMode}
+                  audioLevel={speakingReply ? 0.55 : boostedLevel}
                   disabled={pending}
                   onClick={() => void toggleListen()}
-                  whileTap={{ scale: 0.96 }}
-                  aria-label={listening ? "Stop listening" : "Start listening"}
-                  className={cn(
-                    "relative z-10 flex h-16 w-16 items-center justify-center rounded-full border transition-all sm:h-24 sm:w-24",
-                    listening
-                      ? "border-red-500/45 bg-red-500/12 text-red-600 shadow-lg dark:text-red-400"
-                      : "border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-foreground shadow-md hover:border-[var(--foreground)]/30"
-                  )}
-                >
-                  {pending || phase === "transcribing" || phase === "thinking" ? (
-                    <Loader2 className="h-6 w-6 animate-spin sm:h-9 sm:w-9" />
-                  ) : listening ? (
-                    <Waves className="h-6 w-6 sm:h-9 sm:w-9" />
-                  ) : phase === "done" ? (
-                    <Sparkles className="h-6 w-6 sm:h-9 sm:w-9" />
-                  ) : (
-                    <Volume2 className="h-6 w-6 sm:h-9 sm:w-9" />
-                  )}
-                </motion.button>
+                  ariaLabel={listening ? "Stop listening" : "Start listening"}
+                />
               </div>
 
-              <div className="mb-3 flex h-7 items-end justify-center gap-1 sm:mb-4 sm:h-9" aria-hidden="true">
+              <div className="mb-3 flex h-8 items-center justify-center gap-1 sm:mb-4 sm:h-9" aria-hidden="true">
                 {bars.map((h, i) => (
                   <span
                     key={i}
                     className={cn(
-                      "w-1 rounded-full transition-all duration-75",
-                      listening ? "bg-foreground" : "bg-foreground/20"
+                      "w-1 rounded-full transition-all duration-100",
+                      listening
+                        ? "bg-gradient-to-t from-violet-500 via-fuchsia-500 to-cyan-400"
+                        : speakingReply
+                          ? "bg-gradient-to-t from-emerald-500 to-sky-400"
+                          : "bg-foreground/18"
                     )}
-                    style={{ height: `${Math.max(4, Math.round(h * 0.78))}px` }}
+                    style={{ height: `${Math.max(4, Math.round(h * 0.85))}px` }}
                   />
                 ))}
               </div>
@@ -932,9 +901,11 @@ function VoiceTutorContent() {
                     ? "Transcribing"
                     : phase === "thinking"
                       ? "Composing explanation"
-                      : phase === "done"
-                        ? "Answer ready"
-                        : "Ready when you are"}
+                      : speakingReply
+                        ? "Speaking answer"
+                        : phase === "done"
+                          ? "Answer ready"
+                          : "Ready when you are"}
               </h2>
               <p className="mt-1 max-w-sm text-xs text-muted sm:text-sm">{status}</p>
               {listening ? (

@@ -21,8 +21,9 @@ import { QuizShareModal } from "@/components/quizzes/quiz-share-modal";
 import {
   CircularMilestoneRing,
   FannedRecapEmblem,
-  StaggeredRecapStatsGrid,
 } from "@/components/ui/circular-milestone-ring";
+import { TapToUnlockMasteryGem } from "@/components/ui/mastery-gem";
+import { StaggeredFlipCard } from "@/components/ui/staggered-flip-card";
 import {
   evaluateQuizPerformance,
   type QuizResultEntry,
@@ -134,40 +135,36 @@ export function QuizPerformanceOverlay({
       label: "Correct",
       value: summary.correctCount,
       icon: <CheckCircle2 className="h-4 w-4 text-emerald-400" />,
-      cardClassName: "border-emerald-400/20 bg-emerald-500/10",
-      valueClassName: "text-white",
-      labelClassName: "text-emerald-300",
+      tint: "text-emerald-300",
+      insight: "Locked into memory — solid recall on these items.",
     },
     {
       id: "partial",
       label: "Partial",
       value: summary.partialCount,
       icon: <Target className="h-4 w-4 text-amber-400" />,
-      cardClassName: "border-amber-400/20 bg-amber-500/10",
-      valueClassName: "text-white",
-      labelClassName: "text-amber-300",
+      tint: "text-amber-300",
+      insight: "Almost full credit — tighten one key phrase.",
     },
     {
       id: "review",
-      label: "Needs Review",
+      label: "Needs review",
       value: summary.incorrectCount,
       icon: <XCircle className="h-4 w-4 text-rose-400" />,
-      cardClassName: "border-rose-400/20 bg-rose-500/10",
-      valueClassName: "text-white",
-      labelClassName: "text-rose-300",
+      tint: "text-rose-300",
+      insight: "Open Review Answers to inspect explanations.",
     },
     {
       id: "questions",
       label: "Questions",
       value: summary.totalQuestions,
       icon: <ClipboardCheck className="h-4 w-4 text-sky-400" />,
-      cardClassName: "border-sky-400/20 bg-sky-500/10",
-      valueClassName: "text-white",
-      labelClassName: "text-sky-300",
+      tint: "text-sky-300",
+      insight: "Full attempt recorded to your progress trend.",
     },
     {
       id: "streak",
-      label: bestStreak && bestStreak >= 2 ? "Best Streak" : "Accuracy",
+      label: bestStreak && bestStreak >= 2 ? "Best streak" : "Accuracy",
       value:
         bestStreak && bestStreak >= 2 ? `${bestStreak}x` : `${summary.score}%`,
       icon:
@@ -176,9 +173,11 @@ export function QuizPerformanceOverlay({
         ) : (
           <TrendingUp className="h-4 w-4 text-indigo-300" />
         ),
-      cardClassName: "border-indigo-400/20 bg-indigo-500/10",
-      valueClassName: "text-white",
-      labelClassName: "text-indigo-200",
+      tint: "text-indigo-200",
+      insight:
+        bestStreak && bestStreak >= 2
+          ? "Consecutive right answers boost recall speed."
+          : "Rolling percentage across all graded items.",
     },
     {
       id: "mastery",
@@ -192,9 +191,8 @@ export function QuizPerformanceOverlay({
               ? "Steady"
               : "Practice",
       icon: <Flame className="h-4 w-4 text-orange-300" />,
-      cardClassName: "border-white/15 bg-white/5",
-      valueClassName: "text-white",
-      labelClassName: "text-slate-300",
+      tint: "text-slate-300",
+      insight: "Crack the gem above to unlock this run's crystal.",
     },
   ];
 
@@ -258,7 +256,7 @@ export function QuizPerformanceOverlay({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 260, damping: 24 }}
-            className="relative my-auto w-full max-w-xl rounded-3xl border border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl sm:p-8"
+            className="relative my-auto w-full max-w-2xl rounded-3xl border border-white/15 bg-slate-900/95 p-5 text-white shadow-2xl sm:p-8"
           >
             <button
               type="button"
@@ -276,7 +274,7 @@ export function QuizPerformanceOverlay({
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.1 }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold uppercase tracking-wider shadow-sm ${summary.accentBg} ${summary.accentText}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide shadow-sm ${summary.accentBg} ${summary.accentText}`}
                 >
                   {summary.tier === "mastery" ? (
                     <Award className="h-3.5 w-3.5" />
@@ -295,18 +293,30 @@ export function QuizPerformanceOverlay({
                 {quizTitle}
               </p>
 
-              {/* Animated SVG circular gauge with milestone markers */}
-              <CircularMilestoneRing
-                value={summary.score}
-                displayValue={displayScore}
-                centerLabel={`${summary.correctCount} / ${summary.totalQuestions} correct`}
-                ringColor={summary.ringColor}
-                thresholds={[50, 75, 90]}
-                size="lg"
-                surface="dark"
-                scoreTestId="quiz-performance-score"
-                className="my-5"
-              />
+              {/* Ring + Tap-to-Unlock Mastery Gem showcase */}
+              <div className="my-5 grid w-full max-w-lg grid-cols-1 items-center gap-5 sm:grid-cols-2 sm:gap-6">
+                <div className="flex justify-center">
+                  <CircularMilestoneRing
+                    value={summary.score}
+                    displayValue={displayScore}
+                    centerLabel={`${summary.correctCount} / ${summary.totalQuestions} correct`}
+                    ringColor={summary.ringColor}
+                    thresholds={[50, 75, 90]}
+                    size="md"
+                    surface="dark"
+                    scoreTestId="quiz-performance-score"
+                  />
+                </div>
+                <div className="flex justify-center border-t border-white/10 pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                  <TapToUnlockMasteryGem
+                    score={summary.score}
+                    size="md"
+                    surface="dark"
+                    allowReplay={false}
+                    testId="quiz-overlay-mastery-gem"
+                  />
+                </div>
+              </div>
 
               <motion.h2
                 initial={{ opacity: 0, y: 10 }}
@@ -320,20 +330,60 @@ export function QuizPerformanceOverlay({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.25 }}
-                className="mt-2 max-w-md text-sm leading-relaxed text-slate-300"
+                className="mt-1.5 max-w-md text-sm leading-relaxed text-slate-300"
               >
                 {summary.subtitle}
               </motion.p>
 
-              {/* Staggered spring stat recap cards */}
-              <StaggeredRecapStatsGrid items={recapStatItems} className="mt-6" />
+              {/* Staggered 3D Flip-Card Recap Grid */}
+              <div className="mt-6 grid w-full grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                {recapStatItems.map((item, idx) => (
+                  <StaggeredFlipCard
+                    key={item.id}
+                    index={idx}
+                    cascadeKey={open ? 1 : 0}
+                    stepDelaySec={0.075}
+                    baseDelaySec={0.14}
+                    surface="dark"
+                    testId={`quiz-recap-flip-${item.id}`}
+                    ariaLabel={`${item.label}: ${item.value}`}
+                    className="min-h-[96px]"
+                    faceClassName="p-3"
+                    front={
+                      <div className="flex h-full flex-col items-center justify-center text-center">
+                        <div>{item.icon}</div>
+                        <p className="mt-1 font-mono text-lg font-bold tabular-nums text-white sm:text-xl">
+                          {item.value}
+                        </p>
+                        <p className={`text-[11px] font-medium leading-tight ${item.tint}`}>
+                          {item.label}
+                        </p>
+                      </div>
+                    }
+                    back={
+                      <div className="flex h-full flex-col items-center justify-center text-center">
+                        <p className={`text-[11px] font-semibold ${item.tint}`}>
+                          {item.label}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-snug text-slate-200">
+                          {item.insight}
+                        </p>
+                      </div>
+                    }
+                  />
+                ))}
+              </div>
+
+              <p className="mt-2.5 text-[11px] text-slate-400">
+                Tap any card to flip for quick context
+              </p>
 
               {/* Actions */}
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.16, duration: 0.2 }}
-                className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:mt-7 sm:grid-cols-3 sm:gap-3"
+                className="mt-5 grid w-full grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-3 sm:gap-3"
               >
                 <button
                   type="button"
