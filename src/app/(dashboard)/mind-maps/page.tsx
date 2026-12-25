@@ -6,10 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
-  FolderKanban,
   GitBranch,
-  LayoutDashboard,
   Loader2,
   MoreVertical,
   Plus,
@@ -111,11 +108,22 @@ function MindMapListCard({
           <GitBranch className="h-4 w-4 shrink-0 text-muted" />
           <h3 className="truncate text-sm font-semibold text-foreground">{map.title}</h3>
         </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-muted">
-            <span>{map.nodes.length} nodes</span>
-            <span aria-hidden="true">·</span>
-            <span>{new Date(map.updatedAt || map.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-          </div>
+        <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-muted">
+          <span>{map.nodes.length} nodes</span>
+          {map.updatedAt || map.createdAt ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                {new Date(
+                  map.updatedAt || map.createdAt || ""
+                ).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </span>
+            </>
+          ) : null}
+        </div>
       </Link>
     </GlassCard>
   );
@@ -236,97 +244,6 @@ export default function MindMapsPage() {
       }
     >
       <div className="mx-auto w-full max-w-[1600px] space-y-3.5 pb-3 sm:space-y-4 sm:pb-2">
-        {/* Mind Maps Studio Header Stats */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-2">
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Total mind maps
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {maps.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {maps.length === 1 ? "map" : "maps"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
-                <GitBranch className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {filteredMaps.length} visible{search ? ` of ${maps.length} total` : ""}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Total nodes
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {maps.reduce((sum, m) => sum + (m.nodes?.length || 0), 0)}
-                  </span>
-                  <span className="text-sm font-medium text-muted">across all maps</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
-                <LayoutDashboard className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              Visual concept trees from your materials
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Subjects
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {workspaces.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {workspaces.length === 1 ? "workspace" : "workspaces"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/12 text-purple-600">
-                <FolderKanban className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              Generate maps from workspace content
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Avg nodes per map
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {maps.length > 0 ? Math.round(maps.reduce((sum, m) => sum + (m.nodes?.length || 0), 0) / maps.length) : 0}
-                  </span>
-                  <span className="text-sm font-medium text-muted">per concept tree</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
-                <ClipboardList className="h-5 w-5" />
-              </div>
-            </div>
-          </GlassCard>
-        </div>
         <GlassCard className="space-y-3 p-3 sm:p-4">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-end">

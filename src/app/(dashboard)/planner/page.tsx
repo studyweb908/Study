@@ -4,10 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  CheckCircle2,
-  ClipboardList,
-  Flame,
-  LayoutDashboard,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -110,90 +106,6 @@ export default function PlannerPage() {
             {error}
           </div>
         ) : null}
-
-        {/* Planner Studio Header Stats */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Total tasks
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {tasks.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {tasks.length === 1 ? "task" : "tasks"} this week
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
-                <ClipboardList className="h-5 w-5" />
-              </div>
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Completed
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {doneCount}
-                  </span>
-                  <span className="text-sm font-medium text-muted">done</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) + "% completion rate" : "Start completing tasks"}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  In progress
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {inProgressCount}
-                  </span>
-                  <span className="text-sm font-medium text-muted">active</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
-                <Flame className="h-5 w-5" />
-              </div>
-            </div>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Pending
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {pendingCount}
-                  </span>
-                  <span className="text-sm font-medium text-muted">up next</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/12 text-amber-600">
-                <LayoutDashboard className="h-5 w-5" />
-              </div>
-            </div>
-          </GlassCard>
-        </div>
 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           {stats.map((s) => (

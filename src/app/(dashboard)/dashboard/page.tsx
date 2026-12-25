@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
-import { GlassCard } from "@/components/ui/glass-card";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useStudyTime } from "@/components/providers/study-time-provider";
 import { WelcomeHero } from "@/components/dashboard/welcome-hero";
@@ -30,7 +29,6 @@ import {
   type UnifiedStudyQueue,
 } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
-import { Flame, FolderKanban, LayoutDashboard, ClipboardList } from "lucide-react";
 
 const EMPTY_STREAK: StreakSummary = {
   currentStreak: 0,
@@ -221,107 +219,6 @@ export default function DashboardPage() {
       }
     >
       <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
-        {/* Dashboard Studio Header Stats — fills the width like Settings bento rail */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Study streak
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {streak.currentStreak}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {streak.currentStreak === 1 ? "day" : "days"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-500/25 bg-orange-500/12 text-orange-600">
-                <Flame className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {streak.activeToday ? "You're on a streak today" : "Start a study session to extend it"}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Daily study goal
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {goalMinutes}m
-                  </span>
-                  <span className="text-sm font-medium text-muted">target today</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--primary)]/20 bg-[var(--primary)]/10 text-[var(--primary)]">
-                <LayoutDashboard className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {todaySeconds >= goalMinutes * 60
-                ? "Goal completed for today"
-                : `${Math.max(0, goalMinutes * 60 - todaySeconds)}s remaining`}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Tasks today
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {todayTasks.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {doneCount} done · {pendingTasks.length} pending
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
-                <ClipboardList className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {pendingTasks.length === 0
-                ? "All caught up for today"
-                : `${pendingTasks.length} task${pendingTasks.length === 1 ? "" : "s"} remaining`}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Active workspaces
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {workspaces.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {workspaces.length === 1 ? "workspace" : "workspaces"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/12 text-purple-600">
-                <FolderKanban className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {preferredWorkspace ? preferredWorkspace.name : "Create your first workspace"}
-            </p>
-          </GlassCard>
-        </div>
-
         <motion.div
           initial={prefersReduced ? false : { opacity: 0.85, y: 6 }}
           animate={{ opacity: 1, y: 0 }}

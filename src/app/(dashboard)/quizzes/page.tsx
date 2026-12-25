@@ -10,7 +10,6 @@ import {
   ChevronDown,
   ClipboardList,
   Eye,
-  FolderKanban,
   History,
   Loader2,
   MessageSquareText,
@@ -252,103 +251,6 @@ export default function QuizzesPage() {
             {error}
           </div>
         ) : null}
-
-        {/* Quiz Studio Header Stats */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-2">
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Total quizzes
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {quizzes.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {quizzes.length === 1 ? "quiz" : "quizzes"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/12 text-indigo-600">
-                <ClipboardList className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {completedCount} completed · {quizzes.length - completedCount} ready
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Average score
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {avgScore}%
-                  </span>
-                  <span className="text-sm font-medium text-muted">across attempts</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-600">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {completedCount > 0 ? "Strong mastery trajectory" : "Take your first quiz to set a baseline"}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Questions per quiz
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {questionCount}
-                  </span>
-                  <span className="text-sm font-medium text-muted">per session</span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/12 text-blue-600">
-                <Bot className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {difficulty} difficulty · {selectedTypes.length} format{selectedTypes.length === 1 ? "" : "s"}
-            </p>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Study sources
-                </p>
-                <div className="mt-0.5 flex items-baseline gap-1">
-                  <span className="font-mono text-2xl font-bold tabular-nums tracking-tight text-foreground">
-                    {workspaces.length}
-                  </span>
-                  <span className="text-sm font-medium text-muted">
-                    {workspaces.length === 1 ? "workspace" : "workspaces"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/12 text-purple-600">
-                <FolderKanban className="h-5 w-5" />
-              </div>
-            </div>
-            <p className="mt-2 text-xs text-muted">
-              {workspaces.length === 0
-                ? "Create a workspace to generate from your notes"
-                : "Generate quizzes from uploaded materials"}
-            </p>
-          </GlassCard>
-        </div>
 
         <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
           {/* Primary Focus: Quiz Studio */}
