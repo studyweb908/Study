@@ -3,40 +3,31 @@
 import Link from "next/link";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowRight,
-  CalendarClock,
-  CheckCircle2,
-  Circle,
-  Clock3,
-  Plus,
-} from "lucide-react";
+import { ArrowRight, CalendarClock, Plus } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
+import { HoldToCompleteButton } from "@/components/ui/hold-to-complete-button";
 import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
+import { resolveHoldCommitStatus } from "@/lib/phase1-motion";
 import type { PlannerTaskRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type TodaysPlanSectionProps = {
   tasks: PlannerTaskRecord[];
   onCycleStatus: (task: PlannerTaskRecord) => Promise<void>;
+  onSetStatus?: (
+    task: PlannerTaskRecord,
+    next: PlannerTaskRecord["status"]
+  ) => Promise<void>;
   onAddTask: (title: string, scheduledTime: string) => Promise<void>;
 };
-
-function StatusIcon({ status }: { status: PlannerTaskRecord["status"] }) {
-  if (status === "Done") {
-    return <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
-  }
-  if (status === "In Progress") {
-    return <Clock3 className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
-  }
-  return <Circle className="h-4 w-4 text-muted" />;
-}
 
 export function TodaysPlanSection({
   tasks,
   onCycleStatus,
+  onSetStatus,
   onAddTask,
 }: TodaysPlanSectionProps) {
   const prefersReduced = useReducedMotion();
@@ -75,6 +66,20 @@ export function TodaysPlanSection({
     }
   }
 
+  async function handleHoldCommit(task: PlannerTaskRecord) {
+    if (busyTaskId) return;
+    setBusyTaskId(task._id);
+    try {
+      if (onSetStatus) {
+        await onSetStatus(task, resolveHoldCommitStatus(task.status));
+      } else {
+        await onCycleStatus(task);
+      }
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
   return (
     <section aria-label="Today's plan" data-testid="todays-plan-section">
       <GlassCard className="p-4 sm:p-6">
@@ -96,6 +101,16 @@ export function TodaysPlanSection({
           </div>
 
           <div className="flex items-center gap-3 sm:gap-4">
+            {totalCount > 0 ? (
+              <div
+                aria-label={`${doneCount} of ${totalCount} tasks completed`}
+                className="flex items-center gap-1.5 text-xs text-muted"
+              >
+                <SplitFlapCounter value={doneCount} variant="flap" size="sm" />
+                <span className="font-mono tabular-nums">/ {totalCount}</span>
+              </div>
+            ) : null}
+
             <Link
               href="/planner"
               prefetch={false}
@@ -171,63 +186,77 @@ export function TodaysPlanSection({
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-[var(--panel-divider)]">
-            {tasks.map((task, idx) => {
-              const busy = busyTaskId === task._id;
-              return (
-                <motion.li
-                  key={task._id}
-                  initial={prefersReduced ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.2,
-                    delay: Math.min(idx * 0.03, 0.18),
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-3"
-                >
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleToggle(task)}
-                    aria-label={`Mark "${task.title}" next status (currently ${task.status})`}
-                    className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-60"
+          <>
+            <ul className="divide-y divide-[var(--panel-divider)]">
+              {tasks.map((task, idx) => {
+                const busy = busyTaskId === task._id;
+                return (
+                  <motion.li
+                    key={task._id}
+                    initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.2,
+                      delay: Math.min(idx * 0.03, 0.18),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-nowrap sm:gap-3"
                   >
-                    <StatusIcon status={task.status} />
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate text-sm font-medium text-foreground",
-                        task.status === "Done" && "text-muted line-through"
-                      )}
-                    >
-                      {task.title}
-                    </span>
-                  </button>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <HoldToCompleteButton
+                        status={task.status}
+                        taskTitle={task.title}
+                        disabled={busy}
+                        onHoldComplete={() => handleHoldCommit(task)}
+                        onQuickTap={() => handleToggle(task)}
+                      />
 
-                  <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleToggle(task)}
-                      className={cn(
-                        "inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-0 sm:px-2",
-                        task.status === "Done"
-                          ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                          : task.status === "In Progress"
-                            ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                            : "bg-[var(--panel-subtle)] text-muted hover:text-foreground"
-                      )}
-                    >
-                      {task.status}
-                    </button>
-                    <span className="min-w-[4.25rem] text-right font-mono text-[11px] tabular-nums text-muted">
-                      {task.scheduledTime}
-                    </span>
-                  </div>
-                </motion.li>
-              );
-            })}
-          </ul>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleToggle(task)}
+                        aria-label={`Cycle status for "${task.title}" (currently ${task.status})`}
+                        className="flex min-h-10 min-w-0 flex-1 items-center rounded-xl px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-60"
+                      >
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 truncate text-sm font-medium text-foreground transition-colors",
+                            task.status === "Done" && "text-muted line-through"
+                          )}
+                        >
+                          {task.title}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleToggle(task)}
+                        className={cn(
+                          "inline-flex min-h-9 items-center rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-0 sm:px-2",
+                          task.status === "Done"
+                            ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : task.status === "In Progress"
+                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                              : "bg-[var(--panel-subtle)] text-muted hover:text-foreground"
+                        )}
+                      >
+                        {task.status}
+                      </button>
+                      <span className="min-w-[4.25rem] text-right font-mono text-[11px] tabular-nums text-muted">
+                        {task.scheduledTime}
+                      </span>
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </ul>
+            <p className="mt-3 border-t border-[var(--panel-divider)] pt-2.5 text-[11px] text-muted">
+              Press &amp; hold any habit ring to complete · quick-tap to cycle status
+            </p>
+          </>
         )}
       </GlassCard>
     </section>

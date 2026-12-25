@@ -8,14 +8,15 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Flame,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import { useStudyTime } from "@/components/providers/study-time-provider";
 import { StreakFlameCounter } from "@/components/dashboard/streak-flame-counter";
+import { FocusHourglassEmblem } from "@/components/dashboard/living-flame-pulse";
 import {
   STREAK_GOAL_OPTIONS,
   buildCalendarMonthGrid,
@@ -361,7 +362,7 @@ export function LearningCalendarStreak({
                 <p className="truncate text-xs text-muted">
                   {streak.activeToday
                     ? "Daily goal met · Streak extended (+1)"
-                    : `Study ${goalMinutes}m today for +1 streak`}
+                    : `${goalMinutes}m daily goal · +1 streak`}
                 </p>
               </div>
             </div>
@@ -402,7 +403,11 @@ export function LearningCalendarStreak({
           <div className="mt-4 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/75 px-3 py-2.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <Clock3 className="h-3.5 w-3.5 text-amber-500" />
+                <FocusHourglassEmblem
+                  active={todaySeconds > 0}
+                  completed={goalCompletedToday}
+                  size="sm"
+                />
                 Daily study goal
               </span>
               <div className="flex items-center gap-2">
@@ -441,16 +446,31 @@ export function LearningCalendarStreak({
           <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--panel-divider)] py-3.5">
             <div>
               <p className="text-[11px] font-medium text-muted">Best streak</p>
-              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                {streak.longestStreak} {streak.longestStreak === 1 ? "day" : "days"}
-              </p>
+              <div className="mt-0.5 flex items-baseline gap-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                <SplitFlapCounter
+                  value={streak.longestStreak}
+                  variant="inline"
+                  size="md"
+                  className="text-lg font-semibold"
+                />
+                <span className="text-sm font-medium text-muted">
+                  {streak.longestStreak === 1 ? "day" : "days"}
+                </span>
+              </div>
             </div>
             <div className="border-l border-[var(--panel-divider)] pl-4">
               <p className="text-[11px] font-medium text-muted">Active this month</p>
-              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                {streak.activeDaysThisMonth}{" "}
-                {streak.activeDaysThisMonth === 1 ? "day" : "days"}
-              </p>
+              <div className="mt-0.5 flex items-baseline gap-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                <SplitFlapCounter
+                  value={streak.activeDaysThisMonth}
+                  variant="inline"
+                  size="md"
+                  className="text-lg font-semibold"
+                />
+                <span className="text-sm font-medium text-muted">
+                  {streak.activeDaysThisMonth === 1 ? "day" : "days"}
+                </span>
+              </div>
             </div>
           </div>
 

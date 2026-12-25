@@ -4,6 +4,11 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Sparkles } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
+import {
+  FocusHourglassEmblem,
+  LivingFlameEmblem,
+} from "@/components/dashboard/living-flame-pulse";
 import { getTimeGreeting } from "@/lib/dashboard-calendar";
 
 type WelcomeHeroProps = {
@@ -15,6 +20,8 @@ type WelcomeHeroProps = {
   doneCount: number;
   totalTasksCount: number;
   nextTaskTitle?: string;
+  focusedMinutes?: number;
+  goalMinutes?: number;
 };
 
 export function WelcomeHero({
@@ -26,6 +33,8 @@ export function WelcomeHero({
   doneCount,
   totalTasksCount,
   nextTaskTitle,
+  focusedMinutes = 0,
+  goalMinutes = 25,
 }: WelcomeHeroProps) {
   const greeting = today ? getTimeGreeting(today) : "Welcome";
   const formattedDate = today
@@ -106,32 +115,55 @@ export function WelcomeHero({
           </div>
         </div>
 
-        <dl className="mt-5 grid grid-cols-3 gap-2.5 border-t border-[var(--panel-divider)] pt-4 sm:mt-6 sm:gap-6 sm:pt-5">
+        <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--panel-divider)] pt-4 sm:mt-6 sm:grid-cols-4 sm:gap-6 sm:pt-5">
           <div className="min-w-0">
             <dt className="truncate text-[11px] font-medium text-muted">Study Streak</dt>
-            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
-              {currentStreak}
-              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
-                {currentStreak === 1 ? "day" : "days"}
+            <dd className="mt-1 flex items-center gap-2 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+              <LivingFlameEmblem
+                streakCount={currentStreak}
+                active={activeToday}
+                size="sm"
+              />
+              <span className="flex items-baseline gap-1">
+                <SplitFlapCounter value={currentStreak} variant="inline" size="lg" />
+                <span className="text-[11px] font-medium text-muted sm:text-xs">
+                  {currentStreak === 1 ? "day" : "days"}
+                </span>
               </span>
             </dd>
           </div>
-          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-2.5 sm:pl-6">
+          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-3 sm:pl-6">
+            <dt className="truncate text-[11px] font-medium text-muted">Focus Today</dt>
+            <dd className="mt-1 flex items-center gap-2 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+              <FocusHourglassEmblem
+                active={focusedMinutes > 0}
+                completed={focusedMinutes >= goalMinutes}
+                size="sm"
+              />
+              <span className="flex items-baseline gap-1">
+                <SplitFlapCounter value={focusedMinutes} variant="inline" size="lg" />
+                <span className="text-[11px] font-medium text-muted sm:text-xs">
+                  / {goalMinutes}m
+                </span>
+              </span>
+            </dd>
+          </div>
+          <div className="min-w-0 border-t border-[var(--panel-divider)] pt-2.5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
             <dt className="truncate text-[11px] font-medium text-muted">
               Done Today
             </dt>
-            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
-              {doneCount}
-              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
+            <dd className="mt-1 flex items-baseline gap-1 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+              <SplitFlapCounter value={doneCount} variant="inline" size="lg" />
+              <span className="text-[11px] font-medium text-muted sm:text-xs">
                 / {totalTasksCount}
               </span>
             </dd>
           </div>
-          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-2.5 sm:pl-6">
+          <div className="min-w-0 border-l border-t border-[var(--panel-divider)] pl-3 pt-2.5 sm:border-t-0 sm:pl-6 sm:pt-0">
             <dt className="truncate text-[11px] font-medium text-muted">Remaining</dt>
-            <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
-              {pendingCount}
-              <span className="ml-1 text-[11px] font-medium text-muted sm:text-xs">
+            <dd className="mt-1 flex items-baseline gap-1 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+              <SplitFlapCounter value={pendingCount} variant="inline" size="lg" />
+              <span className="text-[11px] font-medium text-muted sm:text-xs">
                 {pendingCount === 1 ? "block" : "blocks"}
               </span>
             </dd>

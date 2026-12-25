@@ -28,8 +28,37 @@ export function usePlannerTasks() {
   async function cycleStatus(task: PlannerTaskRecord) {
     const order = ["Pending", "In Progress", "Done"] as const;
     const next = order[(order.indexOf(task.status) + 1) % order.length];
-    await plannerApi.update(task._id, { status: next });
-    await load();
+    await setStatus(task, next);
+  }
+
+  async function setStatus(
+    task: PlannerTaskRecord,
+    next: PlannerTaskRecord["status"]
+  ) {
+    if (task.status === next) return;
+    const prevStatus = task.status;
+    setTasks((prev) =>
+      prev.map((item) => (item._id === task._id ? { ...item, status: next } : item))
+    );
+    setWeekTasks((prev) =>
+      prev.map((item) => (item._id === task._id ? { ...item, status: next } : item))
+    );
+    try {
+      await plannerApi.update(task._id, { status: next });
+      void load();
+    } catch (err) {
+      setTasks((prev) =>
+        prev.map((item) =>
+          item._id === task._id ? { ...item, status: prevStatus } : item
+        )
+      );
+      setWeekTasks((prev) =>
+        prev.map((item) =>
+          item._id === task._id ? { ...item, status: prevStatus } : item
+        )
+      );
+      setError(err instanceof Error ? err.message : "Could not update task");
+    }
   }
 
   async function editTask(task: PlannerTaskRecord, title: string) {
@@ -42,5 +71,15 @@ export function usePlannerTasks() {
     await load();
   }
 
-  return { tasks, weekTasks, error, setError, load, cycleStatus, editTask, deleteTask };
+  return {
+    tasks,
+    weekTasks,
+    error,
+    setError,
+    load,
+    cycleStatus,
+    setStatus,
+    editTask,
+    deleteTask,
+  };
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Bot,
   CalendarClock,
@@ -23,12 +23,13 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import {
   CircularMilestoneRing,
   FannedRecapEmblem,
   StaggeredRecapStatsGrid,
 } from "@/components/ui/circular-milestone-ring";
-import { FlashcardFlipCard } from "@/components/flashcards/flashcard-flip-card";
+import { SwipeableFlashcardStack } from "@/components/flashcards/swipeable-flashcard-stack";
 import {
   aiApi,
   flashcardsApi,
@@ -42,24 +43,6 @@ import type { WeakTopicItem } from "@/lib/weak-topics";
 import { buildWeakTopicTutorHref } from "@/lib/weak-topics";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { cn } from "@/lib/utils";
-
-const cardVariants = {
-  enter: (direction: number) => ({
-    x: direction >= 0 ? 32 : -32,
-    opacity: 0,
-    scale: 0.98,
-  }),
-  center: {
-    x: 0,
-    opacity: 1,
-    scale: 1,
-  },
-  exit: (direction: number) => ({
-    x: direction >= 0 ? -32 : 32,
-    opacity: 0,
-    scale: 0.98,
-  }),
-};
 
 function formatNextDueLabel(iso: string | null): string {
   if (!iso) return "No upcoming reviews scheduled";
@@ -80,7 +63,6 @@ export default function FlashcardsPage() {
   const [queue, setQueue] = useState<UnifiedStudyQueue | null>(null);
   const [viewMode, setViewMode] = useState<"due" | "decks">("due");
   const [dueIndex, setDueIndex] = useState(0);
-  const [dueDirection, setDueDirection] = useState(1);
   const [dueFlipped, setDueFlipped] = useState(false);
   const [ratingLoading, setRatingLoading] = useState(false);
   const [sessionReviewed, setSessionReviewed] = useState(0);
@@ -90,7 +72,6 @@ export default function FlashcardsPage() {
   const [workspaceId, setWorkspaceId] = useState("");
   const [activeSet, setActiveSet] = useState<FlashcardSetRecord | null>(null);
   const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState(1);
   const [showAnswer, setShowAnswer] = useState(false);
   const [shuffleKey, setShuffleKey] = useState(0);
   const [generating, setGenerating] = useState(false);
@@ -167,13 +148,11 @@ export default function FlashcardsPage() {
   const goPrev = useCallback(() => {
     if (viewMode === "due") {
       if (dueCards.length === 0) return;
-      setDueDirection(-1);
       setDueIndex((i) => Math.max(i - 1, 0));
       setDueFlipped(false);
       return;
     }
     if (cards.length === 0) return;
-    setDirection(-1);
     setIndex((i) => Math.max(i - 1, 0));
     setShowAnswer(false);
   }, [viewMode, dueCards.length, cards.length]);
@@ -181,13 +160,11 @@ export default function FlashcardsPage() {
   const goNext = useCallback(() => {
     if (viewMode === "due") {
       if (dueCards.length === 0) return;
-      setDueDirection(1);
       setDueIndex((i) => Math.min(i + 1, dueCards.length - 1));
       setDueFlipped(false);
       return;
     }
     if (cards.length === 0) return;
-    setDirection(1);
     setIndex((i) => Math.min(i + 1, cards.length - 1));
     setShowAnswer(false);
   }, [viewMode, dueCards.length, cards.length]);
@@ -236,26 +213,49 @@ export default function FlashcardsPage() {
 
   async function handleRateDueCard(rating: "known" | "difficult") {
     if (!activeDueCard || ratingLoading) return;
+    const ratedCard = activeDueCard;
+    const previousQueue = queue;
+    const previousIndex = dueIndex;
+
     setRatingLoading(true);
     setError("");
+    setDueFlipped(false);
+    setSessionReviewed((c) => c + 1);
+
+    if (rating === "known") {
+      setSessionKnown((c) => c + 1);
+      setQueue((prev) => {
+        if (!prev) return prev;
+        const remaining = prev.dueCards.filter(
+          (c) => !(c.deckId === ratedCard.deckId && c.id === ratedCard.id)
+        );
+        return {
+          ...prev,
+          dueCount: Math.max(0, prev.dueCount - 1),
+          upcomingCount: prev.upcomingCount + 1,
+          dueCards: remaining,
+        };
+      });
+      setDueIndex((prev) => Math.max(0, Math.min(prev, dueCards.length - 2)));
+    } else if (dueCards.length > 1) {
+      setDueIndex((prev) => (prev + 1) % dueCards.length);
+    }
+
     try {
       await workspacesApi.reviewFlashcard(
-        activeDueCard.workspaceId,
-        activeDueCard.deckId,
-        activeDueCard.id,
+        ratedCard.workspaceId,
+        ratedCard.deckId,
+        ratedCard.id,
         rating
       );
-      setSessionReviewed((c) => c + 1);
-      if (rating === "known") {
-        setSessionKnown((c) => c + 1);
-      }
-      setDueFlipped(false);
       await refreshQueue();
-      if (rating === "difficult" && dueCards.length > 1) {
-        setDueDirection(1);
-        setDueIndex((prev) => (prev + 1) % dueCards.length);
-      }
     } catch (e) {
+      setQueue(previousQueue);
+      setDueIndex(previousIndex);
+      setSessionReviewed((c) => Math.max(0, c - 1));
+      if (rating === "known") {
+        setSessionKnown((c) => Math.max(0, c - 1));
+      }
       setError(e instanceof Error ? e.message : "Could not record review rating.");
     } finally {
       setRatingLoading(false);
@@ -295,7 +295,6 @@ export default function FlashcardsPage() {
       setActiveSet(set);
       setSets((prev) => [set, ...prev.filter((s) => s._id !== set._id)]);
       setViewMode("decks");
-      setDirection(1);
       setIndex(0);
       setShowAnswer(false);
       setShuffleKey((k) => k + 1);
@@ -311,7 +310,6 @@ export default function FlashcardsPage() {
     if (!activeSet) return;
     const shuffled = [...activeSet.cards].sort(() => Math.random() - 0.5);
     setActiveSet({ ...activeSet, cards: shuffled });
-    setDirection(1);
     setIndex(0);
     setShowAnswer(false);
     setShuffleKey((k) => k + 1);
@@ -320,7 +318,6 @@ export default function FlashcardsPage() {
   function selectSet(set: FlashcardSetRecord) {
     setViewMode("decks");
     setActiveSet(set);
-    setDirection(1);
     setIndex(0);
     setShowAnswer(false);
     setShuffleKey((k) => k + 1);
@@ -429,92 +426,122 @@ export default function FlashcardsPage() {
             {viewMode === "due" ? (
               activeDueCard ? (
                 <>
-                  <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-2.5 text-xs">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Link
-                        href={`/workspace/${activeDueCard.workspaceId}?tab=flashcards&item=${activeDueCard.deckId}`}
-                        prefetch={false}
-                        className="inline-flex items-center gap-1.5 truncate font-semibold text-foreground hover:text-[var(--primary)]"
-                      >
-                        <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
-                        <span className="truncate">{activeDueCard.workspaceName}</span>
-                      </Link>
-                      <span className="text-muted">/</span>
-                      <span className="truncate text-muted">{activeDueCard.deckName}</span>
+                  {/* Session Depletion Header (Perplexity Split-Flap Counter + Depletion Gauge) */}
+                  <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Link
+                          href={`/workspace/${activeDueCard.workspaceId}?tab=flashcards&item=${activeDueCard.deckId}`}
+                          prefetch={false}
+                          className="inline-flex items-center gap-1.5 truncate font-semibold text-foreground hover:text-[var(--primary)]"
+                        >
+                          <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
+                          <span className="truncate">{activeDueCard.workspaceName}</span>
+                        </Link>
+                        <span className="text-muted">/</span>
+                        <span className="truncate text-muted">{activeDueCard.deckName}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-1.5 text-foreground">
+                          <span className="text-[11px] font-medium text-muted">Card</span>
+                          <SplitFlapCounter value={safeDueIndex + 1} variant="flap" size="sm" />
+                          <span className="font-mono text-[11px] tabular-nums text-muted">
+                            of {dueCards.length}
+                          </span>
+                        </div>
+                        <span aria-hidden="true" className="text-muted">·</span>
+                        <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                          <span className="text-[11px] font-medium">Known</span>
+                          <SplitFlapCounter value={sessionKnown} variant="flap" size="sm" />
+                        </div>
+                      </div>
                     </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-                        activeDueCard.dueReason === "Needs review"
-                          ? "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300"
-                          : activeDueCard.dueReason === "Due for review"
-                            ? "border-blue-500/35 bg-blue-500/12 text-blue-700 dark:text-blue-300"
-                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      )}
-                    >
-                      {activeDueCard.dueReason}
-                      {activeDueCard.overdueHours > 0
-                        ? ` · ${activeDueCard.overdueHours}h overdue`
-                        : ""}
-                    </span>
-                  </div>
 
-                  <div className="w-full overflow-hidden">
-                    <AnimatePresence mode="wait" initial={false} custom={dueDirection}>
-                      <motion.div
-                        key={`due-${activeDueCard.deckId}-${activeDueCard.id}`}
-                        custom={dueDirection}
-                        variants={cardVariants}
-                        initial="enter"
-                        animate="center"
-                        exit="exit"
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                        className="w-full"
-                      >
-                        <FlashcardFlipCard
-                          question={activeDueCard.question}
-                          answer={activeDueCard.answer}
-                          index={safeDueIndex}
-                          total={dueCards.length}
-                          flipped={dueFlipped}
-                          onFlip={toggleFlip}
-                          deckName={`${activeDueCard.workspaceName} · ${activeDueCard.deckName}`}
+                    <div className="flex items-center gap-3">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-solid)]">
+                        <motion.div
+                          initial={false}
+                          animate={{
+                            width: `${Math.min(
+                              100,
+                              Math.round(((safeDueIndex + 1) / Math.max(1, dueCards.length)) * 100)
+                            )}%`,
+                          }}
+                          transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                          className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-emerald-500"
                         />
-                      </motion.div>
-                    </AnimatePresence>
+                      </div>
+                      <span
+                        className={cn(
+                          "shrink-0 text-[11px] font-semibold",
+                          activeDueCard.dueReason === "Needs review"
+                            ? "text-amber-800 dark:text-amber-300"
+                            : activeDueCard.dueReason === "Due for review"
+                              ? "text-blue-700 dark:text-blue-300"
+                              : "text-emerald-700 dark:text-emerald-300"
+                        )}
+                      >
+                        {activeDueCard.dueReason}
+                        {activeDueCard.overdueHours > 0
+                          ? ` · ${activeDueCard.overdueHours}h overdue`
+                          : ""}
+                      </span>
+                    </div>
                   </div>
 
-                  <GlassCard className="w-full p-2 sm:p-2.5">
-                    <div className="flex w-full min-w-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                      <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center">
+                  {/* Swypn Spatial 3-Layer Swipeable Stack */}
+                  <SwipeableFlashcardStack
+                    cards={dueCards.map((c) => ({
+                      id: `${c.deckId}-${c.id}`,
+                      question: c.question,
+                      answer: c.answer,
+                      deckName: `${c.workspaceName} · ${c.deckName}`,
+                    }))}
+                    currentIndex={safeDueIndex}
+                    flipped={dueFlipped}
+                    onFlip={toggleFlip}
+                    onSwipeRight={() => void handleRateDueCard("known")}
+                    onSwipeLeft={() => void handleRateDueCard("difficult")}
+                    rightLabel="KNOWN"
+                    leftLabel="REVIEW"
+                    disabled={ratingLoading}
+                  />
+
+                  {/* Swypn Rounded Floating Action Dock */}
+                  <GlassCard className="w-full rounded-2xl p-2.5 sm:w-auto sm:min-w-[30rem] sm:rounded-full sm:px-4 sm:py-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-1">
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={goPrev}
                           disabled={safeDueIndex === 0}
-                          className="h-8 whitespace-nowrap"
+                          className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
+                          aria-label="Previous due card"
                         >
-                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                           Prev
                         </Button>
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={toggleFlip}
-                          className="h-8 whitespace-nowrap"
+                          className="h-9 rounded-xl px-3 text-xs sm:rounded-full sm:px-3.5"
                         >
                           <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                           {dueFlipped ? "Question" : "Flip"}
                         </Button>
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={goNext}
                           disabled={safeDueIndex >= dueCards.length - 1}
-                          className="h-8 whitespace-nowrap"
+                          className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
+                          aria-label="Next due card"
                         >
                           Next
-                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
 
@@ -526,10 +553,10 @@ export default function FlashcardsPage() {
                           data-testid="due-queue-rate-difficult"
                           disabled={ratingLoading}
                           onClick={() => void handleRateDueCard("difficult")}
-                          className="h-8 border-amber-500/40 px-2.5 text-xs text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                          className="h-9 rounded-xl border-amber-500/40 px-3 text-xs text-amber-800 hover:bg-amber-500/10 sm:rounded-full sm:px-3.5 dark:text-amber-300"
                         >
                           <Clock className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">Review (12h)</span>
+                          <span>Review (12h)</span>
                         </Button>
                         <Button
                           type="button"
@@ -537,21 +564,21 @@ export default function FlashcardsPage() {
                           data-testid="due-queue-rate-known"
                           disabled={ratingLoading}
                           onClick={() => void handleRateDueCard("known")}
-                          className="h-8 px-2.5 text-xs"
+                          className="h-9 rounded-xl px-3 text-xs shadow-sm sm:rounded-full sm:px-4"
                         >
                           {ratingLoading ? (
                             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                           ) : (
                             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                           )}
-                          <span className="truncate">Mark Known</span>
+                          <span>Mark Known</span>
                         </Button>
                       </div>
                     </div>
                   </GlassCard>
 
                   <p className="text-[11px] text-muted">
-                    SM-2 spaced repetition · ← / → to navigate · Space to flip
+                    Drag card right for Known, left for 12h Review · ← / → navigate · Space flips
                   </p>
                 </>
               ) : (
@@ -662,41 +689,65 @@ export default function FlashcardsPage() {
               )
             ) : card ? (
               <>
-                <div className="w-full overflow-hidden">
-                  <AnimatePresence mode="wait" initial={false} custom={direction}>
+                {/* Deck Session Depletion Header */}
+                <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-foreground">
+                      {activeSet?.name ?? "Study Deck"}
+                    </span>
+                    <div className="flex items-center gap-1.5 text-foreground">
+                      <span className="text-[11px] font-medium text-muted">Card</span>
+                      <SplitFlapCounter value={index + 1} variant="flap" size="sm" />
+                      <span className="font-mono text-[11px] tabular-nums text-muted">
+                        of {cards.length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-solid)]">
                     <motion.div
-                      key={`${activeSet?._id ?? "deck"}-${index}-${shuffleKey}`}
-                      custom={direction}
-                      variants={cardVariants}
-                      initial="enter"
-                      animate="center"
-                      exit="exit"
-                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                      className="w-full"
-                    >
-                      <FlashcardFlipCard
-                        question={card.question}
-                        answer={card.answer}
-                        index={index}
-                        total={cards.length}
-                        flipped={showAnswer}
-                        onFlip={toggleFlip}
-                        deckName={activeSet?.name}
-                      />
-                    </motion.div>
-                  </AnimatePresence>
+                      initial={false}
+                      animate={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(((index + 1) / Math.max(1, cards.length)) * 100)
+                        )}%`,
+                      }}
+                      transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                      className="h-full rounded-full bg-[var(--primary)]"
+                    />
+                  </div>
                 </div>
 
-                <GlassCard className="w-full p-2 sm:p-2.5">
-                  <div className="grid w-full min-w-0 grid-cols-2 gap-1.5 min-[380px]:grid-cols-4 sm:flex sm:items-center sm:justify-between sm:gap-2">
+                {/* Swypn Spatial Card Stack in Deck Mode */}
+                <SwipeableFlashcardStack
+                  cards={cards.map((c, cIdx) => ({
+                    id: `${activeSet?._id ?? "deck"}-${cIdx}-${shuffleKey}`,
+                    question: c.question,
+                    answer: c.answer,
+                    deckName: activeSet?.name,
+                  }))}
+                  currentIndex={index}
+                  flipped={showAnswer}
+                  onFlip={toggleFlip}
+                  onSwipeRight={goNext}
+                  onSwipeLeft={goPrev}
+                  rightLabel="NEXT"
+                  leftLabel="PREV"
+                  disableSwipeRight={index >= cards.length - 1}
+                  disableSwipeLeft={index <= 0}
+                />
+
+                {/* Swypn Pill Action Dock */}
+                <GlassCard className="w-full rounded-2xl p-2.5 sm:w-auto sm:min-w-[24rem] sm:rounded-full sm:px-4 sm:py-2">
+                  <div className="grid w-full grid-cols-2 gap-1.5 min-[380px]:grid-cols-4 sm:flex sm:items-center sm:justify-between sm:gap-2">
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={goPrev}
                       disabled={index === 0}
-                      className="h-8 whitespace-nowrap"
+                      className="h-9 rounded-xl whitespace-nowrap px-3 text-xs sm:rounded-full"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       Prev
                     </Button>
 
@@ -704,7 +755,7 @@ export default function FlashcardsPage() {
                       variant="secondary"
                       size="sm"
                       onClick={toggleFlip}
-                      className="h-8 whitespace-nowrap"
+                      className="h-9 rounded-xl whitespace-nowrap px-3.5 text-xs sm:rounded-full"
                     >
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                       {showAnswer ? "Question" : "Flip"}
@@ -715,7 +766,7 @@ export default function FlashcardsPage() {
                       size="sm"
                       onClick={shuffle}
                       disabled={cards.length < 2}
-                      className="h-8 whitespace-nowrap"
+                      className="h-9 rounded-xl whitespace-nowrap px-3 text-xs sm:rounded-full"
                     >
                       <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                       Shuffle
@@ -726,16 +777,16 @@ export default function FlashcardsPage() {
                       size="sm"
                       onClick={goNext}
                       disabled={index >= cards.length - 1}
-                      className="h-8 whitespace-nowrap"
+                      className="h-9 rounded-xl whitespace-nowrap px-3.5 text-xs sm:rounded-full"
                     >
                       Next
-                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </GlassCard>
 
                 <p className="text-[11px] text-muted">
-                  Keyboard: ← / → to navigate · Space to flip
+                  Drag card to navigate deck · Space to flip · ← / → keys supported
                 </p>
               </>
             ) : (

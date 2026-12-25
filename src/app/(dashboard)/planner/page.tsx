@@ -20,6 +20,7 @@ import {
 } from "@/components/planner/planner-utils";
 import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
 import { GlassCard } from "@/components/ui/glass-card";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import { plannerApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
@@ -27,8 +28,17 @@ import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 const EMPTY_WEEK_PLACEHOLDERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
 export default function PlannerPage() {
-  const { tasks, weekTasks, error, setError, load, cycleStatus, editTask, deleteTask } =
-    usePlannerTasks();
+  const {
+    tasks,
+    weekTasks,
+    error,
+    setError,
+    load,
+    cycleStatus,
+    setStatus,
+    editTask,
+    deleteTask,
+  } = usePlannerTasks();
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -113,9 +123,14 @@ export default function PlannerPage() {
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
                 {s.label}
               </p>
-              <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
-                {s.value}
-              </p>
+              <div className="mt-1">
+                <SplitFlapCounter
+                  value={s.value}
+                  variant="inline"
+                  size="lg"
+                  className="text-2xl font-semibold"
+                />
+              </div>
             </GlassCard>
           ))}
         </div>
@@ -128,7 +143,7 @@ export default function PlannerPage() {
               <div>
                 <h2 className="text-sm font-semibold text-foreground">Today&apos;s schedule</h2>
                 <p className="mt-0.5 text-xs text-muted">
-                  Click a status badge or icon to cycle progress
+                  Hold a habit ring to complete, or tap any status badge to cycle
                 </p>
               </div>
             </div>
@@ -154,6 +169,7 @@ export default function PlannerPage() {
               tasks={pageTasks}
               emptyMessage="No tasks scheduled for today. Add one above to get started."
               onCycleStatus={(t) => void cycleStatus(t)}
+              onSetStatus={(t, next) => void setStatus(t, next)}
               onEdit={(t, title) => editTask(t, title)}
               onDelete={(t) => deleteTask(t)}
             />

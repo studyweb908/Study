@@ -15,7 +15,7 @@ import { plannerApi } from "@/lib/api";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
 export default function PlannerTodayPage() {
-  const { tasks, error, setError, load, cycleStatus, editTask, deleteTask } = usePlannerTasks();
+  const { tasks, error, setError, load, cycleStatus, setStatus, editTask, deleteTask } = usePlannerTasks();
   const [draft, setDraft] = useState(EMPTY_PLANNER_ADD_VALUES);
   const [adding, setAdding] = useState(false);
 
@@ -83,6 +83,7 @@ export default function PlannerTodayPage() {
             tasks={tasks}
             emptyMessage="No tasks for today. Add one above to get started."
             onCycleStatus={(t) => void cycleStatus(t)}
+            onSetStatus={(t, next) => void setStatus(t, next)}
             onEdit={(t, title) => editTask(t, title)}
             onDelete={(t) => deleteTask(t)}
           />

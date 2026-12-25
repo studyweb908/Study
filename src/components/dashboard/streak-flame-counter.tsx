@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { LivingFlameEmblem } from "@/components/dashboard/living-flame-pulse";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import { cn } from "@/lib/utils";
 
 type StreakFlameCounterProps = {
@@ -27,7 +29,6 @@ export function StreakFlameCounter({
 }: StreakFlameCounterProps) {
   const prefersReduced = useReducedMotion();
   const safeCount = Math.max(0, Math.round(count));
-  const digits = String(safeCount).split("");
   const prevActiveRef = useRef(active);
   const [ignitionSeq, setIgnitionSeq] = useState(0);
 
@@ -40,7 +41,7 @@ export function StreakFlameCounter({
 
   const isLarge = size === "lg";
   const badgeDims = isLarge ? "h-12 w-12 rounded-2xl" : "h-10 w-10 rounded-xl";
-  const iconDims = isLarge ? "h-6 w-6" : "h-5 w-5";
+  const emblemSize = isLarge ? "md" : "sm";
 
   const flameBadge = (
     <div className="relative flex shrink-0 items-center justify-center">
@@ -93,60 +94,22 @@ export function StreakFlameCounter({
             : "border-dashed border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"
         )}
       >
-        <svg
-          viewBox="0 0 120 128"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className={cn(iconDims, "transition-transform duration-300")}
-          aria-hidden="true"
-        >
-          <path
-            d="M66 6C82 22 98 44 103 65C108 87 89 109 60 110C31 110 15 88 19 64C22 44 26 30 33 24C39 30 43 37 46 39C50 28 57 16 66 6Z"
-            fill={active ? "#FF9600" : "#64748B"}
-          />
-          <path
-            d="M59 54C67 62 77 71 77 83C77 95 69 103 60 103C51 103 43 95 43 83C43 72 51 62 59 54Z"
-            fill={active ? "#FFC800" : "#334155"}
-          />
-        </svg>
+        <LivingFlameEmblem
+          streakCount={safeCount}
+          active={active}
+          size={emblemSize}
+        />
       </motion.div>
     </div>
   );
 
   const digitTicker = (
-    <div
-      className={cn(
-        "inline-flex items-baseline font-mono font-bold tracking-tight tabular-nums leading-none text-foreground",
-        isLarge ? "text-5xl" : "text-3xl"
-      )}
-    >
-      {digits.map((digit, idx) => (
-        <span
-          key={`slot-${digits.length - idx}`}
-          className={cn(
-            "relative inline-flex justify-center overflow-hidden",
-            isLarge ? "h-[1.08em] min-w-[0.62em]" : "h-[1.08em] min-w-[0.62em]"
-          )}
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={`${idx}-${digit}`}
-              initial={prefersReduced ? false : { y: "85%", opacity: 0 }}
-              animate={{ y: "0%", opacity: 1 }}
-              exit={prefersReduced ? undefined : { y: "-85%", opacity: 0 }}
-              transition={
-                prefersReduced
-                  ? { duration: 0 }
-                  : { type: "spring", stiffness: 360, damping: 28 }
-              }
-              className="inline-block"
-            >
-              {digit}
-            </motion.span>
-          </AnimatePresence>
-        </span>
-      ))}
-    </div>
+    <SplitFlapCounter
+      value={safeCount}
+      variant="inline"
+      size={isLarge ? "xl" : "lg"}
+      className={cn(isLarge ? "text-5xl" : "text-3xl")}
+    />
   );
 
   if (layout === "stacked") {

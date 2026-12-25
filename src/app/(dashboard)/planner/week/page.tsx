@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
 
 export default function PlannerWeekPage() {
-  const { weekTasks, error, cycleStatus, editTask, deleteTask } = usePlannerTasks();
+  const { weekTasks, error, cycleStatus, setStatus, editTask, deleteTask } = usePlannerTasks();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -81,6 +81,7 @@ export default function PlannerWeekPage() {
                   tasks={day.tasks}
                   emptyMessage="No tasks scheduled."
                   onCycleStatus={(t) => void cycleStatus(t)}
+                  onSetStatus={(t, next) => void setStatus(t, next)}
                   onEdit={(t, title) => editTask(t, title)}
                   onDelete={(t) => deleteTask(t)}
                 />

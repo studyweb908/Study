@@ -185,8 +185,37 @@ export default function DashboardPage() {
   async function handleCycleTaskStatus(task: PlannerTaskRecord) {
     const order = ["Pending", "In Progress", "Done"] as const;
     const next = order[(order.indexOf(task.status) + 1) % order.length];
-    await plannerApi.update(task._id, { status: next });
-    await loadDashboardData();
+    await handleSetTaskStatus(task, next);
+  }
+
+  async function handleSetTaskStatus(
+    task: PlannerTaskRecord,
+    next: PlannerTaskRecord["status"]
+  ) {
+    if (task.status === next) return;
+    const prevStatus = task.status;
+    setTodayTasks((prev) =>
+      prev.map((item) => (item._id === task._id ? { ...item, status: next } : item))
+    );
+    setWeekTasks((prev) =>
+      prev.map((item) => (item._id === task._id ? { ...item, status: next } : item))
+    );
+    try {
+      await plannerApi.update(task._id, { status: next });
+      void loadDashboardData();
+    } catch (err) {
+      setTodayTasks((prev) =>
+        prev.map((item) =>
+          item._id === task._id ? { ...item, status: prevStatus } : item
+        )
+      );
+      setWeekTasks((prev) =>
+        prev.map((item) =>
+          item._id === task._id ? { ...item, status: prevStatus } : item
+        )
+      );
+      throw err;
+    }
   }
 
   async function handleAddTodayTask(title: string, scheduledTime: string) {
@@ -233,6 +262,8 @@ export default function DashboardPage() {
             doneCount={doneCount}
             totalTasksCount={todayTasks.length}
             nextTaskTitle={pendingTasks[0]?.title}
+            focusedMinutes={Math.floor(todaySeconds / 60)}
+            goalMinutes={goalMinutes}
           />
         </motion.div>
 
@@ -274,6 +305,7 @@ export default function DashboardPage() {
             <TodaysPlanSection
               tasks={todayTasks}
               onCycleStatus={handleCycleTaskStatus}
+              onSetStatus={handleSetTaskStatus}
               onAddTask={handleAddTodayTask}
             />
           </div>

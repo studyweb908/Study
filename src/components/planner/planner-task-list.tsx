@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Circle, Clock3, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HoldToCompleteButton } from "@/components/ui/hold-to-complete-button";
 import { Input } from "@/components/ui/input";
+import { resolveHoldCommitStatus } from "@/lib/phase1-motion";
 import type { PlannerTaskRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { statusVariant, formatTaskSchedule } from "@/components/planner/planner-utils";
@@ -13,19 +15,13 @@ type PlannerTaskListProps = {
   tasks: PlannerTaskRecord[];
   emptyMessage: string;
   onCycleStatus: (task: PlannerTaskRecord) => void;
+  onSetStatus?: (
+    task: PlannerTaskRecord,
+    next: PlannerTaskRecord["status"]
+  ) => void | Promise<void>;
   onEdit?: (task: PlannerTaskRecord, title: string) => void | Promise<void>;
   onDelete?: (task: PlannerTaskRecord) => void | Promise<void>;
 };
-
-function TaskStatusIcon({ status }: { status: PlannerTaskRecord["status"] }) {
-  if (status === "Done") {
-    return <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />;
-  }
-  if (status === "In Progress") {
-    return <Clock3 className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
-  }
-  return <Circle className="h-4 w-4 text-muted" />;
-}
 
 function TaskMenu({
   onEdit,
@@ -110,6 +106,7 @@ export function PlannerTaskList({
   tasks,
   emptyMessage,
   onCycleStatus,
+  onSetStatus,
   onEdit,
   onDelete,
 }: PlannerTaskListProps) {
@@ -189,14 +186,19 @@ export function PlannerTaskList({
               </form>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => onCycleStatus(task)}
-                  aria-label={`Cycle status for ${task.title}`}
-                  className="-ml-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-[var(--panel-hover)] sm:ml-0 sm:h-8 sm:w-8 sm:rounded-lg"
-                >
-                  <TaskStatusIcon status={task.status} />
-                </button>
+                <HoldToCompleteButton
+                  status={task.status}
+                  taskTitle={task.title}
+                  disabled={busyId === task._id}
+                  className="-ml-1 sm:ml-0"
+                  onHoldComplete={() => {
+                    if (onSetStatus) {
+                      return onSetStatus(task, resolveHoldCommitStatus(task.status));
+                    }
+                    onCycleStatus(task);
+                  }}
+                  onQuickTap={() => onCycleStatus(task)}
+                />
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
