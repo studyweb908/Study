@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, Clock3, Flame } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -13,51 +13,15 @@ import {
   formatStudyDuration,
   normalizeDailyStudyGoalMinutes,
 } from "@/lib/dashboard-calendar";
+import { getAdaptiveGoalZone } from "@/lib/study-engagement";
 import { primeStreakAudio } from "@/lib/streak-sound";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-function getGoalPaceTier(minutes: number): {
-  label: string;
-  badgeClass: string;
-  barClass: string;
-} {
-  if (minutes <= 9) {
-    return {
-      label: "Quick Warmup",
-      badgeClass:
-        "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-      barClass: "from-sky-500 to-cyan-500",
-    };
-  }
-  if (minutes <= 25) {
-    return {
-      label: "Recommended Focus",
-      badgeClass:
-        "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-      barClass: "from-emerald-500 to-teal-500",
-    };
-  }
-  if (minutes <= 60) {
-    return {
-      label: "Deep Study Block",
-      badgeClass:
-        "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-      barClass: "from-amber-500 to-orange-500",
-    };
-  }
-  return {
-    label: "Intensive Marathon",
-    badgeClass:
-      "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
-    barClass: "from-indigo-500 to-violet-500",
-  };
-}
-
 /**
  * Daily study duration goal editor in Settings -> Streak & Daily Goal.
- * Combines The Outsiders (Shots 1475923389) live scrubbable slider + dynamic tier badge
+ * Combines Gentler Streak (Shots 1246765491) adaptive zone slider + dynamic color shift
  * with quick presets and exact custom minute entry, synced immediately to +1 streak logic.
  */
 export function DailyStudyGoalSection() {
@@ -95,8 +59,7 @@ export function DailyStudyGoalSection() {
       )
     : savedGoal;
   const sliderMinutes = Math.min(120, activeDraftMinutes);
-  const sliderPercent = Math.round(((sliderMinutes - 1) / 119) * 100);
-  const paceTier = getGoalPaceTier(activeDraftMinutes);
+  const paceZone = getAdaptiveGoalZone(activeDraftMinutes);
   const hasUnsavedCustomGoal = activeDraftMinutes !== savedGoal;
 
   async function saveGoalMinutes(rawValue: number) {
@@ -223,8 +186,13 @@ export function DailyStudyGoalSection() {
         </div>
       </div>
 
-      {/* Interactive Scrubber Slider + Pace Tier (The Outsiders Shots 1475923389) */}
-      <div className="mt-4 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5">
+      {/* Interactive Scrubber Slider + Gentler Streak Adaptive Zone (Shots 1246765491) */}
+      <div
+        className={cn(
+          "mt-4 rounded-xl border p-3.5 transition-colors duration-200",
+          paceZone.surfaceTintClass
+        )}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-baseline gap-1.5">
             <span className="font-mono text-xl font-bold tabular-nums text-foreground">
@@ -233,56 +201,54 @@ export function DailyStudyGoalSection() {
             <span className="text-xs font-medium text-muted">min / day target</span>
           </div>
           <motion.span
-            key={paceTier.label}
+            key={paceZone.label}
             initial={prefersReduced ? false : { opacity: 0.5, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: prefersReduced ? 0 : 0.16 }}
             className={cn(
               "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-              paceTier.badgeClass
+              paceZone.badgeClass
             )}
           >
-            {paceTier.label}
+            {paceZone.label}
           </motion.span>
         </div>
+        <p className="mt-1 text-[11px] text-muted">
+          {paceZone.tagline} · ~{paceZone.estimatedCards} cards &amp;{" "}
+          {paceZone.estimatedQuizzes}{" "}
+          {paceZone.estimatedQuizzes === 1 ? "quiz" : "quizzes"}
+        </p>
 
-        <div className="mt-3">
-          <div className="relative flex h-6 items-center">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--panel-subtle)]">
-              <div
-                className={cn(
-                  "h-full rounded-full bg-gradient-to-r transition-all duration-150",
-                  paceTier.barClass
-                )}
-                style={{ width: `${sliderPercent}%` }}
-              />
-            </div>
-            <input
-              type="range"
-              aria-label="Scrub daily study goal minutes"
-              data-testid="daily-goal-slider"
-              min={1}
-              max={120}
-              step={1}
-              value={sliderMinutes}
-              disabled={saving}
-              onChange={(e) => {
-                setDraftMinutes(e.target.value);
-                setErrorMessage("");
-                setStatusMessage("");
-              }}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 h-4.5 w-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--primary)] bg-[var(--surface-solid)] shadow-sm transition-all duration-75"
-              style={{ left: `${sliderPercent}%` }}
-            />
-          </div>
-          <div className="mt-1 flex justify-between font-mono text-[10px] text-muted">
-            <span>1m</span>
-            <span>60m</span>
-            <span>120m+</span>
+        <div className="mt-2">
+          <input
+            type="range"
+            aria-label="Scrub daily study goal minutes"
+            aria-valuetext={`${sliderMinutes} minutes per day, ${paceZone.label}`}
+            data-testid="daily-goal-slider"
+            min={1}
+            max={120}
+            step={1}
+            value={sliderMinutes}
+            disabled={saving}
+            onChange={(e) => {
+              setDraftMinutes(e.target.value);
+              setErrorMessage("");
+              setStatusMessage("");
+            }}
+            style={
+              {
+                "--attr-min": 1,
+                "--attr-max": 120,
+                "--control-value": sliderMinutes,
+                "--slider-fill-color": paceZone.accentHex,
+              } as CSSProperties
+            }
+            className="adaptive-goal-range"
+          />
+          <div className="-mt-1 flex justify-between font-mono text-[10px] text-muted">
+            <span>1m Light</span>
+            <span>60m Deep</span>
+            <span>120m+ Cram</span>
           </div>
         </div>
       </div>

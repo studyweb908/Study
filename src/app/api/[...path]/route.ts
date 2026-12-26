@@ -2103,6 +2103,60 @@ Rules:
         });
       }
 
+      if (id === "explain") {
+        const body = (await req.json().catch(() => ({}))) as {
+          message?: unknown;
+          workspaceId?: unknown;
+          history?: unknown;
+        };
+        const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+        if (!rawMessage) {
+          return NextResponse.json({ reply: "", mode: "local" as const });
+        }
+        if (!isStudyAiConfigured()) {
+          return NextResponse.json({ reply: "", mode: "local" as const });
+        }
+
+        const message = rawMessage.slice(0, MAX_TUTOR_MESSAGE_CHARS);
+        const workspaceId =
+          typeof body.workspaceId === "string" && body.workspaceId.trim()
+            ? body.workspaceId.trim()
+            : undefined;
+        const history = sanitizeChatHistory(body.history);
+
+        let systemInstruction: string;
+        if (workspaceId) {
+          const wsCtx = await prepareWorkspaceStudyContext(db, user, workspaceId, {
+            skipAnalysis: true,
+          });
+          systemInstruction = wsCtx
+            ? buildWorkspaceTutorSystemInstruction({
+                workspaceName: wsCtx.workspace.name,
+                subject: wsCtx.workspace.subject,
+                analysisOverview: wsCtx.analysisOverview,
+                materials: wsCtx.materials,
+                summaries: wsCtx.summaries,
+              })
+            : buildTutorSystemInstruction(null);
+        } else {
+          systemInstruction = buildTutorSystemInstruction(null);
+        }
+
+        const result = await callStudyAiChat({
+          systemInstruction,
+          history,
+          message,
+        });
+        if (!result?.reply) {
+          return NextResponse.json({ reply: "", mode: "local" as const });
+        }
+        return NextResponse.json({
+          reply: result.reply,
+          mode: "ai" as const,
+          model: result.model,
+        });
+      }
+
       if (id === "summarise") {
         const body = (await req.json().catch(() => ({}))) as {
           text?: string;

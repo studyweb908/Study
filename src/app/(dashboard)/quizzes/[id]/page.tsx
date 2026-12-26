@@ -12,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   CircleDot,
+  Lightbulb,
   Loader2,
   RotateCcw,
   Sparkles,
@@ -44,6 +45,9 @@ import {
   StudyMomentumMeter,
   SessionXpRecapStrip,
 } from "@/components/study/study-momentum-meter";
+import { ExplainBottomSheet } from "@/components/study/explain-bottom-sheet";
+import { MilestoneShareCard } from "@/components/study/milestone-share-card";
+import type { ExplainConceptInput } from "@/lib/study-engagement";
 import { computeQuizSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
 
@@ -334,6 +338,8 @@ function QuizAttemptContent() {
     id: number;
     d: string;
   } | null>(null);
+  const [explainConcept, setExplainConcept] =
+    useState<ExplainConceptInput | null>(null);
 
   const comboBadgeRef = useRef<HTMLDivElement | null>(null);
   const questionCardRef = useRef<HTMLDivElement | null>(null);
@@ -1015,17 +1021,43 @@ function QuizAttemptContent() {
                   bestStreak: combo.bestStreak,
                 });
                 return (
-                  <SessionXpRecapStrip
-                    testId="quiz-xp-recap"
-                    title={quizXp.tierLabel}
-                    totalXp={quizXp.totalXp}
-                    bestStreak={combo.bestStreak}
-                    breakdown={[
-                      { id: "base", label: "Questions", xp: quizXp.baseXp },
-                      { id: "accuracy", label: "Accuracy", xp: quizXp.accuracyBonusXp },
-                      { id: "streak", label: "Streak bonus", xp: quizXp.streakBonusXp },
-                    ]}
-                  />
+                  <div className="space-y-3">
+                    <SessionXpRecapStrip
+                      testId="quiz-xp-recap"
+                      title={quizXp.tierLabel}
+                      totalXp={quizXp.totalXp}
+                      bestStreak={combo.bestStreak}
+                      breakdown={[
+                        { id: "base", label: "Questions", xp: quizXp.baseXp },
+                        { id: "accuracy", label: "Accuracy", xp: quizXp.accuracyBonusXp },
+                        { id: "streak", label: "Streak bonus", xp: quizXp.streakBonusXp },
+                      ]}
+                    />
+                    <MilestoneShareCard
+                      testId="quiz-milestone-share"
+                      sessionTitle={quiz?.title || "Quiz Review"}
+                      xpEarned={quizXp.totalXp}
+                      bestCombo={combo.bestStreak}
+                      accuracyPercent={score}
+                      nextActionLabel={
+                        missedItems.length > 0
+                          ? `Retest ${missedItems.length} Missed`
+                          : "Drill Flashcards Next"
+                      }
+                      onNextAction={
+                        missedItems.length > 0 ? () => void startPracticeDrill() : undefined
+                      }
+                      nextActionHref={
+                        missedItems.length > 0 ? undefined : "/flashcards?mode=due"
+                      }
+                      secondaryActionLabel={
+                        missedItems.length > 0 ? "Flashcards Due" : "Try New Questions"
+                      }
+                      secondaryActionHref={
+                        missedItems.length > 0 ? "/flashcards?mode=due" : "/quizzes"
+                      }
+                    />
+                  </div>
                 );
               })()}
               {quiz?.questions.map((q, i) => {
@@ -1085,26 +1117,48 @@ function QuizAttemptContent() {
                           Points earned: {result.points} / 100
                         </p>
                         {status !== "correct" && quiz ? (
-                          <Button
-                            asChild
-                            size="sm"
-                            variant="secondary"
-                            className="h-9 gap-1.5 px-3 text-xs sm:h-8"
-                          >
-                            <Link
-                              prefetch={false}
-                              href={buildQuestionReviewTutorHref({
-                                quizTitle: quiz.title,
-                                prompt: q.prompt,
-                                userAnswer: answers[i] ?? "",
-                                expectedAnswer: result.expected ?? q.answer,
-                                workspaceId: quiz.workspaceId,
-                              })}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              data-testid={`quiz-review-tell-me-more-${i}`}
+                              onClick={() =>
+                                setExplainConcept({
+                                  mode: "quiz",
+                                  prompt: q.prompt,
+                                  userAnswer: answers[i] ?? "",
+                                  expectedAnswer: result.expected ?? q.answer,
+                                  explanation: result.explanation || q.explanation,
+                                  sourceTitle: quiz.title,
+                                })
+                              }
+                              className="h-9 gap-1.5 px-3 text-xs sm:h-8"
                             >
-                              <Bot className="h-3.5 w-3.5" />
-                              Ask AI Tutor
-                            </Link>
-                          </Button>
+                              <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                              Tell Me More
+                            </Button>
+                            <Button
+                              asChild
+                              size="sm"
+                              variant="secondary"
+                              className="h-9 gap-1.5 px-3 text-xs sm:h-8"
+                            >
+                              <Link
+                                prefetch={false}
+                                href={buildQuestionReviewTutorHref({
+                                  quizTitle: quiz.title,
+                                  prompt: q.prompt,
+                                  userAnswer: answers[i] ?? "",
+                                  expectedAnswer: result.expected ?? q.answer,
+                                  workspaceId: quiz.workspaceId,
+                                })}
+                              >
+                                <Bot className="h-3.5 w-3.5" />
+                                Full AI Tutor
+                              </Link>
+                            </Button>
+                          </div>
                         ) : null}
                       </div>
                     ) : null}
@@ -1304,14 +1358,39 @@ function QuizAttemptContent() {
                       ) : null}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {!activeChecked.correct && activeQuestion ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-testid="quiz-tell-me-more-button"
+                          onClick={() => {
+                            clearAutoAdvanceTimer();
+                            setExplainConcept({
+                              mode: "quiz",
+                              prompt: activeQuestion.prompt,
+                              userAnswer: answers[currentIndex] ?? "",
+                              expectedAnswer:
+                                activeChecked.expected ?? activeQuestion.answer,
+                              explanation:
+                                activeChecked.explanation || activeQuestion.explanation,
+                              sourceTitle: quiz?.title,
+                            });
+                          }}
+                          className="min-h-11 flex-1 rounded-xl border-amber-500/40 px-3.5 text-xs font-semibold sm:min-h-10 sm:flex-none"
+                        >
+                          <Lightbulb className="h-3.5 w-3.5 text-amber-500" />
+                          Tell Me More
+                        </Button>
+                      ) : null}
                       {!isLastQuestion ? (
                         <Button
                           type="button"
                           data-testid="quiz-continue-button"
                           onClick={() => goToQuestion(currentIndex + 1)}
                           className={cn(
-                            "min-h-11 w-full rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            "min-h-11 rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            !activeChecked.correct ? "flex-1 sm:flex-none" : "w-full",
                             activeChecked.correct
                               ? "bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
                               : ""
@@ -1327,7 +1406,8 @@ function QuizAttemptContent() {
                           disabled={submitting || !quiz}
                           onClick={() => void submit()}
                           className={cn(
-                            "min-h-11 w-full rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            "min-h-11 rounded-xl px-5 text-sm font-semibold sm:min-h-10 sm:w-auto",
+                            !activeChecked.correct ? "flex-1 sm:flex-none" : "w-full",
                             activeChecked.correct
                               ? "bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
                               : ""
@@ -1499,6 +1579,21 @@ function QuizAttemptContent() {
           onClose={() => setShowPerformanceOverlay(false)}
         />
       ) : null}
+
+      <ExplainBottomSheet
+        open={Boolean(explainConcept)}
+        concept={explainConcept}
+        workspaceId={quiz?.workspaceId}
+        continueLabel={
+          !isReview && !isLastQuestion ? "Got it — next question" : "Got it"
+        }
+        onContinue={() => {
+          if (!isReview && !isLastQuestion) {
+            goToQuestion(currentIndex + 1);
+          }
+        }}
+        onClose={() => setExplainConcept(null)}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

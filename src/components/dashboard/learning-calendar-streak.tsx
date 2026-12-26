@@ -10,13 +10,18 @@ import {
   ChevronRight,
   Flame,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useStudyTime } from "@/components/providers/study-time-provider";
 import { StreakFlameCounter } from "@/components/dashboard/streak-flame-counter";
 import { FocusHourglassEmblem } from "@/components/dashboard/living-flame-pulse";
+import { AdaptiveGoalTuner } from "@/components/study/adaptive-goal-tuner";
+import { authApi } from "@/lib/api";
+import { computeBonusGoalMinutes } from "@/lib/study-engagement";
 import {
   STREAK_GOAL_OPTIONS,
   buildCalendarMonthGrid,
@@ -67,15 +72,38 @@ export function LearningCalendarStreak({
   streak,
 }: LearningCalendarStreakProps) {
   const prefersReduced = useReducedMotion();
+  const { user } = useAuth();
   const [goalOverride, setGoalOverride] = useState<StreakGoalDays | null>(null);
+  const [tunerOpen, setTunerOpen] = useState(false);
+  const [extendingBonus, setExtendingBonus] = useState(false);
   const {
     todaySeconds,
     goalMinutes,
     goalCompletedToday,
     percentComplete,
+    flushStudyTime,
+    handleGoalUpdated,
     openStreakPreview,
   } = useStudyTime();
   const todayKey = today ? toLocalDateKey(today) : null;
+
+  async function handleExtendGoalTenMinutes() {
+    if (extendingBonus || !user) return;
+    const nextGoal = computeBonusGoalMinutes(goalMinutes, 10);
+    setExtendingBonus(true);
+    try {
+      await flushStudyTime();
+      const res = await authApi.updateProfile({
+        preferences: { dailyStudyGoalMinutes: nextGoal },
+        ...(todayKey ? { clientDateKey: todayKey } : {}),
+      });
+      await handleGoalUpdated(res.user, res.goalNewlyCompleted);
+    } catch {
+      // Keep non-blocking
+    } finally {
+      setExtendingBonus(false);
+    }
+  }
   const isReady =
     today !== null && viewYear !== null && viewMonth !== null && todayKey !== null;
 
@@ -414,13 +442,16 @@ export function LearningCalendarStreak({
                 <span className="font-mono font-semibold tabular-nums text-foreground">
                   {formatStudyDuration(todaySeconds)} / {goalMinutes}m
                 </span>
-                <Link
-                  href="/settings#daily-study-goal"
-                  prefetch={false}
-                  className="font-semibold text-[var(--primary)] hover:underline"
+                <button
+                  type="button"
+                  data-testid="dashboard-tune-goal-toggle"
+                  aria-expanded={tunerOpen}
+                  onClick={() => setTunerOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline"
                 >
-                  Edit
-                </Link>
+                  <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                  {tunerOpen ? "Done" : "Tune"}
+                </button>
               </div>
             </div>
             <div
@@ -441,6 +472,27 @@ export function LearningCalendarStreak({
                 style={{ width: `${percentComplete}%` }}
               />
             </div>
+
+            {goalCompletedToday && !tunerOpen ? (
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--panel-divider)] pt-2 text-[11px]">
+                <span className="text-emerald-700 dark:text-emerald-300 font-medium">
+                  Baseline met! Ready for more?
+                </span>
+                <button
+                  type="button"
+                  disabled={extendingBonus}
+                  data-testid="dashboard-bonus-goal-btn"
+                  onClick={() => void handleExtendGoalTenMinutes()}
+                  className="shrink-0 rounded-lg border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 font-mono font-semibold text-amber-800 transition hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                >
+                  {extendingBonus ? "Adding…" : "+10m bonus"}
+                </button>
+              </div>
+            ) : null}
+
+            {tunerOpen ? (
+              <AdaptiveGoalTuner compact className="mt-2.5" />
+            ) : null}
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-4 border-y border-[var(--panel-divider)] py-3.5">

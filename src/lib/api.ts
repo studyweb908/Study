@@ -568,6 +568,19 @@ export const aiApi = {
       body: JSON.stringify(payload),
     });
   },
+  explain: (payload: {
+    message: string;
+    workspaceId?: string;
+    history?: { role: "user" | "assistant"; content: string }[];
+  }) =>
+    api<{
+      reply: string;
+      mode: "ai" | "local";
+      model?: string;
+    }>("/ai/explain", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   transcribe: (audio: Blob) => {
     const form = new FormData();
     const type = (audio.type || "audio/webm").split(";")[0] || "audio/webm";

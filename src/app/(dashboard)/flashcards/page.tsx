@@ -13,6 +13,7 @@ import {
   Clock,
   FolderKanban,
   Layers,
+  Lightbulb,
   Loader2,
   RotateCw,
   Shuffle,
@@ -49,6 +50,9 @@ import {
   StudyMomentumMeter,
   SessionXpRecapStrip,
 } from "@/components/study/study-momentum-meter";
+import { ExplainBottomSheet } from "@/components/study/explain-bottom-sheet";
+import { MilestoneShareCard } from "@/components/study/milestone-share-card";
+import type { ExplainConceptInput } from "@/lib/study-engagement";
 import { computeFlashcardSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +82,15 @@ export default function FlashcardsPage() {
   const [knownStreak, setKnownStreak] = useState(0);
   const [bestKnownStreak, setBestKnownStreak] = useState(0);
   const [showMobileGenerator, setShowMobileGenerator] = useState(false);
+  const [explainConcept, setExplainConcept] = useState<ExplainConceptInput | null>(
+    null
+  );
+  const [lastDifficultCard, setLastDifficultCard] = useState<{
+    question: string;
+    answer: string;
+    workspaceId: string;
+    deckName: string;
+  } | null>(null);
   const [drillingQuizId, setDrillingQuizId] = useState<string | null>(null);
 
   const [workspaceId, setWorkspaceId] = useState("");
@@ -274,6 +287,7 @@ export default function FlashcardsPage() {
     setSessionReviewed((c) => c + 1);
 
     if (rating === "known") {
+      setLastDifficultCard(null);
       setSessionKnown((c) => c + 1);
       const nextStreak = knownStreak + 1;
       setKnownStreak(nextStreak);
@@ -293,6 +307,12 @@ export default function FlashcardsPage() {
       setDueIndex((prev) => Math.max(0, Math.min(prev, dueCards.length - 2)));
     } else {
       setKnownStreak(0);
+      setLastDifficultCard({
+        question: ratedCard.question,
+        answer: ratedCard.answer,
+        workspaceId: ratedCard.workspaceId,
+        deckName: ratedCard.deckName,
+      });
       if (dueCards.length > 1) {
         setDueIndex((prev) => (prev + 1) % dueCards.length);
       }
@@ -676,9 +696,38 @@ export default function FlashcardsPage() {
                     </div>
                   </GlassCard>
 
-                  <p className="text-[11px] text-muted">
-                    Drag card right for Known, left for 12h Review · ← / → navigate · Space flips
-                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-center">
+                    <p className="text-[11px] text-muted">
+                      Drag right for Known, left for 12h Review · ← / → navigate · Space flips
+                    </p>
+                    {dueFlipped || lastDifficultCard ? (
+                      <button
+                        type="button"
+                        data-testid="flashcard-tell-me-more"
+                        onClick={() => {
+                          if (dueFlipped) {
+                            setExplainConcept({
+                              mode: "flashcard",
+                              prompt: activeDueCard.question,
+                              expectedAnswer: activeDueCard.answer,
+                              sourceTitle: activeDueCard.deckName,
+                            });
+                          } else if (lastDifficultCard) {
+                            setExplainConcept({
+                              mode: "flashcard",
+                              prompt: lastDifficultCard.question,
+                              expectedAnswer: lastDifficultCard.answer,
+                              sourceTitle: lastDifficultCard.deckName,
+                            });
+                          }
+                        }}
+                        className="inline-flex min-h-7 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/18 dark:text-amber-300"
+                      >
+                        <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                        {dueFlipped ? "Tell Me More" : "Explain missed card"}
+                      </button>
+                    ) : null}
+                  </div>
                 </>
               ) : (
                 <GlassCard
@@ -756,17 +805,29 @@ export default function FlashcardsPage() {
                           bestStreak: bestKnownStreak,
                         });
                         return (
-                          <SessionXpRecapStrip
-                            testId="flashcards-xp-recap"
-                            className="mt-3.5"
-                            title={`${recapXp.tierLabel} · ${recapXp.masteryPercent}% Known`}
-                            totalXp={recapXp.totalXp}
-                            bestStreak={bestKnownStreak}
-                            breakdown={[
-                              { id: "recall", label: "Active recall", xp: recapXp.baseXp },
-                              { id: "streak", label: "Streak bonus", xp: recapXp.streakBonusXp },
-                            ]}
-                          />
+                          <div className="mt-3.5 w-full space-y-3">
+                            <SessionXpRecapStrip
+                              testId="flashcards-xp-recap"
+                              title={`${recapXp.tierLabel} · ${recapXp.masteryPercent}% Known`}
+                              totalXp={recapXp.totalXp}
+                              bestStreak={bestKnownStreak}
+                              breakdown={[
+                                { id: "recall", label: "Active recall", xp: recapXp.baseXp },
+                                { id: "streak", label: "Streak bonus", xp: recapXp.streakBonusXp },
+                              ]}
+                            />
+                            <MilestoneShareCard
+                              testId="flashcards-milestone-share"
+                              sessionTitle="Due Queue Cleared"
+                              xpEarned={recapXp.totalXp}
+                              bestCombo={bestKnownStreak}
+                              accuracyPercent={recapXp.masteryPercent}
+                              nextActionLabel="Start Quick Quiz"
+                              nextActionHref="/quizzes"
+                              secondaryActionLabel="Drill Weak Topics"
+                              secondaryActionHref="/progress/weak-topics"
+                            />
+                          </div>
                         );
                       })()}
                     </div>
@@ -927,9 +988,29 @@ export default function FlashcardsPage() {
                   </div>
                 </GlassCard>
 
-                <p className="text-center text-[11px] text-muted">
-                  Drag card to navigate deck · Space to flip · ← / → keys supported
-                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 text-center">
+                  <p className="text-[11px] text-muted">
+                    Drag card to navigate deck · Space to flip · ← / → keys supported
+                  </p>
+                  {showAnswer ? (
+                    <button
+                      type="button"
+                      data-testid="flashcard-deck-tell-me-more"
+                      onClick={() =>
+                        setExplainConcept({
+                          mode: "flashcard",
+                          prompt: card.question,
+                          expectedAnswer: card.answer,
+                          sourceTitle: activeSet?.name,
+                        })
+                      }
+                      className="inline-flex min-h-7 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/18 dark:text-amber-300"
+                    >
+                      <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                      Tell Me More
+                    </button>
+                  ) : null}
+                </div>
               </>
             ) : (
               <GlassCard className="min-h-[200px] w-full p-5 text-center sm:min-h-[280px]">
@@ -1135,6 +1216,17 @@ export default function FlashcardsPage() {
           </div>
         </div>
       </div>
+      <ExplainBottomSheet
+        open={Boolean(explainConcept)}
+        concept={explainConcept}
+        workspaceId={
+          viewMode === "due"
+            ? activeDueCard?.workspaceId || lastDifficultCard?.workspaceId || workspaceId
+            : workspaceId
+        }
+        continueLabel="Got it — back to cards"
+        onClose={() => setExplainConcept(null)}
+      />
     </PageShell>
   );
 }
