@@ -148,11 +148,11 @@ export function MilestoneShareCard({
         className
       )}
     >
-      {/* One-shot CapWords-style confetti burst (GPU transform + opacity, zero idle loop) */}
+      {/* One-shot CapWords-style confetti burst on desktop only (clean mobile clarity) */}
       {!prefersReduced ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-8 -translate-x-1/2"
+          className="pointer-events-none absolute left-1/2 top-8 hidden -translate-x-1/2 md:block"
         >
           {CONFETTI_PIECES.map((piece, idx) => (
             <motion.span
@@ -178,11 +178,11 @@ export function MilestoneShareCard({
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
-            Session Milestone
+          <p className="text-xs font-medium text-muted">
+            What to do next
           </p>
-          <p className="mt-0.5 truncate text-xs font-semibold text-foreground sm:text-sm">
-            Keep your recall streak rolling
+          <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
+            {sessionTitle}
           </p>
         </div>
 
@@ -202,30 +202,30 @@ export function MilestoneShareCard({
           ) : (
             <>
               <Share2 className="h-3.5 w-3.5" />
-              Share recap
+              Share
             </>
           )}
         </Button>
       </div>
 
-      {/* Stat Chips */}
-      <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
-        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-mono font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-          <Trophy className="h-3 w-3" aria-hidden="true" />
+      {/* Stat Summary Row */}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <span className="inline-flex items-center gap-1 font-medium text-foreground tabular-nums">
+          <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
           +{xpEarned} XP
         </span>
         {bestCombo >= 2 ? (
-          <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">
-            <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
+            <Zap className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             {bestCombo}x combo
           </span>
         ) : null}
-        <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono font-medium tabular-nums text-foreground">
-          <Flame className="h-3 w-3 text-orange-500" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <Flame className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
           {Math.max(1, streakDays)}d streak
         </span>
-        <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 py-1 font-mono font-medium tabular-nums text-muted">
-          <Clock3 className="h-3 w-3" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
           {formatStudyDuration(todaySeconds)} today
         </span>
       </div>

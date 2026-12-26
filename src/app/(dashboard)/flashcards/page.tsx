@@ -529,10 +529,10 @@ export default function FlashcardsPage() {
             {viewMode === "due" ? (
               activeDueCard ? (
                 <>
-                  {/* Session Depletion Header (Perplexity Split-Flap Counter + Depletion Gauge) */}
-                  <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
+                  {/* Clean mobile progress bar + Desktop split-flap depletion header */}
+                  <div className="w-full space-y-2 md:rounded-2xl md:border md:border-[var(--panel-border)] md:bg-[var(--panel-subtle)] md:px-4 md:py-3">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <Link
                           href={`/workspace/${activeDueCard.workspaceId}?tab=flashcards&item=${activeDueCard.deckId}`}
                           prefetch={false}
@@ -541,12 +541,15 @@ export default function FlashcardsPage() {
                           <FolderKanban className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />
                           <span className="truncate">{activeDueCard.workspaceName}</span>
                         </Link>
-                        <span className="text-muted">/</span>
-                        <span className="truncate text-muted">{activeDueCard.deckName}</span>
+                        <span className="hidden text-muted sm:inline">/</span>
+                        <span className="hidden truncate text-muted sm:inline">{activeDueCard.deckName}</span>
                       </div>
 
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 text-foreground">
+                      <div className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
+                        <span className="font-semibold text-foreground md:hidden">
+                          {safeDueIndex + 1} / {dueCards.length}
+                        </span>
+                        <div className="hidden items-center gap-1.5 text-foreground md:flex">
                           <span className="text-[11px] font-medium text-muted">Card</span>
                           <SplitFlapCounter value={safeDueIndex + 1} variant="flap" size="sm" />
                           <span className="font-mono text-[11px] tabular-nums text-muted">
@@ -554,7 +557,10 @@ export default function FlashcardsPage() {
                           </span>
                         </div>
                         <span aria-hidden="true" className="text-muted">·</span>
-                        <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+                        <span className="font-semibold text-emerald-700 md:hidden dark:text-emerald-300">
+                          {sessionKnown} known
+                        </span>
+                        <div className="hidden items-center gap-1.5 text-emerald-700 md:flex dark:text-emerald-300">
                           <span className="text-[11px] font-medium">Known</span>
                           <SplitFlapCounter value={sessionKnown} variant="flap" size="sm" />
                         </div>
@@ -898,13 +904,16 @@ export default function FlashcardsPage() {
                   </div>
                 ) : null}
 
-                {/* Deck Session Depletion Header */}
-                <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5 text-xs sm:px-4 sm:py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Clean mobile Deck progress header + Desktop split-flap header */}
+                <div className="w-full space-y-2 md:rounded-2xl md:border md:border-[var(--panel-border)] md:bg-[var(--panel-subtle)] md:px-4 md:py-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-semibold text-foreground">
                       {activeSet?.name ?? "Study Deck"}
                     </span>
-                    <div className="flex items-center gap-1.5 text-foreground">
+                    <span className="shrink-0 font-semibold tabular-nums text-foreground md:hidden">
+                      {index + 1} / {cards.length}
+                    </span>
+                    <div className="hidden items-center gap-1.5 text-foreground md:flex">
                       <span className="text-[11px] font-medium text-muted">Card</span>
                       <SplitFlapCounter value={index + 1} variant="flap" size="sm" />
                       <span className="font-mono text-[11px] tabular-nums text-muted">

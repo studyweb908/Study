@@ -198,8 +198,8 @@ function ExplainSheetSession({
             <Bot className="h-4.5 w-4.5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
-              Instant Concept Breakdown
+            <p className="text-xs font-medium text-[var(--primary)]">
+              Concept breakdown
             </p>
             <h2
               id={titleId}

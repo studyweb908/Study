@@ -840,28 +840,28 @@ function QuizAttemptContent() {
   return (
     <PageShell scrollBody={false} inset>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <header className="shrink-0 border-b border-[var(--panel-divider)] pb-2.5">
-          <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <header className="shrink-0 border-b border-[var(--panel-divider)] pb-2">
+          <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <Link
                 href="/quizzes"
                 prefetch={false}
-                className="mb-1 inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
+                className="mb-0.5 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:mb-1 sm:min-h-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                All quizzes
+                Quizzes
               </Link>
-              <h1 className="break-words text-base font-bold tracking-tight text-foreground sm:text-xl">
+              <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:whitespace-normal sm:text-xl">
                 {quiz?.title || "Quiz"}
               </h1>
-              <p className="mt-0.5 font-mono text-xs tabular-nums text-muted">
+              <p className="mt-0.5 hidden font-mono text-xs tabular-nums text-muted md:block">
                 {isReview
                   ? `Review · ${correctCount} of ${total} fully correct`
                   : `Question ${Math.min(currentIndex + 1, total)} of ${total} · ${answeredCount}/${total} answered`}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
               {!isReview && combo.currentStreak >= 2 ? (
                 <div ref={comboBadgeRef}>
                   <AnimatePresence mode="popLayout">
@@ -891,13 +891,13 @@ function QuizAttemptContent() {
                         damping: 22,
                       }}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold uppercase tracking-wide tabular-nums",
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wide tabular-nums sm:px-3 sm:text-xs",
                         combo.currentStreak >= 5
-                          ? "border-amber-400/55 bg-amber-500/15 text-amber-700 shadow-[0_0_16px_rgba(245,158,11,0.22)] dark:text-amber-300"
+                          ? "border-amber-400/55 bg-amber-500/15 text-amber-700 dark:text-amber-300 md:shadow-[0_0_16px_rgba(245,158,11,0.22)]"
                           : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
                       )}
                     >
-                      <Zap className="h-3.5 w-3.5 shrink-0 fill-current" />
+                      <Zap className="h-3 w-3 shrink-0 fill-current sm:h-3.5 sm:w-3.5" />
                       <span>{combo.label}</span>
                     </motion.div>
                   </AnimatePresence>
@@ -917,7 +917,7 @@ function QuizAttemptContent() {
                   >
                     {score}%
                   </div>
-                  <div className="text-left leading-tight">
+                  <div className="hidden text-left leading-tight sm:block">
                     <p className="text-[10px] uppercase tracking-[0.08em] text-muted">
                       Score
                     </p>
@@ -936,12 +936,13 @@ function QuizAttemptContent() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  aria-label="Delete quiz"
                   data-testid="delete-quiz-detail-button"
                   onClick={() => setDeleteOpen(true)}
-                  className="min-h-10 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:min-h-8 dark:text-red-400 dark:hover:text-red-300"
+                  className="min-h-9 px-2.5 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:min-h-8 sm:px-3 dark:text-red-400 dark:hover:text-red-300"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete
+                  <span className="hidden sm:inline">Delete</span>
                 </Button>
               ) : null}
             </div>
@@ -1073,7 +1074,7 @@ function QuizAttemptContent() {
                 return (
                   <GlassCard key={`${q.prompt}-${i}`} className={borderAccent}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+                      <p className="text-xs font-medium text-muted md:font-mono md:text-[11px] md:uppercase md:tracking-[0.1em]">
                         Question {i + 1} · {formatQuestionTypeLabel(q.type)}
                       </p>
                       <QuestionStatusBadge status={status} />
@@ -1228,11 +1229,11 @@ function QuizAttemptContent() {
           className="relative shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/90 pb-1.5 pt-2.5 backdrop-blur-xl sm:pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pt-3"
         >
           {isReview ? (
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
               {missedItems.length > 0 || score < 70 ? (
                 <Button
                   size="sm"
-                  className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                  className="col-span-2 h-10 w-full sm:col-span-1 sm:h-9 sm:w-auto"
                   data-testid="quiz-retest-missed-button"
                   disabled={practicingDrill || retrying}
                   onClick={() => void startPracticeDrill()}
@@ -1240,12 +1241,17 @@ function QuizAttemptContent() {
                   {practicingDrill ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Building follow-up retest…
+                      Building retest…
                     </>
                   ) : missedItems.length > 0 ? (
                     <>
                       <Target className="h-3.5 w-3.5" />
-                      Retest Missed Questions ({missedItems.length})
+                      <span className="sm:hidden">
+                        Retest missed ({missedItems.length})
+                      </span>
+                      <span className="hidden sm:inline">
+                        Retest Missed Questions ({missedItems.length})
+                      </span>
                     </>
                   ) : (
                     <>
@@ -1257,17 +1263,18 @@ function QuizAttemptContent() {
               ) : null}
               <Button
                 size="sm"
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                className="h-10 w-full sm:h-9 sm:w-auto"
                 variant={score < 70 ? "outline" : "default"}
                 data-testid="quiz-retake-button"
                 onClick={retakeSameQuiz}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Retake quiz
+                <span className="sm:hidden">Retake</span>
+                <span className="hidden sm:inline">Retake quiz</span>
               </Button>
               <Button
                 size="sm"
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                className="hidden h-10 w-full sm:inline-flex sm:h-9 sm:w-auto"
                 variant="outline"
                 onClick={() => setShowPerformanceOverlay(true)}
               >
@@ -1276,7 +1283,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                className="h-10 w-full sm:h-9 sm:w-auto"
                 variant="outline"
                 disabled={retrying || practicingDrill}
                 onClick={() => void tryAgainWithNewQuestions()}
@@ -1295,7 +1302,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="min-h-11 w-full sm:ml-auto sm:min-h-9 sm:w-auto"
+                className="col-span-2 h-9 w-full sm:col-span-1 sm:ml-auto sm:w-auto"
                 variant="secondary"
                 onClick={() => router.push("/quizzes")}
               >

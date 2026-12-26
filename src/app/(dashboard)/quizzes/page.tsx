@@ -91,6 +91,7 @@ export default function QuizzesPage() {
     "match",
   ]);
   const [filter, setFilter] = useState<QuizFilter>("all");
+  const [mobileQuizTab, setMobileQuizTab] = useState<"create" | "saved">("create");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<QuizRecord | null>(null);
@@ -252,9 +253,43 @@ export default function QuizzesPage() {
           </div>
         ) : null}
 
+        <div className="grid grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-1 lg:hidden">
+          <button
+            type="button"
+            data-testid="quizzes-mobile-tab-create"
+            onClick={() => setMobileQuizTab("create")}
+            className={cn(
+              "min-h-9 rounded-lg text-xs font-semibold transition",
+              mobileQuizTab === "create"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            Create Quiz
+          </button>
+          <button
+            type="button"
+            data-testid="quizzes-mobile-tab-saved"
+            onClick={() => setMobileQuizTab("saved")}
+            className={cn(
+              "min-h-9 rounded-lg text-xs font-semibold transition",
+              mobileQuizTab === "saved"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                : "text-muted hover:text-foreground"
+            )}
+          >
+            My Quizzes ({quizzes.length})
+          </button>
+        </div>
+
         <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12 lg:items-start">
           {/* Primary Focus: Quiz Studio */}
-          <GlassCard className="divide-y divide-[var(--panel-divider)] p-3.5 sm:p-6 lg:col-span-7">
+          <GlassCard
+            className={cn(
+              "divide-y divide-[var(--panel-divider)] p-3.5 sm:p-6 lg:col-span-7",
+              mobileQuizTab === "create" ? "block" : "hidden lg:block"
+            )}
+          >
             <div className="space-y-3.5 pb-4 sm:space-y-4">
               <div className="flex items-start justify-between gap-2.5">
                 <div className="min-w-0">
@@ -265,14 +300,6 @@ export default function QuizzesPage() {
                     Pick your material, choose how you want to practice, and start right away.
                   </p>
                 </div>
-                {quizzes.length > 0 ? (
-                  <a
-                    href="#saved-quizzes-list"
-                    className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)] lg:hidden"
-                  >
-                    Saved ({quizzes.length})
-                  </a>
-                ) : null}
               </div>
 
               {/* Step 1: Source Material + Inspectable AI Chat */}
@@ -450,7 +477,12 @@ export default function QuizzesPage() {
           </GlassCard>
 
           {/* Right Column: Readiness Summary + Quiz Library */}
-          <div className="space-y-3.5 sm:space-y-4 lg:col-span-5">
+          <div
+            className={cn(
+              "space-y-3.5 sm:space-y-4 lg:col-span-5",
+              mobileQuizTab === "saved" ? "block" : "hidden lg:block"
+            )}
+          >
             <GlassCard className="p-3.5 sm:p-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2">

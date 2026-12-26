@@ -822,16 +822,16 @@ function AssistantPageContent() {
 
                 {isFreshConversation && !pending ? (
                   <div className="mx-auto max-w-2xl pt-1">
-                    <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
-                      Suggested starting points
+                    <p className="mb-2 text-xs font-medium text-muted sm:text-[11px] sm:uppercase sm:tracking-[0.12em]">
+                      Try asking
                     </p>
-                    <div className="scrollbar-none flex max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 sm:overflow-visible sm:pb-0">
+                    <div className="flex flex-col gap-2 sm:grid sm:grid-cols-3">
                       {STARTER_PROMPTS.map((prompt) => (
                         <button
                           key={prompt}
                           type="button"
                           onClick={() => void sendMessage(prompt)}
-                          className="glass-interactive w-[min(220px,84%)] shrink-0 snap-start whitespace-normal rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-left text-xs leading-snug text-foreground/90 shadow-xs hover:bg-[var(--panel-hover)] hover:text-foreground sm:w-auto sm:shrink sm:bg-[var(--panel-subtle)] sm:leading-relaxed"
+                          className="glass-interactive w-full rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2.5 text-left text-xs leading-snug text-foreground/90 transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:rounded-2xl sm:bg-[var(--panel-subtle)] sm:leading-relaxed sm:shadow-xs"
                         >
                           {prompt}
                         </button>
@@ -850,9 +850,9 @@ function AssistantPageContent() {
                 ) : null}
               </div>
 
-              <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)] p-2 sm:p-3">
+              <div className="shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] p-2 sm:bg-[var(--panel-subtle)] sm:p-3">
                 <form
-                  className="mx-auto flex max-w-3xl items-center gap-1.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1 pl-3 backdrop-blur-xl transition focus-within:border-[var(--foreground)]/35 sm:items-end sm:gap-2 sm:rounded-2xl sm:p-1.5 sm:pl-4"
+                  className="mx-auto flex max-w-3xl items-center gap-1.5 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1 pl-3 transition focus-within:border-[var(--foreground)]/35 sm:items-end sm:gap-2 sm:rounded-2xl sm:p-1.5 sm:pl-4 sm:backdrop-blur-xl"
                   onSubmit={onSend}
                 >
                   <textarea
@@ -860,8 +860,8 @@ function AssistantPageContent() {
                     rows={1}
                     placeholder={
                       selectedWorkspace
-                        ? `Ask about "${selectedWorkspace.name}"…`
-                        : "Ask about your study notes…"
+                        ? "Ask a question…"
+                        : "Ask your notes…"
                     }
                     value={input}
                     onChange={(e) => {

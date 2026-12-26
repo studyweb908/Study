@@ -24,7 +24,7 @@ export function AmbientGlassCanvas() {
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--background)]"
     >
       <div
-        className="absolute inset-0 opacity-90"
+        className="hidden md:block absolute inset-0 opacity-90"
         style={{
           background:
             "radial-gradient(620px 380px at 14% 10%, var(--orb-1), transparent 70%), radial-gradient(520px 340px at 88% 18%, var(--orb-2), transparent 68%), radial-gradient(560px 360px at 72% 86%, var(--orb-3), transparent 72%)",

@@ -130,7 +130,18 @@ export default function PlannerPage() {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+        <div className="grid grid-cols-4 divide-x divide-[var(--panel-divider)] rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] py-2.5 text-center sm:hidden">
+          {stats.map((s) => (
+            <div key={s.label} className="px-1">
+              <p className="font-mono text-lg font-bold tabular-nums text-foreground">
+                {s.value}
+              </p>
+              <p className="truncate text-[11px] text-muted">{s.label}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden grid-cols-2 gap-2.5 sm:grid sm:grid-cols-4 sm:gap-3">
           {stats.map((s) => (
             <GlassCard key={s.label} className="px-3.5 py-3 sm:px-4 sm:py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">

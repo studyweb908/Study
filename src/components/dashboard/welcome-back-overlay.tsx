@@ -427,7 +427,10 @@ export function WelcomeBackOverlay() {
     [now, quoteOffset]
   );
 
-  if (!visible || !user) return null;
+  const isMobileViewport =
+    typeof window !== "undefined" && window.innerWidth < 768;
+
+  if (!visible || !user || isMobileViewport) return null;
 
   const firstName = (user.name || "Scholar").trim().split(" ")[0];
   const studyProfile = user.preferences?.studyProfile;

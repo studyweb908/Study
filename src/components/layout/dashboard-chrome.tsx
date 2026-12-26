@@ -53,7 +53,7 @@ function DashboardTopBar({ onOpenMobileSidebar }: { onOpenMobileSidebar: () => v
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--primary)] opacity-85 transition-colors duration-300"
+        className="pointer-events-none absolute inset-x-0 top-0 hidden h-[2px] bg-[var(--primary)] opacity-85 transition-colors duration-300 md:block"
       />
       <button
         type="button"

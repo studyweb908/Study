@@ -872,7 +872,7 @@ export function NotificationPermissionBanner({
       data-testid="notification-permission-prompt"
       aria-label="Enable StudyWeb device notifications"
       className={cn(
-        "rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-foreground sm:px-3.5 sm:py-2.5",
+        "hidden md:block rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-foreground sm:px-3.5 sm:py-2.5",
         compact ? "mb-2" : "mb-2.5 sm:mb-3"
       )}
     >

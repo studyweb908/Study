@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { CheckCircle2, Flame, Sparkles, Trophy, Zap } from "lucide-react";
+import { CheckCircle2, Sparkles, Trophy, Zap } from "lucide-react";
 import { getMomentumTier } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
 
@@ -49,89 +49,147 @@ export function StudyMomentumMeter({
   const tier = getMomentumTier(streak);
 
   return (
-    <div data-testid={testId} className={cn("w-full space-y-1.5", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {!hideComboBadge && streak >= 2 ? (
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={`combo-pill-${streak}`}
-                data-testid={`${testId}-combo`}
-                initial={prefersReduced ? false : { opacity: 0, scale: 0.86 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-                transition={{ duration: prefersReduced ? 0 : 0.14 }}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide tabular-nums",
-                  tier.badgeClass,
-                  tier.glowClass
-                )}
-              >
-                <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
-                <span>Combo x{streak}</span>
-              </motion.span>
-            </AnimatePresence>
-          ) : (
-            <span className="font-medium text-muted">{tier.label}</span>
-          )}
+    <div data-testid={testId} className={cn("w-full", className)}>
+      {/* Mobile: clean Duolingo / Khan Academy progress track without AI badge clutter */}
+      <div className="flex items-center gap-2.5 md:hidden">
+        <div
+          role="progressbar"
+          aria-label="Study session progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          className="relative h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--panel-subtle)]"
+        >
+          <motion.div
+            initial={false}
+            animate={{ scaleX: Math.max(0.04, progressRatio) }}
+            transition={
+              prefersReduced
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 320, damping: 30 }
+            }
+            className={cn(
+              "relative h-full w-full origin-left rounded-full transition-colors duration-200",
+              streak >= 2
+                ? "bg-emerald-600 dark:bg-emerald-500"
+                : "bg-[var(--primary)]"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-1 top-[2px] h-[2px] rounded-full bg-white/25"
+            />
+          </motion.div>
+        </div>
 
+        <div className="flex shrink-0 items-center gap-1.5 text-xs font-semibold tabular-nums">
+          {!hideComboBadge && streak >= 2 ? (
+            <span
+              data-testid={`${testId}-combo`}
+              className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600/12 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300"
+            >
+              <Zap className="h-3 w-3 fill-current" aria-hidden="true" />
+              {streak}x
+            </span>
+          ) : null}
           {xpEarned > 0 ? (
             <span
               data-testid={`${testId}-xp`}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-foreground"
+              className="text-[11px] font-semibold text-foreground"
             >
-              <Sparkles className="h-2.5 w-2.5 shrink-0 text-amber-500" aria-hidden="true" />
               +{xpEarned} XP
             </span>
           ) : null}
+          <span className={cn("text-[11px]", trailingToneClass || "text-muted")}>
+            {trailingLabel ?? `${clampedCurrent}/${safeTotal}`}
+          </span>
         </div>
-
-        <span
-          className={cn(
-            "shrink-0 font-mono text-[11px] font-semibold tabular-nums",
-            trailingToneClass || "text-muted"
-          )}
-        >
-          {trailingLabel ?? `${percent}%`}
-        </span>
       </div>
 
-      <div
-        role="progressbar"
-        aria-label="Study session momentum"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--surface-solid)] ring-1 ring-inset ring-[var(--panel-border)]"
-      >
-        <motion.div
-          initial={false}
-          animate={{ scaleX: Math.max(0.03, progressRatio) }}
-          transition={
-            prefersReduced
-              ? { duration: 0 }
-              : { type: "spring", stiffness: 300, damping: 28 }
-          }
-          className={cn(
-            "relative h-full w-full origin-left rounded-full bg-gradient-to-r",
-            tier.barGradientClass
-          )}
-        />
-        {/* Subtle luminous pass when student reaches streak >= 3 (Shots 1491541098) */}
-        {streak >= 3 && !prefersReduced ? (
-          <motion.span
-            aria-hidden="true"
-            initial={{ x: "-100%" }}
-            animate={{ x: "320%" }}
-            transition={{
-              duration: 1.6,
-              repeat: Infinity,
-              repeatDelay: 3.4,
-              ease: "easeInOut",
-            }}
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+      {/* Desktop: preserved adaptive meter (>= md) */}
+      <div className="hidden w-full space-y-1.5 md:block">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!hideComboBadge && streak >= 2 ? (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={`combo-pill-${streak}`}
+                  data-testid={`${testId}-desktop-combo`}
+                  initial={prefersReduced ? false : { opacity: 0, scale: 0.86 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
+                  transition={{ duration: prefersReduced ? 0 : 0.14 }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide tabular-nums",
+                    tier.badgeClass,
+                    tier.glowClass
+                  )}
+                >
+                  <Zap className="h-3 w-3 shrink-0 fill-current" aria-hidden="true" />
+                  <span>Combo x{streak}</span>
+                </motion.span>
+              </AnimatePresence>
+            ) : (
+              <span className="font-medium text-muted">{tier.label}</span>
+            )}
+
+            {xpEarned > 0 ? (
+              <span
+                data-testid={`${testId}-desktop-xp`}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-foreground"
+              >
+                <Sparkles className="h-2.5 w-2.5 shrink-0 text-amber-500" aria-hidden="true" />
+                +{xpEarned} XP
+              </span>
+            ) : null}
+          </div>
+
+          <span
+            className={cn(
+              "shrink-0 font-mono text-[11px] font-semibold tabular-nums",
+              trailingToneClass || "text-muted"
+            )}
+          >
+            {trailingLabel ?? `${percent}%`}
+          </span>
+        </div>
+
+        <div
+          role="progressbar"
+          aria-label="Study session momentum"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--surface-solid)] ring-1 ring-inset ring-[var(--panel-border)]"
+        >
+          <motion.div
+            initial={false}
+            animate={{ scaleX: Math.max(0.03, progressRatio) }}
+            transition={
+              prefersReduced
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 300, damping: 28 }
+            }
+            className={cn(
+              "relative h-full w-full origin-left rounded-full bg-gradient-to-r",
+              tier.barGradientClass
+            )}
           />
-        ) : null}
+          {streak >= 3 && !prefersReduced ? (
+            <motion.span
+              aria-hidden="true"
+              initial={{ x: "-100%" }}
+              animate={{ x: "320%" }}
+              transition={{
+                duration: 1.6,
+                repeat: Infinity,
+                repeatDelay: 3.4,
+                ease: "easeInOut",
+              }}
+              className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+            />
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -200,7 +258,7 @@ export function SessionXpRecapStrip({
         prefersReduced ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 28 }
       }
       className={cn(
-        "w-full rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-[var(--surface-solid)] to-amber-500/8 p-3.5 text-left shadow-xs sm:p-4",
+        "w-full rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3.5 text-left md:border-emerald-500/30 md:bg-gradient-to-br md:from-emerald-500/10 md:via-[var(--surface-solid)] md:to-amber-500/8 md:p-4 md:shadow-xs",
         className
       )}
     >
@@ -219,19 +277,19 @@ export function SessionXpRecapStrip({
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
           </motion.span>
           <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-foreground sm:text-sm">
+            <p className="truncate text-sm font-bold text-foreground">
               {title}
             </p>
-            <p className="text-[11px] text-muted">
+            <p className="text-xs text-muted">
               {bestStreak >= 2
                 ? `Best streak: ${bestStreak} in a row`
-                : "Active recall recorded"}
+                : "Session recorded"}
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-amber-800 dark:text-amber-300">
-          <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-foreground md:border-amber-500/35 md:bg-amber-500/12 md:text-amber-800 dark:md:text-amber-300">
+          <Trophy className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
           <span
             data-testid={`${testId}-total-xp`}
             className="font-mono text-sm font-extrabold tabular-nums sm:text-base"
@@ -242,7 +300,7 @@ export function SessionXpRecapStrip({
       </div>
 
       {visibleItems.length > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--panel-divider)] pt-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--panel-divider)] pt-2.5 text-xs">
           {visibleItems.map((item, idx) => (
             <motion.span
               key={item.id}
@@ -253,14 +311,9 @@ export function SessionXpRecapStrip({
                   ? { duration: 0 }
                   : { delay: idx * 0.06, duration: 0.2 }
               }
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2 py-1 text-[11px] font-medium text-foreground"
+              className="inline-flex items-center gap-1 text-muted"
             >
-              {idx === 0 ? (
-                <Sparkles className="h-3 w-3 text-[var(--primary)]" aria-hidden="true" />
-              ) : (
-                <Flame className="h-3 w-3 text-amber-500" aria-hidden="true" />
-              )}
-              <span className="text-muted">{item.label}:</span>
+              <span>{item.label}</span>
               <span className="font-mono font-semibold tabular-nums text-foreground">
                 +{item.xp}
               </span>

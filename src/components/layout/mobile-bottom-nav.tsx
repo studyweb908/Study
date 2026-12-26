@@ -68,9 +68,9 @@ export function MobileBottomNav() {
     <nav
       data-testid="mobile-bottom-nav"
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--bottom-bar-border)] glass-bottom-bar pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
-      <div className="mx-auto grid h-[52px] max-w-lg grid-cols-5 items-center gap-0.5 px-1">
+      <div className="mx-auto grid h-[54px] max-w-lg grid-cols-5 items-center gap-0.5 px-1.5">
         {items.map((item, idx) => {
           const active = isRouteActive(pathname, item.href);
           const Icon = item.icon;
@@ -83,16 +83,16 @@ export function MobileBottomNav() {
               aria-current={active ? "page" : undefined}
               data-testid={`mobile-bottom-tab-${idx}`}
               className={cn(
-                "relative flex min-h-[40px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-0.5 text-[10px] leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                "relative flex min-h-[42px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-0.5 text-[10px] leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                 active
-                  ? "bg-[var(--section-tint)] font-semibold text-[var(--primary)]"
+                  ? "font-semibold text-[var(--primary)]"
                   : "font-medium text-muted hover:text-foreground"
               )}
             >
               <Icon
                 aria-hidden="true"
-                className="h-4 w-4 shrink-0"
-                strokeWidth={active ? 2.2 : 1.85}
+                className="h-[19px] w-[19px] shrink-0"
+                strokeWidth={active ? 2.3 : 1.75}
               />
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
