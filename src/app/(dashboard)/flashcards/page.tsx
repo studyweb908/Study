@@ -45,6 +45,11 @@ import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import type { WeakTopicItem } from "@/lib/weak-topics";
 import { buildWeakTopicTutorHref } from "@/lib/weak-topics";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import {
+  StudyMomentumMeter,
+  SessionXpRecapStrip,
+} from "@/components/study/study-momentum-meter";
+import { computeFlashcardSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
 
 function formatNextDueLabel(iso: string | null): string {
@@ -70,6 +75,9 @@ export default function FlashcardsPage() {
   const [ratingLoading, setRatingLoading] = useState(false);
   const [sessionReviewed, setSessionReviewed] = useState(0);
   const [sessionKnown, setSessionKnown] = useState(0);
+  const [knownStreak, setKnownStreak] = useState(0);
+  const [bestKnownStreak, setBestKnownStreak] = useState(0);
+  const [showMobileGenerator, setShowMobileGenerator] = useState(false);
   const [drillingQuizId, setDrillingQuizId] = useState<string | null>(null);
 
   const [workspaceId, setWorkspaceId] = useState("");
@@ -257,6 +265,8 @@ export default function FlashcardsPage() {
     const ratedCard = activeDueCard;
     const previousQueue = queue;
     const previousIndex = dueIndex;
+    const previousStreak = knownStreak;
+    const previousBestStreak = bestKnownStreak;
 
     setRatingLoading(true);
     setError("");
@@ -265,6 +275,9 @@ export default function FlashcardsPage() {
 
     if (rating === "known") {
       setSessionKnown((c) => c + 1);
+      const nextStreak = knownStreak + 1;
+      setKnownStreak(nextStreak);
+      setBestKnownStreak((prev) => Math.max(prev, nextStreak));
       setQueue((prev) => {
         if (!prev) return prev;
         const remaining = prev.dueCards.filter(
@@ -278,8 +291,11 @@ export default function FlashcardsPage() {
         };
       });
       setDueIndex((prev) => Math.max(0, Math.min(prev, dueCards.length - 2)));
-    } else if (dueCards.length > 1) {
-      setDueIndex((prev) => (prev + 1) % dueCards.length);
+    } else {
+      setKnownStreak(0);
+      if (dueCards.length > 1) {
+        setDueIndex((prev) => (prev + 1) % dueCards.length);
+      }
     }
 
     try {
@@ -294,6 +310,8 @@ export default function FlashcardsPage() {
       setQueue(previousQueue);
       setDueIndex(previousIndex);
       setSessionReviewed((c) => Math.max(0, c - 1));
+      setKnownStreak(previousStreak);
+      setBestKnownStreak(previousBestStreak);
       if (rating === "known") {
         setSessionKnown((c) => Math.max(0, c - 1));
       }
@@ -381,39 +399,63 @@ export default function FlashcardsPage() {
         <GlassCard className="p-3 sm:p-4">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex w-full items-center gap-2 sm:w-auto">
-              <div className="grid w-full grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 sm:inline-flex sm:w-auto">
+              <div className="grid flex-1 grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 sm:inline-flex sm:w-auto sm:flex-none">
                 <button
                   type="button"
                   data-testid="flashcards-mode-due"
                   onClick={() => setViewMode("due")}
                   className={cn(
-                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs",
                     viewMode === "due"
                       ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                       : "text-muted hover:text-foreground"
                   )}
                 >
-                  <CalendarClock className="h-3.5 w-3.5" />
-                  Due Queue ({queue?.dueCount ?? 0})
+                  <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate sm:hidden">Due ({queue?.dueCount ?? 0})</span>
+                  <span className="hidden truncate sm:inline">Due Queue ({queue?.dueCount ?? 0})</span>
                 </button>
                 <button
                   type="button"
                   data-testid="flashcards-mode-decks"
                   onClick={() => setViewMode("decks")}
                   className={cn(
-                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs",
                     viewMode === "decks"
                       ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                       : "text-muted hover:text-foreground"
                   )}
                 >
-                  <Layers className="h-3.5 w-3.5" />
-                  My Decks ({sets.length})
+                  <Layers className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate sm:hidden">Decks ({sets.length})</span>
+                  <span className="hidden truncate sm:inline">My Decks ({sets.length})</span>
                 </button>
               </div>
+              {dueCards.length + sets.length > 0 ? (
+                <button
+                  type="button"
+                  data-testid="flashcards-mobile-new-toggle"
+                  aria-expanded={showMobileGenerator}
+                  onClick={() => setShowMobileGenerator((prev) => !prev)}
+                  className={cn(
+                    "inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition sm:hidden",
+                    showMobileGenerator
+                      ? "border-[var(--primary)]/50 bg-[var(--primary-soft)] text-[var(--primary)]"
+                      : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                  )}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  New
+                </button>
+              ) : null}
             </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div
+              className={cn(
+                "flex-col gap-2 sm:flex sm:flex-row sm:items-end",
+                showMobileGenerator || dueCards.length + sets.length === 0 ? "flex" : "hidden"
+              )}
+            >
               {workspaces.length > 0 ? (
                 <div className="w-full sm:w-56">
                   <label className="mb-1 block text-[10px] font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
@@ -499,36 +541,35 @@ export default function FlashcardsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-solid)]">
-                        <motion.div
-                          initial={false}
-                          animate={{
-                            width: `${Math.min(
-                              100,
-                              Math.round(((safeDueIndex + 1) / Math.max(1, dueCards.length)) * 100)
-                            )}%`,
-                          }}
-                          transition={{ type: "spring", stiffness: 280, damping: 28 }}
-                          className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-emerald-500"
-                        />
-                      </div>
-                      <span
-                        className={cn(
-                          "shrink-0 text-[11px] font-semibold",
-                          activeDueCard.dueReason === "Needs review"
-                            ? "text-amber-800 dark:text-amber-300"
-                            : activeDueCard.dueReason === "Due for review"
-                              ? "text-blue-700 dark:text-blue-300"
-                              : "text-emerald-700 dark:text-emerald-300"
-                        )}
-                      >
-                        {activeDueCard.dueReason}
-                        {activeDueCard.overdueHours > 0
+                    {(() => {
+                      const dueXp = computeFlashcardSessionXp({
+                        reviewedCount: sessionReviewed,
+                        knownCount: sessionKnown,
+                        bestStreak: bestKnownStreak,
+                      });
+                      const dueStatus = `${activeDueCard.dueReason}${
+                        activeDueCard.overdueHours > 0
                           ? ` · ${activeDueCard.overdueHours}h overdue`
-                          : ""}
-                      </span>
-                    </div>
+                          : ""
+                      }`;
+                      const dueTone =
+                        activeDueCard.dueReason === "Needs review"
+                          ? "text-amber-800 dark:text-amber-300"
+                          : activeDueCard.dueReason === "Due for review"
+                            ? "text-blue-700 dark:text-blue-300"
+                            : "text-emerald-700 dark:text-emerald-300";
+                      return (
+                        <StudyMomentumMeter
+                          testId="flashcards-due-momentum"
+                          current={safeDueIndex + 1}
+                          total={dueCards.length}
+                          streak={knownStreak}
+                          xpEarned={dueXp.totalXp}
+                          trailingLabel={dueStatus}
+                          trailingToneClass={dueTone}
+                        />
+                      );
+                    })()}
                   </div>
 
                   {/* Swypn Spatial 3-Layer Swipeable Stack */}
@@ -551,7 +592,7 @@ export default function FlashcardsPage() {
                   />
 
                   {/* Swypn Rounded Floating Action Dock */}
-                  <GlassCard className="w-full rounded-2xl p-2.5 sm:w-auto sm:min-w-[30rem] sm:rounded-full sm:px-4 sm:py-2">
+                  <GlassCard className="w-full max-w-xl rounded-2xl p-2.5 lg:w-auto lg:min-w-[28rem] sm:rounded-full sm:px-4 sm:py-2">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-1">
                         <Button
@@ -708,6 +749,26 @@ export default function FlashcardsPage() {
                           },
                         ]}
                       />
+                      {(() => {
+                        const recapXp = computeFlashcardSessionXp({
+                          reviewedCount: sessionReviewed,
+                          knownCount: sessionKnown,
+                          bestStreak: bestKnownStreak,
+                        });
+                        return (
+                          <SessionXpRecapStrip
+                            testId="flashcards-xp-recap"
+                            className="mt-3.5"
+                            title={`${recapXp.tierLabel} · ${recapXp.masteryPercent}% Known`}
+                            totalXp={recapXp.totalXp}
+                            bestStreak={bestKnownStreak}
+                            breakdown={[
+                              { id: "recall", label: "Active recall", xp: recapXp.baseXp },
+                              { id: "streak", label: "Streak bonus", xp: recapXp.streakBonusXp },
+                            ]}
+                          />
+                        );
+                      })()}
                     </div>
                   ) : (
                     <>
@@ -747,8 +808,37 @@ export default function FlashcardsPage() {
               )
             ) : card ? (
               <>
+                {sets.length > 1 ? (
+                  <div
+                    aria-label="Quick switch deck"
+                    className="scrollbar-none flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:hidden"
+                  >
+                    {sets.map((set) => {
+                      const isCurrent = activeSet?._id === set._id;
+                      return (
+                        <button
+                          key={set._id}
+                          type="button"
+                          onClick={() => selectSet(set)}
+                          className={cn(
+                            "inline-flex min-h-9 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition",
+                            isCurrent
+                              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
+                              : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
+                          )}
+                        >
+                          <span className="truncate">{set.name}</span>
+                          <span className="font-mono text-[10px] opacity-80">
+                            {set.cards.length}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
                 {/* Deck Session Depletion Header */}
-                <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-4 py-3 text-xs">
+                <div className="w-full space-y-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5 text-xs sm:px-4 sm:py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="truncate font-semibold text-foreground">
                       {activeSet?.name ?? "Study Deck"}
@@ -761,19 +851,12 @@ export default function FlashcardsPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-solid)]">
-                    <motion.div
-                      initial={false}
-                      animate={{
-                        width: `${Math.min(
-                          100,
-                          Math.round(((index + 1) / Math.max(1, cards.length)) * 100)
-                        )}%`,
-                      }}
-                      transition={{ type: "spring", stiffness: 280, damping: 28 }}
-                      className="h-full rounded-full bg-[var(--primary)]"
-                    />
-                  </div>
+                  <StudyMomentumMeter
+                    testId="flashcards-deck-momentum"
+                    current={index + 1}
+                    total={cards.length}
+                    trailingLabel={`Card ${index + 1}/${cards.length}`}
+                  />
                 </div>
 
                 {/* Swypn Spatial Card Stack in Deck Mode */}
@@ -797,7 +880,7 @@ export default function FlashcardsPage() {
                 />
 
                 {/* Swypn Pill Action Dock */}
-                <GlassCard className="w-full rounded-2xl p-2.5 sm:w-auto sm:min-w-[24rem] sm:rounded-full sm:px-4 sm:py-2">
+                <GlassCard className="w-full max-w-xl rounded-2xl p-2.5 lg:w-auto lg:min-w-[24rem] sm:rounded-full sm:px-4 sm:py-2">
                   <div className="grid w-full grid-cols-2 gap-1.5 min-[380px]:grid-cols-4 sm:flex sm:items-center sm:justify-between sm:gap-2">
                     <Button
                       variant="ghost"
@@ -844,12 +927,12 @@ export default function FlashcardsPage() {
                   </div>
                 </GlassCard>
 
-                <p className="text-[11px] text-muted">
+                <p className="text-center text-[11px] text-muted">
                   Drag card to navigate deck · Space to flip · ← / → keys supported
                 </p>
               </>
             ) : (
-              <GlassCard className="min-h-[240px] w-full p-5 text-center sm:min-h-[300px]">
+              <GlassCard className="min-h-[200px] w-full p-5 text-center sm:min-h-[280px]">
                 <div className="flex flex-1 flex-col items-center justify-center">
                   <p className="text-xs text-muted sm:text-sm">
                     {loading
@@ -864,7 +947,7 @@ export default function FlashcardsPage() {
           </div>
 
           <div className="min-w-0 space-y-3 lg:col-span-4">
-            <GlassCard className="min-w-0 h-full p-3.5 sm:p-4">
+            <GlassCard className="min-w-0 p-3.5 sm:p-4 lg:h-full">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <h2 className="text-xs font-semibold text-foreground sm:text-sm">
                   Spaced-Repetition Status
@@ -896,7 +979,7 @@ export default function FlashcardsPage() {
             </GlassCard>
 
             {weakTopics.length > 0 ? (
-              <GlassCard className="min-w-0 h-full p-5" data-testid="flashcards-weak-topics-panel">
+              <GlassCard className="min-w-0 p-4 sm:p-5 lg:h-full" data-testid="flashcards-weak-topics-panel">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Target className="h-4 w-4 text-[var(--primary)]" />
@@ -967,7 +1050,7 @@ export default function FlashcardsPage() {
               </GlassCard>
             ) : null}
 
-            <GlassCard className="min-w-0 h-full p-5">
+            <GlassCard className="min-w-0 p-4 sm:p-5 lg:h-full">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Decks</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">
@@ -1019,7 +1102,7 @@ export default function FlashcardsPage() {
               )}
             </GlassCard>
 
-            <GlassCard className="min-w-0 h-full p-5">
+            <GlassCard className="min-w-0 p-4 sm:p-5 lg:h-full">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Session progress</h2>
                 <span className="font-mono text-xs tabular-nums text-muted">

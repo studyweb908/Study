@@ -138,6 +138,7 @@ export function WelcomeBackOverlay() {
   const particlesRef = useRef<CelebrationParticle[]>([]);
   const lastTrailAtRef = useRef(0);
   const initialBurstFiredRef = useRef(false);
+  const wakeParticleLoopRef = useRef<(() => void) | null>(null);
 
   const userId = user?.id ?? "";
 
@@ -227,11 +228,12 @@ export function WelcomeBackOverlay() {
       if (particlesRef.current.length > 220) {
         particlesRef.current = particlesRef.current.slice(-220);
       }
+      wakeParticleLoopRef.current?.();
     },
     [prefersReduced]
   );
 
-  // Celebratory arrival particle canvas loop
+  // Celebratory arrival particle canvas loop (only schedules frames while particles remain)
   useEffect(() => {
     if (!visible || prefersReduced) return;
     const canvas = canvasRef.current;
@@ -240,6 +242,7 @@ export function WelcomeBackOverlay() {
     if (!ctx) return;
 
     let animId = 0;
+    let running = false;
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(window.innerWidth * dpr);
@@ -250,16 +253,6 @@ export function WelcomeBackOverlay() {
     };
     resize();
     window.addEventListener("resize", resize);
-
-    if (!initialBurstFiredRef.current) {
-      initialBurstFiredRef.current = true;
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      spawnBurst(w * 0.34, h * 0.36, 28, 6.8);
-      window.setTimeout(() => {
-        spawnBurst(w * 0.68, h * 0.42, 22, 5.8);
-      }, 180);
-    }
 
     const tick = () => {
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -310,11 +303,37 @@ export function WelcomeBackOverlay() {
         }
         ctx.restore();
       }
-      animId = window.requestAnimationFrame(tick);
+      if (particlesRef.current.length > 0) {
+        animId = window.requestAnimationFrame(tick);
+      } else {
+        running = false;
+      }
     };
 
-    animId = window.requestAnimationFrame(tick);
+    const ensureRunning = () => {
+      if (running || particlesRef.current.length === 0) return;
+      running = true;
+      animId = window.requestAnimationFrame(tick);
+    };
+    wakeParticleLoopRef.current = ensureRunning;
+
+    let burstTimer = 0;
+    if (!initialBurstFiredRef.current) {
+      initialBurstFiredRef.current = true;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      spawnBurst(w * 0.34, h * 0.36, 28, 6.8);
+      burstTimer = window.setTimeout(() => {
+        spawnBurst(w * 0.68, h * 0.42, 22, 5.8);
+      }, 180);
+    } else {
+      ensureRunning();
+    }
+
     return () => {
+      running = false;
+      wakeParticleLoopRef.current = null;
+      if (burstTimer) window.clearTimeout(burstTimer);
       window.cancelAnimationFrame(animId);
       window.removeEventListener("resize", resize);
     };
@@ -521,15 +540,15 @@ export function WelcomeBackOverlay() {
         >
           <div className="editorial-grid-bg absolute inset-0 opacity-75" />
           <div
-            className="ambient-orb-a absolute -left-28 -top-28 h-[460px] w-[460px] rounded-full blur-3xl"
+            className="ambient-orb-a absolute -left-28 -top-28 hidden h-[460px] w-[460px] rounded-full blur-3xl sm:block"
             style={{ background: "var(--orb-1)" }}
           />
           <div
-            className="ambient-orb-b absolute right-[-10%] top-[12%] h-[420px] w-[420px] rounded-full blur-3xl"
+            className="ambient-orb-b absolute right-[-10%] top-[12%] hidden h-[420px] w-[420px] rounded-full blur-3xl sm:block"
             style={{ background: "var(--orb-2)" }}
           />
           <div
-            className="ambient-orb-c absolute bottom-[-14%] left-[22%] h-[400px] w-[400px] rounded-full blur-3xl"
+            className="ambient-orb-c absolute bottom-[-14%] left-[22%] hidden h-[400px] w-[400px] rounded-full blur-3xl sm:block"
             style={{ background: "var(--orb-3)" }}
           />
           <div

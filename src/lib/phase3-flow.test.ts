@@ -15,7 +15,6 @@ import {
   startFocusTimer,
   switchFocusMode,
   tickFocusTimer,
-  toggleDockShortcutMode,
 } from "./phase3-flow";
 
 test("angleFromPointer aligns 12 o'clock to 0 degrees clockwise", () => {
@@ -93,10 +92,7 @@ test("focus timer lifecycle runs, pauses, completes, resets, and switches mode",
   assert.equal(brk.completedSessions, 2);
 });
 
-test("computeEndTimeLabel and toggleDockShortcutMode behave deterministically", () => {
+test("computeEndTimeLabel behaves deterministically", () => {
   const base = new Date(2026, 0, 1, 14, 15, 0).getTime();
   assert.equal(computeEndTimeLabel(25 * 60, base), "2:40 PM");
-  assert.equal(toggleDockShortcutMode("collapsed"), "actions");
-  assert.equal(toggleDockShortcutMode("actions"), "collapsed");
-  assert.equal(toggleDockShortcutMode("timer"), "collapsed");
 });

@@ -45,7 +45,7 @@ export function PageShell({
     <div
       className={cn(
         "flex h-full min-h-0 w-full min-w-0 flex-col",
-        !scrollBody && "pb-[calc(3.6rem+env(safe-area-inset-bottom))] md:pb-0",
+        !scrollBody && "pb-[calc(4.35rem+env(safe-area-inset-bottom))] md:pb-0",
         className
       )}
     >
@@ -53,14 +53,14 @@ export function PageShell({
         className={cn(
           "min-h-0 w-full min-w-0 flex-1",
           scrollBody
-            ? "scrollbar-thin overflow-x-hidden overflow-y-auto overscroll-contain"
+            ? "scrollbar-thin overflow-x-hidden overflow-y-auto overscroll-contain scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:scroll-pb-6"
             : "flex flex-col overflow-hidden",
           inset && "px-2.5 py-2 sm:px-5 sm:py-3.5",
           bodyClassName,
           scrollBody &&
             (inset
-              ? "pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-24"
-              : "pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-20")
+              ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-6"
+              : "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5")
         )}
       >
         {scrollBody ? <NotificationPermissionBanner /> : null}

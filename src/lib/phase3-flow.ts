@@ -2,8 +2,6 @@ export type FocusMode = "focus" | "break";
 
 export type FocusTimerStatus = "idle" | "running" | "paused" | "complete";
 
-export type QuickDockMode = "collapsed" | "actions" | "timer" | "quick-task";
-
 export type FocusPreset = {
   id: string;
   label: string;
@@ -301,8 +299,4 @@ export function switchFocusMode(
 ): FocusTimerSnapshot {
   if (snapshot.mode === nextMode) return snapshot;
   return createInitialFocusTimer(nextMode, undefined, snapshot.completedSessions);
-}
-
-export function toggleDockShortcutMode(current: QuickDockMode): QuickDockMode {
-  return current === "collapsed" ? "actions" : "collapsed";
 }

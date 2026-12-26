@@ -17,7 +17,10 @@ import {
   primeStreakAudio,
   setStreakSoundEnabled,
 } from "@/lib/streak-sound";
-import { DuolingoPngFlame } from "@/components/dashboard/duolingo-png-flame";
+import {
+  DuolingoPngFlame,
+  preloadDuolingoStreakFrames,
+} from "@/components/dashboard/duolingo-png-flame";
 import { cn } from "@/lib/utils";
 
 export type StreakCelebrationReason = "goal_completed" | "preview";
@@ -144,6 +147,7 @@ export function StreakCelebrationModal({
     }
 
     primeStreakAudio();
+    void preloadDuolingoStreakFrames();
     startFreshSequence(true);
     return () => clearScheduledTimers();
   }, [open, startFreshSequence, clearScheduledTimers]);

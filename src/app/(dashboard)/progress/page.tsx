@@ -252,15 +252,15 @@ export default function ProgressPage() {
           ))}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <GlassCard className="min-w-0 h-full p-4 sm:p-5">
+        <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-2">
+          <GlassCard className="min-w-0 p-3.5 sm:p-5 lg:h-full">
             <div className="mb-3">
               <h2 className="text-sm font-semibold text-foreground">Activity trend</h2>
               <p className="mt-0.5 text-xs text-muted">Daily study events across the last week</p>
             </div>
             <WeeklyActivityChart data={data?.trends.activity} />
           </GlassCard>
-          <GlassCard className="min-w-0 h-full p-4 sm:p-5">
+          <GlassCard className="min-w-0 p-3.5 sm:p-5 lg:h-full">
             <div className="mb-3">
               <h2 className="text-sm font-semibold text-foreground">Study time</h2>
               <p className="mt-0.5 text-xs text-muted">Focused minutes logged per day</p>
@@ -269,7 +269,7 @@ export default function ProgressPage() {
           </GlassCard>
         </div>
 
-        <GlassCard className="h-full p-4 sm:p-5">
+        <GlassCard className="p-3.5 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-foreground">Weak topic analysis</h2>

@@ -33,7 +33,6 @@ import { buildQuestionReviewTutorHref } from "@/lib/weak-topics";
 import {
   QUIZ_AUTO_ADVANCE_DELAY_MS,
   canAutoAdvanceFromIndex,
-  computeQuizStepProgressPercent,
   evaluateQuizComboSequence,
   findFirstUnansweredQuestionIndex,
   formatQuestionTypeLabel,
@@ -41,6 +40,11 @@ import {
   shouldAutoAdvanceQuestionType,
 } from "@/lib/quiz-player";
 import { PageShell } from "@/components/layout/page-shell";
+import {
+  StudyMomentumMeter,
+  SessionXpRecapStrip,
+} from "@/components/study/study-momentum-meter";
+import { computeQuizSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
 
 type QuestionResult = {
@@ -824,7 +828,6 @@ function QuizAttemptContent() {
   const activeHasAnswer = isQuizQuestionAnswered(answers[currentIndex]);
   const isLastQuestion = total > 0 && currentIndex === total - 1;
   const allAnswered = total > 0 && answeredCount === total;
-  const stepProgress = computeQuizStepProgressPercent(currentIndex, total);
   const showAnswerSheet =
     !isReview && Boolean(activeChecked) && sheetDismissedFor !== currentIndex;
 
@@ -940,12 +943,18 @@ function QuizAttemptContent() {
 
           {total > 0 && !isReview ? (
             <div className="mt-2.5 space-y-2">
-              <div className="h-2 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
-                <div
-                  className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-                  style={{ width: `${stepProgress}%` }}
-                />
-              </div>
+              <StudyMomentumMeter
+                testId="quiz-momentum-meter"
+                current={answeredCount}
+                total={total}
+                streak={combo.currentStreak}
+                hideComboBadge
+                xpEarned={
+                  Object.values(checkedResults).filter((r) => r.correct).length * 10 +
+                  answeredCount * 5
+                }
+                trailingLabel={`${answeredCount}/${total} answered`}
+              />
               <div
                 aria-label="Jump between questions"
                 className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-0.5"
@@ -962,7 +971,7 @@ function QuizAttemptContent() {
                       aria-label={`Go to question ${idx + 1}`}
                       aria-current={isCurrent ? "step" : undefined}
                       className={cn(
-                        "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition",
+                        "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition sm:h-8 sm:min-w-8",
                         isCurrent
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : checkedStep
@@ -998,6 +1007,27 @@ function QuizAttemptContent() {
         {isReview ? (
           <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-3">
             <div className="space-y-3">
+              {(() => {
+                const quizXp = computeQuizSessionXp({
+                  correctCount,
+                  totalQuestions: total,
+                  score,
+                  bestStreak: combo.bestStreak,
+                });
+                return (
+                  <SessionXpRecapStrip
+                    testId="quiz-xp-recap"
+                    title={quizXp.tierLabel}
+                    totalXp={quizXp.totalXp}
+                    bestStreak={combo.bestStreak}
+                    breakdown={[
+                      { id: "base", label: "Questions", xp: quizXp.baseXp },
+                      { id: "accuracy", label: "Accuracy", xp: quizXp.accuracyBonusXp },
+                      { id: "streak", label: "Streak bonus", xp: quizXp.streakBonusXp },
+                    ]}
+                  />
+                );
+              })()}
               {quiz?.questions.map((q, i) => {
                 const result = results?.find((r) => r.index === i);
                 const status = resultStatus(result);
@@ -1086,10 +1116,10 @@ function QuizAttemptContent() {
         ) : (
           <div
             data-testid="quiz-single-question-stage"
-            className="scrollbar-thin min-h-0 flex-1 overflow-y-auto py-4"
+            className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-4"
           >
             {activeQuestion ? (
-              <div className="mx-auto w-full max-w-2xl">
+              <div className="mx-auto my-auto w-full max-w-2xl">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     ref={questionCardRef}
@@ -1110,7 +1140,7 @@ function QuizAttemptContent() {
                       ease: [0.16, 1, 0.3, 1],
                     }}
                   >
-                    <GlassCard className="p-5 sm:p-7">
+                    <GlassCard className="p-4 sm:p-7">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                         <span className="font-mono font-semibold tabular-nums text-[var(--primary)]">
                           Question {currentIndex + 1} of {total}
@@ -1118,13 +1148,13 @@ function QuizAttemptContent() {
                         <span>{formatQuestionTypeLabel(activeQuestion.type)}</span>
                       </div>
 
-                      <h2 className="mt-3 break-words text-base font-semibold leading-relaxed text-foreground sm:text-xl">
+                      <h2 className="mt-2.5 break-words text-base font-semibold leading-relaxed text-foreground sm:mt-3 sm:text-xl">
                         {activeQuestion.prompt}
                       </h2>
 
                       {renderSingleQuestionInput(activeQuestion, currentIndex)}
 
-                      <p className="mt-5 text-xs text-muted">
+                      <p className="mt-4 text-xs text-muted sm:mt-5">
                         {activeChecked
                           ? "Answer checked — review the feedback below and continue."
                           : shouldAutoAdvanceQuestionType(activeQuestion.type)
@@ -1141,7 +1171,7 @@ function QuizAttemptContent() {
 
         <footer
           ref={footerRef}
-          className="relative shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/85 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl"
+          className="relative shrink-0 border-t border-[var(--panel-divider)] bg-[var(--surface)]/90 pb-1.5 pt-2.5 backdrop-blur-xl sm:pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pt-3"
         >
           {isReview ? (
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">

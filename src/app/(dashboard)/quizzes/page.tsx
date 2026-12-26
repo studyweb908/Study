@@ -245,19 +245,19 @@ export default function QuizzesPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-20 md:pb-6">
+      <div className="mx-auto w-full max-w-[1600px] space-y-3.5 pb-1 sm:space-y-4">
         {error ? (
           <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 sm:text-sm dark:text-amber-300">
             {error}
           </div>
         ) : null}
 
-        <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+        <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12 lg:items-start">
           {/* Primary Focus: Quiz Studio */}
-          <GlassCard className="divide-y divide-[var(--panel-divider)] p-4 sm:p-6 lg:col-span-7 h-full">
-            <div className="space-y-4 pb-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+          <GlassCard className="divide-y divide-[var(--panel-divider)] p-3.5 sm:p-6 lg:col-span-7">
+            <div className="space-y-3.5 pb-4 sm:space-y-4">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0">
                   <h2 className="text-base font-bold tracking-tight text-foreground sm:text-lg">
                     New Practice Quiz
                   </h2>
@@ -265,6 +265,14 @@ export default function QuizzesPage() {
                     Pick your material, choose how you want to practice, and start right away.
                   </p>
                 </div>
+                {quizzes.length > 0 ? (
+                  <a
+                    href="#saved-quizzes-list"
+                    className="inline-flex min-h-9 shrink-0 items-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)] lg:hidden"
+                  >
+                    Saved ({quizzes.length})
+                  </a>
+                ) : null}
               </div>
 
               {/* Step 1: Source Material + Inspectable AI Chat */}
@@ -442,8 +450,8 @@ export default function QuizzesPage() {
           </GlassCard>
 
           {/* Right Column: Readiness Summary + Quiz Library */}
-          <div className="space-y-4 lg:col-span-5">
-            <GlassCard className="h-full p-4 sm:p-5">
+          <div className="space-y-3.5 sm:space-y-4 lg:col-span-5">
+            <GlassCard className="p-3.5 sm:p-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2">
                   <div>
@@ -475,7 +483,7 @@ export default function QuizzesPage() {
               </div>
             </GlassCard>
 
-            <GlassCard className="h-full p-4 sm:p-5">
+            <GlassCard id="saved-quizzes-list" className="p-3.5 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
                 <h2 className="text-sm font-bold text-foreground">Your Quizzes</h2>
                 <SlidingTabs<QuizFilter>

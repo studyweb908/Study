@@ -3,9 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import dynamic from "next/dynamic";
 import { LogOut, Moon, Search, Settings, Sun, User } from "lucide-react";
-import { GlobalSearchModal } from "@/components/layout/global-search-modal";
 import { Button } from "@/components/ui/button";
+
+const GlobalSearchModal = dynamic(
+  () => import("@/components/layout/global-search-modal").then((m) => m.GlobalSearchModal),
+  { ssr: false }
+);
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useTheme } from "@/components/providers/theme-provider";
@@ -134,7 +139,9 @@ export function TopBarActions() {
         </DropdownMenu.Root>
       </div>
 
-      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchOpen ? (
+        <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      ) : null}
     </>
   );
 }

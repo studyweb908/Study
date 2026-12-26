@@ -37,7 +37,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "scrollbar-none inline-flex max-w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1",
+        "scrollbar-none inline-flex max-w-full min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 sm:gap-1",
         className
       )}
     >
@@ -52,10 +52,10 @@ export function SlidingTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(item.value)}
             className={cn(
-              "relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+              "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:gap-1.5",
               size === "sm"
-                ? "min-h-10 px-2.5 py-1.5 text-xs sm:min-h-9 sm:px-3"
-                : "min-h-11 px-3 py-2 text-xs sm:min-h-10 sm:px-4 sm:text-sm",
+                ? "min-h-10 px-2.5 py-1.5 text-[11px] sm:min-h-9 sm:px-3 sm:text-xs"
+                : "min-h-10 px-2.5 py-1.5 text-xs sm:min-h-10 sm:px-4 sm:text-sm",
               active
                 ? "text-[var(--primary-fg)]"
                 : "text-muted hover:text-foreground"

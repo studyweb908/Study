@@ -23,12 +23,17 @@ import {
   toLocalDateKey,
   type WeekStreakDay,
 } from "@/lib/dashboard-calendar";
+import dynamic from "next/dynamic";
 import { primeStreakAudio } from "@/lib/streak-sound";
-import { preloadDuolingoStreakFrames } from "@/components/dashboard/duolingo-png-flame";
-import {
-  StreakCelebrationModal,
-  type StreakCelebrationReason,
-} from "@/components/dashboard/streak-celebration-modal";
+import type { StreakCelebrationReason } from "@/components/dashboard/streak-celebration-modal";
+
+const StreakCelebrationModal = dynamic(
+  () =>
+    import("@/components/dashboard/streak-celebration-modal").then(
+      (m) => m.StreakCelebrationModal
+    ),
+  { ssr: false }
+);
 
 const IDLE_THRESHOLD_MS = 5 * 60_000;
 const AUTO_FLUSH_SECONDS = 15;
@@ -103,11 +108,10 @@ export function StudyTimeProvider({ children }: { children: React.ReactNode }) {
     todaySecondsRef.current = todaySeconds;
   }, [todaySeconds]);
 
-  // Initialize local date key & preload all 30 Duolingo PNG frames on mount
+  // Initialize local date key without eagerly downloading celebration frames on every route mount
   useEffect(() => {
     setTodayKey(toLocalDateKey(new Date()));
     lastInteractionAtRef.current = Date.now();
-    void preloadDuolingoStreakFrames();
   }, []);
 
   // Reconcile server-persisted & local seconds for today cleanly
@@ -333,21 +337,25 @@ export function StudyTimeProvider({ children }: { children: React.ReactNode }) {
       const nextSeconds = todaySecondsRef.current + 1;
       todaySecondsRef.current = nextSeconds;
       unflushedSecondsRef.current += 1;
-      setTodaySeconds(nextSeconds);
-
-      try {
-        window.localStorage.setItem(
-          localSecondsStorageKey(userId, todayKey),
-          String(nextSeconds)
-        );
-      } catch {
-        // Ignore storage write errors
-      }
 
       const latestUser = userRef.current;
       const doneList = latestUser?.preferences?.streakCompletedDates ?? [];
       const alreadyDone = doneList.includes(todayKey);
       const justCrossedGoal = !alreadyDone && nextSeconds >= goalSeconds;
+
+      // Sync React context and localStorage every 10s (or right on goal completion)
+      // so Dashboard/calendar consumers do not re-render and recompute every second.
+      if (justCrossedGoal || nextSeconds % 10 === 0) {
+        setTodaySeconds(nextSeconds);
+        try {
+          window.localStorage.setItem(
+            localSecondsStorageKey(userId, todayKey),
+            String(nextSeconds)
+          );
+        } catch {
+          // Ignore storage write errors
+        }
+      }
 
       if (justCrossedGoal || unflushedSecondsRef.current >= AUTO_FLUSH_SECONDS) {
         void flushStudyTime();
@@ -439,18 +447,20 @@ export function StudyTimeProvider({ children }: { children: React.ReactNode }) {
   return (
     <StudyTimeContext.Provider value={value}>
       {children}
-      <StreakCelebrationModal
-        open={celebrationState.open}
-        onClose={() =>
-          setCelebrationState((prev) => ({ ...prev, open: false }))
-        }
-        currentStreak={celebrationState.currentStreak}
-        activeToday={celebrationState.activeToday}
-        weekDays={celebrationState.weekDays}
-        dailyGoalMinutes={goalMinutes}
-        studiedSecondsToday={todaySeconds}
-        reason={celebrationState.reason}
-      />
+      {celebrationState.open ? (
+        <StreakCelebrationModal
+          open={celebrationState.open}
+          onClose={() =>
+            setCelebrationState((prev) => ({ ...prev, open: false }))
+          }
+          currentStreak={celebrationState.currentStreak}
+          activeToday={celebrationState.activeToday}
+          weekDays={celebrationState.weekDays}
+          dailyGoalMinutes={goalMinutes}
+          studiedSecondsToday={todaySeconds}
+          reason={celebrationState.reason}
+        />
+      ) : null}
     </StudyTimeContext.Provider>
   );
 }

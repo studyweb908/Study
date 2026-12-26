@@ -149,7 +149,7 @@ export default function PlannerPage() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
-          <GlassCard className="min-w-0 p-4 sm:p-5 lg:col-span-7 h-full">
+          <GlassCard className="min-w-0 p-3.5 sm:p-5 lg:col-span-7 lg:h-full">
             <PlannerSubNav />
 
             <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
@@ -220,7 +220,7 @@ export default function PlannerPage() {
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">Focus ring</h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Drag the dial to set your block · synced with Quick Dock
+                    Drag the dial to set a calm, distraction-free study block
                   </p>
                 </div>
                 <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">

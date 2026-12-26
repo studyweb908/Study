@@ -151,14 +151,14 @@ export default function ActivityPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-3 sm:pb-2">
+      <div className="mx-auto w-full max-w-[1600px] space-y-3 sm:space-y-4">
         {error ? (
           <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
             {error}
           </div>
         ) : null}
 
-        <GlassCard className="h-full p-4 sm:p-5">
+        <GlassCard className="p-3.5 sm:p-5">
           <div className="mb-4 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0 max-w-full">

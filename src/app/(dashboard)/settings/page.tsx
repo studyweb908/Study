@@ -1367,7 +1367,7 @@ export default function SettingsPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1600px] pb-28 sm:pb-12">
+      <div className="mx-auto w-full max-w-[1600px] pb-2">
         {/* Status Toast Banners */}
         <AnimatePresence>
           {error ? (
@@ -1657,7 +1657,7 @@ export default function SettingsPage() {
                 {showProfile ? (
                   bentoAll ? (
                     <div className="xl:col-span-7">
-                      <GlassCard className="h-full p-5 sm:p-6">
+                      <GlassCard className="xl:h-full p-4 sm:p-6">
                         <div className="space-y-6">
                           {profileIdentityHeaderNode}
                           {personalDetailsNode}
@@ -1686,7 +1686,7 @@ export default function SettingsPage() {
                 {showGoals ? (
                   bentoAll ? (
                     <div className="xl:col-span-5">
-                      <GlassCard className="h-full p-5 sm:p-6">
+                      <GlassCard className="xl:h-full p-4 sm:p-6">
                         <div className="flex h-full flex-col justify-between gap-5">
                           {streakOverviewNode}
                           <DailyStudyGoalSection />
@@ -1695,10 +1695,10 @@ export default function SettingsPage() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
-                      <GlassCard className="flex h-full flex-col justify-between p-5 sm:p-6 xl:col-span-5">
+                      <GlassCard className="flex xl:h-full flex-col justify-between p-5 sm:p-6 xl:col-span-5">
                         {streakOverviewNode}
                       </GlassCard>
-                      <GlassCard className="h-full p-5 sm:p-6 xl:col-span-7">
+                      <GlassCard className="xl:h-full p-4 sm:p-6 xl:col-span-7">
                         <DailyStudyGoalSection />
                       </GlassCard>
                     </div>
@@ -1738,11 +1738,11 @@ export default function SettingsPage() {
               <>
                 {showAppearance ? (
                   <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
-                    <GlassCard className="h-full p-5 sm:p-6 xl:col-span-8">
+                    <GlassCard className="xl:h-full p-4 sm:p-6 xl:col-span-8">
                       {appearanceHeaderNode}
                       <AppearanceStudioCard value={themeMode} onChange={setTheme} />
                     </GlassCard>
-                    <GlassCard className="flex h-full flex-col justify-between gap-4 p-5 sm:p-6 xl:col-span-4">
+                    <GlassCard className="flex xl:h-full flex-col justify-between gap-4 p-5 sm:p-6 xl:col-span-4">
                       <div className="space-y-2">
                         <h3 className="text-sm font-semibold text-foreground">
                           Surface &amp; Readability

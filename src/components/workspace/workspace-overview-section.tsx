@@ -516,7 +516,7 @@ export function WorkspaceOverviewSection({
         className="glass-card space-y-4 rounded-2xl p-4 sm:rounded-3xl sm:p-6"
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base font-semibold text-foreground">Add study materials</h2>
             <p className="mt-0.5 text-xs leading-relaxed text-muted">
               Upload an image, video, PDF, or document, paste any YouTube, image, PDF, or webpage link, or paste study text directly. StudyWeb analyzes the content, assigns a descriptive title, and builds your summary.
@@ -529,6 +529,7 @@ export function WorkspaceOverviewSection({
             onChange={setInputTab}
             size="sm"
             ariaLabel="Material input mode"
+            className="w-fit max-w-full shrink-0"
             items={[
               { value: "file", label: "Upload File" },
               { value: "url", label: "Paste URL" },

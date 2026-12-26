@@ -233,7 +233,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
         />
       }
     >
-      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 pb-8 sm:space-y-5">
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-3.5 pb-1 sm:space-y-5">
         {/* Clean Two-Row Responsive Toolbar: Actions on Row 1, Scrollable Section Tabs on Row 2 */}
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">

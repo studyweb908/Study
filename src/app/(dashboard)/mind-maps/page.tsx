@@ -56,7 +56,7 @@ function MindMapListCard({
   }, [menuOpen]);
 
   return (
-    <GlassCard interactive className="relative h-full p-4">
+    <GlassCard interactive className="relative p-4 sm:h-full">
       <div ref={menuRef} className="absolute right-2.5 top-2.5 z-20">
         <button
           type="button"

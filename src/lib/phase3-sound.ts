@@ -54,35 +54,6 @@ export async function playDialTickSound(normalized = 0.5): Promise<void> {
   }
 }
 
-/**
- * Soft tactile bubble pop when the floating quick-action dock morphs state.
- */
-export async function playDockMorphSound(opening = true): Promise<void> {
-  if (!getStreakSoundEnabled()) return;
-  try {
-    const ctx = getCtx();
-    if (!ctx) return;
-    if (ctx.state === "suspended") await ctx.resume().catch(() => {});
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(opening ? 360 : 480, now);
-    osc.frequency.exponentialRampToValueAtTime(opening ? 540 : 320, now + 0.075);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.038, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.095);
-  } catch {
-    // Ignore audio errors silently
-  }
-}
 
 /**
  * Warm resonant harmonic bell chord when a focus session finishes.

@@ -642,11 +642,21 @@ export function NotificationProvider({
       await syncAllNotifications(shouldShowOpenAlert);
     };
 
-    const initTimer = setTimeout(() => {
-      if (!cancelled) {
+    let initTimer: ReturnType<typeof setTimeout> | null = null;
+    let idleHandle: number | null = null;
+    initTimer = setTimeout(() => {
+      if (cancelled) return;
+      if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+        idleHandle = window.requestIdleCallback(
+          () => {
+            if (!cancelled) void initPushAndSync();
+          },
+          { timeout: 1800 }
+        );
+      } else {
         void initPushAndSync();
       }
-    }, 200);
+    }, 900);
 
     const pollTimer = setInterval(() => {
       if (!cancelled) {
@@ -714,39 +724,47 @@ export function NotificationProvider({
     const token = getToken();
     const socketUrl = socketBaseUrl();
     let activeSocket: { disconnect: () => void } | null = null;
+    let socketTimer: ReturnType<typeof setTimeout> | null = null;
 
     if (token && socketUrl) {
-      void import("socket.io-client")
-        .then(({ io }) => {
-          if (cancelled) return;
-          const socket = io(socketUrl, {
-            auth: { token },
-            transports: ["websocket", "polling"],
-            reconnection: true,
-          });
-          activeSocket = socket;
-          socket.on("notification", (payload: AppNotification) => {
-            if (dismissedIds.current.has(payload.id)) return;
-            setNotifications((prev) => {
-              const next = [payload, ...prev.filter((p) => p.id !== payload.id)];
-              return next.slice(0, 25);
+      socketTimer = setTimeout(() => {
+        if (cancelled) return;
+        void import("socket.io-client")
+          .then(({ io }) => {
+            if (cancelled) return;
+            const socket = io(socketUrl, {
+              auth: { token },
+              transports: ["websocket", "polling"],
+              reconnection: true,
             });
-            if (
-              payload.kind === "reminder" ||
-              /reminder/i.test(payload.action || "")
-            ) {
-              deliverOutsideApp(payload);
-            }
+            activeSocket = socket;
+            socket.on("notification", (payload: AppNotification) => {
+              if (dismissedIds.current.has(payload.id)) return;
+              setNotifications((prev) => {
+                const next = [payload, ...prev.filter((p) => p.id !== payload.id)];
+                return next.slice(0, 25);
+              });
+              if (
+                payload.kind === "reminder" ||
+                /reminder/i.test(payload.action || "")
+              ) {
+                deliverOutsideApp(payload);
+              }
+            });
+          })
+          .catch(() => {
+            /* no socket */
           });
-        })
-        .catch(() => {
-          /* no socket */
-        });
+      }, 1500);
     }
 
     return () => {
       cancelled = true;
-      clearTimeout(initTimer);
+      if (initTimer) clearTimeout(initTimer);
+      if (socketTimer) clearTimeout(socketTimer);
+      if (idleHandle !== null && typeof window !== "undefined" && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleHandle);
+      }
       if (createdSyncTimer) clearTimeout(createdSyncTimer);
       clearInterval(pollTimer);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);

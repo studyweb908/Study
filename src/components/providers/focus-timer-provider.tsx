@@ -21,16 +21,13 @@ import {
   tickFocusTimer,
   type FocusMode,
   type FocusTimerSnapshot,
-  type QuickDockMode,
 } from "@/lib/phase3-flow";
-import { playDockMorphSound, playFocusCompleteSound } from "@/lib/phase3-sound";
+import { playFocusCompleteSound } from "@/lib/phase3-sound";
 
 const STORAGE_KEY = "studyweb_focus_timer_v1";
 
 type FocusTimerContextValue = {
   timer: FocusTimerSnapshot;
-  dockMode: QuickDockMode;
-  setDockMode: (next: QuickDockMode, playSound?: boolean) => void;
   setDuration: (minutes: number) => void;
   start: () => void;
   pause: () => void;
@@ -94,7 +91,6 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
   const [timer, setTimer] = useState<FocusTimerSnapshot>(() =>
     createInitialFocusTimer()
   );
-  const [dockMode, setDockModeState] = useState<QuickDockMode>("collapsed");
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -145,16 +141,6 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
     }
   }, [timer.status, timer.mode, timer.durationMinutes, notify, flushStudyTime]);
 
-  const setDockMode = useCallback((next: QuickDockMode, shouldPlaySound = true) => {
-    setDockModeState((prev) => {
-      if (prev === next) return prev;
-      if (shouldPlaySound) {
-        void playDockMorphSound(next !== "collapsed");
-      }
-      return next;
-    });
-  }, []);
-
   const setDuration = useCallback((minutes: number) => {
     setTimer((prev) => setFocusDuration(prev, minutes));
   }, []);
@@ -186,8 +172,6 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<FocusTimerContextValue>(
     () => ({
       timer,
-      dockMode,
-      setDockMode,
       setDuration,
       start,
       pause,
@@ -195,7 +179,7 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
       reset,
       switchMode,
     }),
-    [timer, dockMode, setDockMode, setDuration, start, pause, toggleRun, reset, switchMode]
+    [timer, setDuration, start, pause, toggleRun, reset, switchMode]
   );
 
   return (
@@ -210,8 +194,6 @@ export function useFocusTimer(): FocusTimerContextValue {
   if (!ctx) {
     return {
       timer: createInitialFocusTimer(),
-      dockMode: "collapsed",
-      setDockMode: () => {},
       setDuration: () => {},
       start: () => {},
       pause: () => {},

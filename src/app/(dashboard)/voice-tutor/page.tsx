@@ -865,7 +865,7 @@ function VoiceTutorContent() {
           ) : null}
 
           <div className="grid gap-3 lg:grid-cols-[1.05fr_0.95fr]">
-          <GlassCard className="h-full p-4 sm:p-6">
+          <GlassCard className="p-3.5 sm:p-6">
             <div className="flex flex-col items-center text-center">
               <div className="relative mb-2 flex items-center justify-center sm:mb-3">
                 <LiquidVoiceOrb
@@ -983,7 +983,7 @@ function VoiceTutorContent() {
           </GlassCard>
 
           <div className="flex min-w-0 flex-col gap-3">
-            <GlassCard className="min-w-0 h-full flex-1 p-3 sm:p-4">
+            <GlassCard className="min-w-0 lg:h-full flex-1 p-3 sm:p-4">
               <div className="mb-2 flex items-center gap-2 border-b border-[var(--panel-divider)] pb-2">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
                   <User className="h-3.5 w-3.5" />
@@ -1011,7 +1011,7 @@ function VoiceTutorContent() {
               )}
             </GlassCard>
 
-            <GlassCard className="min-w-0 h-full flex-[1.25] p-3 sm:p-4">
+            <GlassCard className="min-w-0 lg:h-full flex-[1.25] p-3 sm:p-4">
               <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-2">
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">

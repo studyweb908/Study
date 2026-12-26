@@ -201,7 +201,7 @@ export default function WorkspacesPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
+      <div className="mx-auto w-full max-w-[1600px] space-y-4 pb-1 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <SlidingTabs<ArchiveFilter>
