@@ -7,7 +7,6 @@ import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useStudyTime } from "@/components/providers/study-time-provider";
 import { WelcomeHero } from "@/components/dashboard/welcome-hero";
-import { MobileStudyHome } from "@/components/dashboard/mobile-study-home";
 import { LearningCalendarStreak } from "@/components/dashboard/learning-calendar-streak";
 import { TodaysPlanSection } from "@/components/dashboard/todays-plan-section";
 import { QuickLaunchReset } from "@/components/dashboard/quick-launch-reset";
@@ -248,115 +247,75 @@ export default function DashboardPage() {
         />
       }
     >
-      <div className="mx-auto w-full max-w-[1600px]">
-        <div className="md:hidden">
-          <MobileStudyHome
+      <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0.85, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <WelcomeHero
             firstName={firstName}
-            streak={streak}
-            todayTasks={todayTasks}
-            weakTopics={progress?.weakTopicDetails ?? []}
-            preferredWorkspace={preferredWorkspace}
-            workspacesCount={workspaces.length}
-            dueFlashcardCount={studyQueue?.dueCount ?? 0}
-            quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
-            onToggleTask={handleSetTaskStatus}
-            onAddTask={(title) => handleAddTodayTask(title, "18:00")}
-            detailedCalendarSection={
-              <div className="space-y-4">
-                <WeakTopicsPractice
-                  weakTopics={progress?.weakTopicDetails ?? []}
-                  preferredWorkspace={preferredWorkspace}
-                  quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
-                  dueFlashcardCount={studyQueue?.dueCount ?? 0}
-                />
-                <LearningCalendarStreak
-                  today={today}
-                  viewYear={viewYear}
-                  viewMonth={viewMonth}
-                  selectedDateKey={selectedDateKey}
-                  onChangeMonth={(year, month) => {
-                    setMonthOverride({ year, month });
-                  }}
-                  onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
-                  onResetToToday={handleResetCalendarToToday}
-                  activityMap={activityMap}
-                  streak={streak}
-                />
-              </div>
-            }
+            today={today}
+            currentStreak={streak.currentStreak}
+            activeToday={streak.activeToday}
+            pendingCount={pendingTasks.length}
+            doneCount={doneCount}
+            totalTasksCount={todayTasks.length}
+            nextTaskTitle={pendingTasks[0]?.title}
+            focusedMinutes={Math.floor(todaySeconds / 60)}
+            goalMinutes={goalMinutes}
           />
-        </div>
+        </motion.div>
 
-        <div className="hidden space-y-6 pb-8 md:block">
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0.85, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <WelcomeHero
-              firstName={firstName}
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-7">
+            <LearningCalendarStreak
               today={today}
-              currentStreak={streak.currentStreak}
-              activeToday={streak.activeToday}
-              pendingCount={pendingTasks.length}
-              doneCount={doneCount}
-              totalTasksCount={todayTasks.length}
-              nextTaskTitle={pendingTasks[0]?.title}
-              focusedMinutes={Math.floor(todaySeconds / 60)}
-              goalMinutes={goalMinutes}
+              viewYear={viewYear}
+              viewMonth={viewMonth}
+              selectedDateKey={selectedDateKey}
+              onChangeMonth={(year, month) => {
+                setMonthOverride({ year, month });
+              }}
+              onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
+              onResetToToday={handleResetCalendarToToday}
+              activityMap={activityMap}
+              streak={streak}
             />
-          </motion.div>
-
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-7">
-              <LearningCalendarStreak
-                today={today}
-                viewYear={viewYear}
-                viewMonth={viewMonth}
-                selectedDateKey={selectedDateKey}
-                onChangeMonth={(year, month) => {
-                  setMonthOverride({ year, month });
-                }}
-                onSelectDate={(dateKey) => setSelectedDateOverride(dateKey)}
-                onResetToToday={handleResetCalendarToToday}
-                activityMap={activityMap}
-                streak={streak}
-              />
-            </div>
-
-            <div className="lg:col-span-5">
-              <FeatureErrorBoundary
-                title="Practice panel unavailable"
-                description="Your other dashboard tools continue working normally."
-                resetLabel="Reload practice panel"
-              >
-                <WeakTopicsPractice
-                  weakTopics={progress?.weakTopicDetails ?? []}
-                  preferredWorkspace={preferredWorkspace}
-                  quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
-                  dueFlashcardCount={studyQueue?.dueCount ?? 0}
-                />
-              </FeatureErrorBoundary>
-            </div>
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-7">
-              <TodaysPlanSection
-                tasks={todayTasks}
-                onCycleStatus={handleCycleTaskStatus}
-                onSetStatus={handleSetTaskStatus}
-                onAddTask={handleAddTodayTask}
+          <div className="lg:col-span-5">
+            <FeatureErrorBoundary
+              title="Practice panel unavailable"
+              description="Your other dashboard tools continue working normally."
+              resetLabel="Reload practice panel"
+            >
+              <WeakTopicsPractice
+                weakTopics={progress?.weakTopicDetails ?? []}
+                preferredWorkspace={preferredWorkspace}
+                quizzesCompleted={progress?.stats.quizzesCompleted ?? 0}
+                dueFlashcardCount={studyQueue?.dueCount ?? 0}
               />
-            </div>
+            </FeatureErrorBoundary>
+          </div>
+        </div>
 
-            <div className="lg:col-span-5">
-              <QuickLaunchReset
-                recentActivity={progress?.recentActivity ?? []}
-                onResetRecent={handleResetRecent}
-                onResetView={handleResetCalendarToToday}
-              />
-            </div>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-7">
+            <TodaysPlanSection
+              tasks={todayTasks}
+              onCycleStatus={handleCycleTaskStatus}
+              onSetStatus={handleSetTaskStatus}
+              onAddTask={handleAddTodayTask}
+            />
+          </div>
+
+          <div className="lg:col-span-5">
+            <QuickLaunchReset
+              recentActivity={progress?.recentActivity ?? []}
+              onResetRecent={handleResetRecent}
+              onResetView={handleResetCalendarToToday}
+            />
           </div>
         </div>
       </div>
