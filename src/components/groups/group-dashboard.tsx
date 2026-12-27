@@ -163,7 +163,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           .catch(() => {});
       }
     }
-  }, [groupId, syncServerClock, user?.id]);
+  }, [groupId, syncServerClock, user]);
 
   useEffect(() => {
     load().catch((e) =>
