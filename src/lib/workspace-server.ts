@@ -15,6 +15,14 @@ import { sanitizeHighlights } from "@/lib/material-highlights";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
 import {
+  checkQuotaAllowance,
+  consumeQuotaCounter,
+  getUsageDateKey,
+  resolveEffectivePlanState,
+  type PlanUsageSummary,
+  type QuotaKind,
+} from "@/lib/plan-usage";
+import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
   callStudyAiJson,
@@ -2371,6 +2379,8 @@ export async function handleWorkspaceRequest(
       }
 
       const format = sanitizeSummaryFormat(body.format);
+      const quotaBlocked = enforceQuotaCheck(user, "ai");
+      if (quotaBlocked) return quotaBlocked;
       const difficulty =
         body.difficulty === "Easy" || body.difficulty === "Hard" ? body.difficulty : "Medium";
       const questionCount = Math.max(3, Math.min(8, Number(body.questionCount) || 5));
@@ -2600,6 +2610,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         resourceId: summary?.id || quiz?.id || deck?.id,
       });
       await saveEnvelope(db, user, envelope);
+      await recordQuotaUsage(db, user, "ai");
       await safeAddActivity(
         db,
         user.id,
@@ -3784,6 +3795,9 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           );
         }
 
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
+
         const ai = await callWorkspaceAiJson<{
           title?: string;
           content?: string;
@@ -3845,6 +3859,7 @@ Return JSON with keys:
           resourceId: summary.id,
         });
         await saveEnvelope(db, user, envelope);
+        await recordQuotaUsage(db, user, "ai");
         await safeAddActivity(db, user.id, "Generated summary", `${workspace.name}: ${summary.title}`);
         void notifyUserContentCreated(db, user, {
           kind: "summary",
@@ -3940,6 +3955,9 @@ Return JSON with keys:
           );
         }
 
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
+
         const distributionNote =
           requestedTypes.length === 1
             ? `ALL ${count} questions MUST have "type": "${requestedTypes[0]}". Do NOT use any other question type.`
@@ -4024,6 +4042,7 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "mat
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
+        await recordQuotaUsage(db, user, "ai");
         await safeAddActivity(db, user.id, "Generated quiz", `${workspace.name}: ${created.title}`);
         void notifyUserContentCreated(db, user, {
           kind: "quiz",
@@ -4406,6 +4425,9 @@ Return JSON: {"title": string, "questions": [{"type", "prompt", "options"?, "ans
           );
         }
 
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
+
         const ai = await callWorkspaceAiJson<{
           name?: string;
           cards?: { question?: string; answer?: string; difficulty?: string }[];
@@ -4466,6 +4488,7 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
+        await recordQuotaUsage(db, user, "ai");
         await safeAddActivity(db, user.id, "Generated flashcards", `${workspace.name}: ${created.name}`);
         void notifyUserContentCreated(db, user, {
           kind: "flashcards",
@@ -4885,6 +4908,9 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
           );
         }
 
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
+
         const ai = await callWorkspaceAiJson<{
           title?: string;
           nodes?: WorkspaceMindMapNode[];
@@ -4960,6 +4986,7 @@ Strict Quality & Factual Grounding Rules:
           resourceId: created._id,
         });
         await saveEnvelope(db, user, envelope);
+        await recordQuotaUsage(db, user, "ai");
         await safeAddActivity(db, user.id, "Created mind map", `${workspace.name}: ${created.title}`);
         void notifyUserContentCreated(db, user, {
           kind: "mind_map",
@@ -5141,7 +5168,56 @@ export function stripPrivatePreferences(
   delete clean._lastLoginAt;
   delete clean._lastLoginDateKey;
   delete clean._lastActivityDateKey;
+  delete clean._usageCounters;
+  delete clean._upiRequests;
+  delete clean._savedSummaries;
   return clean as DbUser["preferences"];
+}
+
+export function getUserQuotaUsage(user: DbUser): PlanUsageSummary {
+  const prefs = (user.preferences || {}) as Record<string, unknown>;
+  const offset =
+    typeof prefs._clientTimezoneOffsetMinutes === "number"
+      ? prefs._clientTimezoneOffsetMinutes
+      : undefined;
+  const dateKey = getUsageDateKey(offset);
+  return resolveEffectivePlanState(prefs, dateKey);
+}
+
+export function enforceQuotaCheck(user: DbUser, kind: QuotaKind): NextResponse | null {
+  const summary = getUserQuotaUsage(user);
+  const verdict = checkQuotaAllowance(summary, kind);
+  if (verdict.allowed) return null;
+  return NextResponse.json(
+    {
+      success: false,
+      message: verdict.message || "Daily Free limit reached.",
+      quotaExceeded: true,
+      quotaKind: kind,
+      usage: summary,
+    },
+    { status: 429 }
+  );
+}
+
+export async function recordQuotaUsage(
+  db: DbAdapter,
+  user: DbUser,
+  kind: QuotaKind
+): Promise<PlanUsageSummary> {
+  const latestUser = (await db.findUserById(user.id)) || user;
+  const prefs = (latestUser.preferences || {}) as Record<string, unknown>;
+  const offset =
+    typeof prefs._clientTimezoneOffsetMinutes === "number"
+      ? prefs._clientTimezoneOffsetMinutes
+      : undefined;
+  const dateKey = getUsageDateKey(offset);
+  const { nextPreferences, summary } = consumeQuotaCounter(prefs, kind, dateKey);
+  await db.updateUser(user.id, {
+    preferences: nextPreferences as DbUser["preferences"],
+  });
+  user.preferences = nextPreferences as DbUser["preferences"];
+  return summary;
 }
 
 /**

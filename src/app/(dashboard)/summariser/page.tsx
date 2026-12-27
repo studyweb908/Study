@@ -26,8 +26,17 @@ import {
   type StudySummary,
 } from "@/components/summariser/summary-output";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
+import Link from "next/link";
 import { useAuth } from "@/components/providers/auth-provider";
-import { aiApi, notesApi, workspacesApi } from "@/lib/api";
+import {
+  ApiError,
+  aiApi,
+  billingApi,
+  notesApi,
+  summariesApi,
+  workspacesApi,
+  type PlanUsageSummary,
+} from "@/lib/api";
 import {
   computeArcLayoutState,
   computeCompressionStats,
@@ -102,9 +111,42 @@ export default function SummariserPage() {
   const [savedSummaries, setSavedSummaries] = useState<SavedAiSummaryItem[]>([]);
   const [savedSearch, setSavedSearch] = useState("");
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
+  const [usage, setUsage] = useState<PlanUsageSummary | null>(null);
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
 
   useEffect(() => {
-    setSavedSummaries(readLocalAiSummaries(user?.id));
+    let active = true;
+    const localItems = readLocalAiSummaries(user?.id);
+    setSavedSummaries(localItems);
+
+    summariesApi
+      .list()
+      .then(({ summaries: remote }) => {
+        if (!active) return;
+        const remoteIds = new Set(remote.map((r) => r.id));
+        const localOnly = localItems.filter((item) => !remoteIds.has(item.id));
+        const merged = [...remote];
+        for (const item of localOnly) {
+          merged.push(item);
+          void summariesApi.save(item).catch(() => {});
+        }
+        merged.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+        const capped = merged.slice(0, 50);
+        setSavedSummaries(capped);
+        writeLocalAiSummaries(user?.id, capped);
+      })
+      .catch(() => {});
+
+    billingApi
+      .getUsage()
+      .then((res) => {
+        if (active) setUsage(res.usage);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [user?.id]);
 
   useEffect(() => {
@@ -224,6 +266,7 @@ export default function SummariserPage() {
     if (activeSavedId === id) {
       setActiveSavedId(null);
     }
+    void summariesApi.remove(id).catch(() => {});
   }
 
   async function generate() {
@@ -233,6 +276,7 @@ export default function SummariserPage() {
     }
     setPending(true);
     setError("");
+    setQuotaBlocked(false);
     setSummary(null);
     setSourceCollapsed(true);
     setMobileTab("brief");
@@ -244,6 +288,7 @@ export default function SummariserPage() {
       });
       setSummary(result.summary);
       setFormat(result.format);
+      if (result.usage) setUsage(result.usage);
       setMobileTab("brief");
 
       const selectedWs = workspaces.find((w) => w.id === workspaceId);
@@ -273,7 +318,12 @@ export default function SummariserPage() {
         writeLocalAiSummaries(user?.id, next);
         return next;
       });
+      void summariesApi.save(item).catch(() => {});
     } catch (e) {
+      if (e instanceof ApiError && (e.status === 429 || e.quotaExceeded)) {
+        setQuotaBlocked(true);
+        if (e.usage) setUsage(e.usage);
+      }
       setError(e instanceof Error ? e.message : "Summarisation failed");
       setSourceCollapsed(false);
     } finally {
@@ -289,13 +339,42 @@ export default function SummariserPage() {
         <TopBar
           title="AI Summariser"
           subtitle="Distill lectures, readings, and slides into an exam-ready brief"
+          action={
+            usage ? (
+              <Link
+                href="/settings#plan-usage"
+                data-testid="summariser-quota-pill"
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition",
+                  usage.tier === "pro"
+                    ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                    : usage.remaining.ai === 0
+                      ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                      : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
+                )}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {usage.tier === "pro"
+                  ? "Pro · Unlimited"
+                  : `${usage.used.ai}/${usage.limits.aiDaily} AI today`}
+              </Link>
+            ) : null
+          }
         />
       }
     >
       <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto pb-2 pt-0.5 lg:overflow-hidden mx-auto w-full max-w-[1600px]">
         {error ? (
-          <div className="mb-2.5 shrink-0 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
-            {error}
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
+            <span>{error}</span>
+            {quotaBlocked ? (
+              <Link
+                href="/settings#plan-usage"
+                className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Upgrade or Test Pro
+              </Link>
+            ) : null}
           </div>
         ) : null}
 

@@ -41,6 +41,14 @@ import type {
   OnboardingFormValues,
   StudentStudyProfile,
 } from "@/lib/onboarding-profile";
+import type {
+  BillingCadence,
+  PlanTier,
+  PlanUsageSummary,
+  QuotaKind,
+  UpiUpgradeRequest,
+} from "@/lib/plan-usage";
+import type { SavedAiSummaryItem } from "@/lib/summariser-history";
 
 export type {
   DueFlashcardQueueItem,
@@ -51,6 +59,12 @@ export type {
   StoredNotificationRecord,
   OnboardingFormValues,
   StudentStudyProfile,
+  BillingCadence,
+  PlanTier,
+  PlanUsageSummary,
+  QuotaKind,
+  UpiUpgradeRequest,
+  SavedAiSummaryItem,
 };
 export type StudyQueueResponse = UnifiedStudyQueue;
 
@@ -77,6 +91,8 @@ export type ApiUser = {
     language?: string;
     theme?: string;
     aiResponseLength?: string;
+    plan?: PlanTier;
+    demoTestTier?: PlanTier | null;
     mobileNavRoutes?: string[];
     mobileCustomization?: Partial<MobileNavCustomization>;
     notificationPrefs?: Partial<NotificationPreferences>;
@@ -270,10 +286,24 @@ export const STUDYWEB_STREAK_EXTENDED_EVENT = "studyweb:streak-extended";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  quotaExceeded?: boolean;
+  quotaKind?: QuotaKind;
+  usage?: PlanUsageSummary;
+  constructor(
+    status: number,
+    message: string,
+    extra?: {
+      quotaExceeded?: boolean;
+      quotaKind?: QuotaKind;
+      usage?: PlanUsageSummary;
+    }
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.quotaExceeded = extra?.quotaExceeded;
+    this.quotaKind = extra?.quotaKind;
+    this.usage = extra?.usage;
   }
 }
 
@@ -425,7 +455,17 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       ) {
         window.dispatchEvent(new CustomEvent(AUTH_UNAUTHORIZED_EVENT));
       }
-      throw new ApiError(res.status, data.message || "Request failed");
+      throw new ApiError(res.status, data.message || "Request failed", {
+        quotaExceeded: Boolean(data.quotaExceeded),
+        quotaKind:
+          data.quotaKind === "voice" || data.quotaKind === "ai"
+            ? data.quotaKind
+            : undefined,
+        usage:
+          data.usage && typeof data.usage === "object"
+            ? (data.usage as PlanUsageSummary)
+            : undefined,
+      });
     }
 
     if (
@@ -595,10 +635,13 @@ export const aiApi = {
     return api<{ text: string }>("/ai/transcribe", { method: "POST", body: form });
   },
   summarise: (payload: { text?: string; noteId?: string; workspaceId?: string }) =>
-    api<{ summary: StudySummary; format: "structured" | "text" }>("/ai/summarise", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+    api<{ summary: StudySummary; format: "structured" | "text"; usage?: PlanUsageSummary }>(
+      "/ai/summarise",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
   generateQuiz: (
     noteIdOrOptions?:
       | string
@@ -753,6 +796,51 @@ export const progressApi = {
     }),
   clearActivities: () =>
     api<{ success: boolean }>("/progress/activities", { method: "DELETE" }),
+};
+
+export const billingApi = {
+  getUsage: () => api<{ usage: PlanUsageSummary }>("/billing/usage"),
+  submitUpiRequest: (body: {
+    utr: string;
+    planId: "pro" | "squad";
+    billingCycle: BillingCadence;
+    note?: string;
+  }) =>
+    api<{ request: UpiUpgradeRequest; usage: PlanUsageSummary }>(
+      "/billing/upi-request",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+  setDemoTier: (tier: PlanTier | null) =>
+    api<{ usage: PlanUsageSummary; user: ApiUser }>("/billing/demo-tier", {
+      method: "POST",
+      body: JSON.stringify({ tier }),
+    }),
+  consumeVoiceSession: () =>
+    api<{ usage: PlanUsageSummary }>("/billing/consume-voice", {
+      method: "POST",
+    }),
+};
+
+export const summariesApi = {
+  list: () => api<{ summaries: SavedAiSummaryItem[] }>("/summaries"),
+  save: (item: SavedAiSummaryItem) =>
+    api<{ summary: SavedAiSummaryItem; summaries: SavedAiSummaryItem[] }>(
+      "/summaries",
+      {
+        method: "POST",
+        body: JSON.stringify({ item }),
+      }
+    ),
+  remove: (id: string) =>
+    api<{ success: boolean; summaries: SavedAiSummaryItem[] }>(
+      `/summaries/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+      }
+    ),
 };
 
 export const plannerApi = {

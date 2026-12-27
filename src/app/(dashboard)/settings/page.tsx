@@ -73,6 +73,7 @@ import { DailyStudyGoalSection } from "@/components/settings/daily-study-goal-se
 import { DeleteAccountSection } from "@/components/settings/delete-account-section";
 import { MobileNavStudio } from "@/components/settings/mobile-nav-studio";
 import { NotificationsStudio } from "@/components/settings/notifications-studio";
+import { PlanUsageSection } from "@/components/settings/plan-usage-section";
 import { StudyProfileSection } from "@/components/settings/study-profile-section";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,7 @@ type SettingsSection =
   | "appearance"
   | "navigation"
   | "notifications"
+  | "plan"
   | "security";
 
 const ALLOWED_NAV_ROUTES = mainNav.map((item) => item.href);
@@ -152,6 +154,20 @@ const SECTION_KEYWORDS: Record<Exclude<SettingsSection, "all">, string[]> = {
     "weekly digest",
     "chrome",
     "bell",
+  ],
+  plan: [
+    "plan",
+    "usage",
+    "quota",
+    "limit",
+    "free",
+    "pro",
+    "upgrade",
+    "upi",
+    "utr",
+    "billing",
+    "voice",
+    "demo",
   ],
   security: [
     "security",
@@ -301,7 +317,7 @@ export default function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeSection, setActiveSection] = useState<SettingsSection>("all");
+  const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
   const [searchQuery, setSearchQuery] = useState("");
   const [openPanels, setOpenPanels] = useState<{
     personal: boolean;
@@ -360,7 +376,7 @@ export default function SettingsPage() {
     setStreakNow(new Date());
   }, []);
 
-  // Honor deep links (e.g. /settings#daily-study-goal from Dashboard timer bar)
+  // Honor deep links (e.g. /settings#daily-study-goal or /settings#plan-usage)
   useEffect(() => {
     const syncHash = () => {
       if (typeof window === "undefined") return;
@@ -371,6 +387,8 @@ export default function SettingsPage() {
             .getElementById("daily-study-goal")
             ?.scrollIntoView({ behavior: "smooth", block: "center" });
         }, 120);
+      } else if (window.location.hash === "#plan-usage") {
+        setActiveSection("plan");
       }
     };
     syncHash();
@@ -566,6 +584,7 @@ export default function SettingsPage() {
     sectionVisible("appearance") ||
     sectionVisible("navigation") ||
     sectionVisible("notifications") ||
+    sectionVisible("plan") ||
     sectionVisible("security");
 
   const isAccountDirty =
@@ -826,6 +845,11 @@ export default function SettingsPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  const isProPreview =
+    user?.preferences?.demoTestTier === "pro" ||
+    (user?.preferences?.demoTestTier !== "free" &&
+      user?.preferences?.plan === "pro");
+
   const navItems: {
     id: SettingsSection;
     label: string;
@@ -833,8 +857,13 @@ export default function SettingsPage() {
     badge?: string;
     dot?: boolean;
   }[] = [
-    { id: "all", label: "All Settings", icon: SlidersHorizontal },
     { id: "profile", label: "Profile & Study Bio", icon: UserRound },
+    {
+      id: "plan",
+      label: "Plan & Usage",
+      icon: Sparkles,
+      badge: isProPreview ? "Pro" : "Free",
+    },
     {
       id: "goals",
       label: "Streak & Daily Goal",
@@ -860,9 +889,11 @@ export default function SettingsPage() {
       dot: pushSubscribed && permissionStatus === "granted",
     },
     { id: "security", label: "Security & Data", icon: ShieldCheck },
+    { id: "all", label: "View All", icon: SlidersHorizontal },
   ];
 
   const showProfile = sectionVisible("profile");
+  const showPlan = sectionVisible("plan");
   const showGoals = sectionVisible("goals");
   const showAppearance = sectionVisible("appearance");
   const showNavigation = sectionVisible("navigation");
@@ -1810,6 +1841,17 @@ export default function SettingsPage() {
                 onResetDefault={() => void handleResetMobileNav()}
                 onSaveBottomNav={() => void saveMobileBottomNav()}
               />
+            ) : null}
+
+            {/* 7. PLAN & DAILY QUOTA USAGE SECTION */}
+            {showPlan ? (
+              <FeatureErrorBoundary
+                title="Plan & Usage section unavailable"
+                description="Your remaining settings remain accessible."
+                resetLabel="Reload"
+              >
+                <PlanUsageSection />
+              </FeatureErrorBoundary>
             ) : null}
           </div>
         </div>

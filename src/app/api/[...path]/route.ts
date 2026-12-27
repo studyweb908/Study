@@ -42,8 +42,25 @@ import {
   serveWorkspaceNoteMedia,
   stripPrivatePreferences,
   verifyMediaAccess,
+  enforceQuotaCheck,
+  getUserQuotaUsage,
+  recordQuotaUsage,
   WorkspaceAiError,
 } from "@/lib/workspace-server";
+import {
+  getPlanAmountInr,
+  resolveEffectivePlanState,
+  sanitizeUpiRequests,
+  validateUpiUtr,
+  type BillingCadence,
+  type PlanTier,
+  type UpiUpgradeRequest,
+} from "@/lib/plan-usage";
+import {
+  MAX_SAVED_AI_SUMMARIES,
+  sanitizeSavedAiSummaryItem,
+  type SavedAiSummaryItem,
+} from "@/lib/summariser-history";
 import {
   callStudyAiChat,
   callStudyAiJson,
@@ -971,6 +988,15 @@ async function handleRequest(
               ? ({ ...(body.preferences as Record<string, unknown>) })
               : undefined;
 
+          if (incomingPrefs) {
+            delete incomingPrefs.plan;
+            delete incomingPrefs.demoTestTier;
+            delete incomingPrefs._workspaceStore;
+            delete incomingPrefs._usageCounters;
+            delete incomingPrefs._upiRequests;
+            delete incomingPrefs._savedSummaries;
+          }
+
           if (incomingPrefs && "studyProfile" in incomingPrefs) {
             const sanitized = sanitizeStudyProfile(
               incomingPrefs.studyProfile,
@@ -1815,6 +1841,170 @@ Rules:
     }
 
     // ------------------------------------------------------------------
+    // BILLING & USAGE QUOTA ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "billing") {
+      const latestUser = (await db.findUserById(user.id)) || user;
+      if (id === "usage" && method === "GET") {
+        return NextResponse.json({ usage: getUserQuotaUsage(latestUser) });
+      }
+
+      if (id === "upi-request" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as {
+          utr?: unknown;
+          planId?: unknown;
+          billingCycle?: unknown;
+          note?: unknown;
+        };
+        const verdict = validateUpiUtr(typeof body.utr === "string" ? body.utr : "");
+        if (!verdict.valid) {
+          return NextResponse.json(
+            { message: verdict.error || "Invalid UPI UTR reference." },
+            { status: 400 }
+          );
+        }
+        const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+        const existing = sanitizeUpiRequests(currentPrefs._upiRequests);
+        if (existing.some((r) => r.utr === verdict.cleaned)) {
+          return NextResponse.json(
+            { message: "This UTR reference has already been submitted for verification." },
+            { status: 400 }
+          );
+        }
+        const planId: "pro" | "squad" = body.planId === "squad" ? "squad" : "pro";
+        const billingCycle: BillingCadence =
+          body.billingCycle === "annual" ? "annual" : "monthly";
+        const request: UpiUpgradeRequest = {
+          id: crypto.randomUUID(),
+          utr: verdict.cleaned,
+          planId,
+          planLabel: planId === "squad" ? "Study Squad" : "Pro Student",
+          billingCycle,
+          amountInr: getPlanAmountInr(planId, billingCycle),
+          status: "pending_verification",
+          ...(typeof body.note === "string" && body.note.trim()
+            ? { note: body.note.trim().slice(0, 140) }
+            : {}),
+          submittedAt: new Date().toISOString(),
+        };
+        const nextPrefs = {
+          ...currentPrefs,
+          _upiRequests: [request, ...existing].slice(0, 12),
+        };
+        const updated = await db.updateUser(user.id, {
+          preferences: nextPrefs as DbUser["preferences"],
+        });
+        await safeAddActivity(
+          db,
+          user.id,
+          "Submitted UPI upgrade verification",
+          `${request.planLabel} (${request.utr})`
+        );
+        return NextResponse.json(
+          {
+            request,
+            usage: getUserQuotaUsage(updated || { ...latestUser, preferences: nextPrefs as DbUser["preferences"] }),
+          },
+          { status: 201 }
+        );
+      }
+
+      if (id === "demo-tier" && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as { tier?: unknown };
+        const nextTier: PlanTier | null =
+          body.tier === "pro" || body.tier === "free" ? body.tier : null;
+        const currentPrefs = {
+          ...((latestUser.preferences || {}) as Record<string, unknown>),
+        };
+        if (nextTier) {
+          currentPrefs.demoTestTier = nextTier;
+        } else {
+          delete currentPrefs.demoTestTier;
+        }
+        const updated =
+          (await db.updateUser(user.id, {
+            preferences: currentPrefs as DbUser["preferences"],
+          })) || { ...latestUser, preferences: currentPrefs as DbUser["preferences"] };
+        const offset =
+          typeof currentPrefs._clientTimezoneOffsetMinutes === "number"
+            ? currentPrefs._clientTimezoneOffsetMinutes
+            : undefined;
+        const dateKey = new Date(Date.now() - (offset || 0) * 60_000)
+          .toISOString()
+          .slice(0, 10);
+        return NextResponse.json({
+          usage: resolveEffectivePlanState(currentPrefs, dateKey),
+          user: toPublicUser(updated),
+        });
+      }
+
+      if (id === "consume-voice" && method === "POST") {
+        const blocked = enforceQuotaCheck(latestUser, "voice");
+        if (blocked) return blocked;
+        const usage = await recordQuotaUsage(db, latestUser, "voice");
+        await safeAddActivity(db, user.id, "Started Voice Tutor session", "Spoken coaching");
+        return NextResponse.json({ usage });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // CROSS-DEVICE SAVED SUMMARIES ROUTES
+    // ------------------------------------------------------------------
+    if (resource === "summaries") {
+      const latestUser = (await db.findUserById(user.id)) || user;
+      const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+      const readList = (raw: unknown): SavedAiSummaryItem[] => {
+        if (!Array.isArray(raw)) return [];
+        const seen = new Set<string>();
+        const list: SavedAiSummaryItem[] = [];
+        for (const entry of raw) {
+          const clean = sanitizeSavedAiSummaryItem(entry);
+          if (clean && !seen.has(clean.id)) {
+            seen.add(clean.id);
+            list.push(clean);
+          }
+        }
+        return list.slice(0, MAX_SAVED_AI_SUMMARIES);
+      };
+
+      if (!id && method === "GET") {
+        return NextResponse.json({ summaries: readList(currentPrefs._savedSummaries) });
+      }
+
+      if (!id && method === "POST") {
+        const body = (await req.json().catch(() => ({}))) as { item?: unknown };
+        const clean = sanitizeSavedAiSummaryItem(body.item);
+        if (!clean) {
+          return NextResponse.json({ message: "Valid summary item is required." }, { status: 400 });
+        }
+        const existing = readList(currentPrefs._savedSummaries);
+        const nextList = [clean, ...existing.filter((x) => x.id !== clean.id)].slice(
+          0,
+          MAX_SAVED_AI_SUMMARIES
+        );
+        await db.updateUser(user.id, {
+          preferences: {
+            ...currentPrefs,
+            _savedSummaries: nextList,
+          } as DbUser["preferences"],
+        });
+        return NextResponse.json({ summary: clean, summaries: nextList }, { status: 201 });
+      }
+
+      if (id && method === "DELETE") {
+        const existing = readList(currentPrefs._savedSummaries);
+        const nextList = existing.filter((x) => x.id !== id);
+        await db.updateUser(user.id, {
+          preferences: {
+            ...currentPrefs,
+            _savedSummaries: nextList,
+          } as DbUser["preferences"],
+        });
+        return NextResponse.json({ success: true, summaries: nextList });
+      }
+    }
+
+    // ------------------------------------------------------------------
     // PROGRESS ROUTES
     // ------------------------------------------------------------------
     if (resource === "progress") {
@@ -2198,6 +2388,8 @@ Rules:
             { status: 400 }
           );
         }
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
         if (!isStudyAiConfigured()) {
           return NextResponse.json(
             {
@@ -2254,12 +2446,13 @@ Return ONLY valid JSON:
           rememberThis: aiSummary.rememberThis?.trim() || "",
         };
         await safeAddActivity(db, user.id, "Generated summary", summary.title || "Summary");
+        const usage = await recordQuotaUsage(db, user, "ai");
         void notifyUserContentCreated(db, user, {
           kind: "summary",
           title: summary.title || "Study Summary",
           workspaceId: body.workspaceId,
         });
-        return NextResponse.json({ summary, format: "structured" });
+        return NextResponse.json({ summary, format: "structured", usage });
       }
 
       if (id === "generate-quiz") {
@@ -2306,6 +2499,9 @@ Return ONLY valid JSON:
             { status: 400 }
           );
         }
+
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
 
         if (!isStudyAiConfigured()) {
           return NextResponse.json(
@@ -2457,6 +2653,7 @@ Strict Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated quiz", quiz.title);
+        await recordQuotaUsage(db, user, "ai");
         void notifyUserContentCreated(db, user, {
           kind: "quiz",
           title: quiz.title,
@@ -2497,6 +2694,9 @@ Strict Rules:
             { status: 400 }
           );
         }
+
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
 
         if (!isStudyAiConfigured()) {
           return NextResponse.json(
@@ -2589,6 +2789,7 @@ Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated flashcards", set.name);
+        await recordQuotaUsage(db, user, "ai");
         void notifyUserContentCreated(db, user, {
           kind: "flashcards",
           title: set.name,
@@ -2637,6 +2838,9 @@ Rules:
             { status: 400 }
           );
         }
+
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
 
         if (!isStudyAiConfigured()) {
           return NextResponse.json(
@@ -2751,6 +2955,7 @@ Strict Quality & Grounding Rules:
         }
 
         await safeAddActivity(db, user.id, "Generated mind map", map.title);
+        await recordQuotaUsage(db, user, "ai");
         void notifyUserContentCreated(db, user, {
           kind: "mind_map",
           title: map.title,
@@ -2821,6 +3026,9 @@ Strict Quality & Grounding Rules:
         if (!topicName) {
           return NextResponse.json({ message: "Topic is required." }, { status: 400 });
         }
+
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
 
         if (!isStudyAiConfigured()) {
           return NextResponse.json(
@@ -2957,6 +3165,7 @@ Rules:
         }
 
         await safeAddActivity(db, user.id, "Started focus drill", quiz.title);
+        await recordQuotaUsage(db, user, "ai");
         void notifyUserContentCreated(db, user, {
           kind: "focus_drill",
           title: quiz.title,

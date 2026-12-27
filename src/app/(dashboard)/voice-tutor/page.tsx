@@ -23,7 +23,13 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
-import { aiApi, workspacesApi } from "@/lib/api";
+import {
+  ApiError,
+  aiApi,
+  billingApi,
+  workspacesApi,
+  type PlanUsageSummary,
+} from "@/lib/api";
 import {
   HANDS_FREE_RESUME_DELAY_MS,
   canResumeHandsFreeListening,
@@ -179,11 +185,14 @@ function VoiceTutorContent() {
   const [level, setLevel] = useState(0);
   const [peakLevel, setPeakLevel] = useState(0);
   const [recordMs, setRecordMs] = useState(0);
+  const [usage, setUsage] = useState<PlanUsageSummary | null>(null);
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const askingRef = useRef(false);
+  const voiceSessionClaimedRef = useRef(false);
   const mountedRef = useRef(true);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -222,6 +231,16 @@ function VoiceTutorContent() {
 
   useEffect(() => {
     let active = true;
+    billingApi
+      .getUsage()
+      .then((res) => {
+        if (!active) return;
+        setUsage(res.usage);
+        if (res.usage.tier === "free" && (res.usage.remaining.voice ?? 1) === 0) {
+          setQuotaBlocked(true);
+        }
+      })
+      .catch(() => {});
     workspacesApi
       .list({ archived: "active" })
       .then(({ workspaces: list }) => {
@@ -375,10 +394,46 @@ function VoiceTutorContent() {
     } catch {}
   }
 
+  const claimVoiceSessionIfNeeded = useCallback(async (): Promise<boolean> => {
+    if (voiceSessionClaimedRef.current) return true;
+    if (usage && usage.tier === "free" && (usage.remaining.voice ?? 1) === 0) {
+      setQuotaBlocked(true);
+      setError(
+        `Free daily limit reached (${usage.limits.voiceDaily} Voice Tutor sessions/day). Upgrade to Pro or enable Demo Pro Preview in Settings > Plan & Usage.`
+      );
+      setPhase("error");
+      setStatus("Free daily Voice Tutor limit reached.");
+      continuousModeRef.current = false;
+      setContinuousMode(false);
+      return false;
+    }
+    try {
+      const res = await billingApi.consumeVoiceSession();
+      voiceSessionClaimedRef.current = true;
+      setUsage(res.usage);
+      setQuotaBlocked(false);
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaBlocked(true);
+        if (err.usage) setUsage(err.usage);
+        setError(err.message);
+        setPhase("error");
+        setStatus("Free daily Voice Tutor limit reached.");
+        continuousModeRef.current = false;
+        setContinuousMode(false);
+        return false;
+      }
+      return true;
+    }
+  }, [usage]);
+
   const askAi = useCallback(
     async (text: string) => {
       const question = text.trim();
       if (!question || askingRef.current) return;
+      const allowed = await claimVoiceSessionIfNeeded();
+      if (!allowed) return;
       askingRef.current = true;
       setPending(true);
       setPhase("thinking");
@@ -446,10 +501,12 @@ function VoiceTutorContent() {
         if (mountedRef.current) setPending(false);
       }
     },
-    [workspaceId]
+    [claimVoiceSessionIfNeeded, workspaceId]
   );
 
   async function startRecording() {
+    const allowed = await claimVoiceSessionIfNeeded();
+    if (!allowed) return;
     if (resumeTimerRef.current) {
       clearTimeout(resumeTimerRef.current);
       resumeTimerRef.current = null;
@@ -837,6 +894,25 @@ function VoiceTutorContent() {
                     Text chat
                   </Link>
                 </Button>
+                {usage ? (
+                  <Link
+                    href="/settings#plan-usage"
+                    data-testid="voice-quota-pill"
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition",
+                      usage.tier === "pro"
+                        ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                        : usage.remaining.voice === 0
+                          ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                          : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
+                    )}
+                  >
+                    <Mic className="h-3 w-3" />
+                    {usage.tier === "pro"
+                      ? "Pro Voice"
+                      : `${usage.used.voice}/${usage.limits.voiceDaily} sessions`}
+                  </Link>
+                ) : null}
               </div>
             </div>
             {continuousMode || turnCount > 0 ? (
@@ -859,15 +935,23 @@ function VoiceTutorContent() {
           </GlassCard>
 
           {error ? (
-            <div className="rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
-              {error}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
+              <span>{error}</span>
+              {quotaBlocked ? (
+                <Link
+                  href="/settings#plan-usage"
+                  className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Upgrade or Test Pro
+                </Link>
+              ) : null}
             </div>
           ) : null}
 
-          <div className="grid gap-3 lg:grid-cols-[1.05fr_0.95fr]">
-          <GlassCard className="p-3.5 sm:p-6">
+          <div className="grid gap-3.5 lg:grid-cols-[1.02fr_0.98fr]">
+          <GlassCard className="p-4 sm:p-6">
             <div className="flex flex-col items-center text-center">
-              <div className="relative mb-2 flex items-center justify-center sm:mb-3">
+              <div className="relative mb-2.5 flex items-center justify-center sm:mb-3.5">
                 <LiquidVoiceOrb
                   mode={orbMode}
                   audioLevel={speakingReply ? 0.55 : boostedLevel}
@@ -877,7 +961,7 @@ function VoiceTutorContent() {
                 />
               </div>
 
-              <div className="mb-3 flex h-8 items-center justify-center gap-1 sm:mb-4 sm:h-9" aria-hidden="true">
+              <div className="mb-3 flex h-7 items-center justify-center gap-1 sm:mb-3.5 sm:h-8" aria-hidden="true">
                 {bars.map((h, i) => (
                   <span
                     key={i}
@@ -887,9 +971,9 @@ function VoiceTutorContent() {
                         ? "bg-gradient-to-t from-violet-500 via-fuchsia-500 to-cyan-400"
                         : speakingReply
                           ? "bg-gradient-to-t from-emerald-500 to-sky-400"
-                          : "bg-foreground/18"
+                          : "bg-foreground/15"
                     )}
-                    style={{ height: `${Math.max(4, Math.round(h * 0.85))}px` }}
+                    style={{ height: `${Math.max(4, Math.round(h * 0.78))}px` }}
                   />
                 ))}
               </div>
@@ -905,9 +989,9 @@ function VoiceTutorContent() {
                         ? "Speaking answer"
                         : phase === "done"
                           ? "Answer ready"
-                          : "Ready when you are"}
+                          : "Ready to coach"}
               </h2>
-              <p className="mt-1 max-w-sm text-xs text-muted sm:text-sm">{status}</p>
+              <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted sm:text-sm">{status}</p>
               {listening ? (
                 <p className="mt-1 font-mono text-xs tabular-nums text-foreground/80">
                   {Math.max(1, Math.round(recordMs / 1000))}s
@@ -916,7 +1000,7 @@ function VoiceTutorContent() {
               ) : null}
 
               <Button
-                className="mt-4 w-full max-w-[13rem] sm:w-auto sm:min-w-[11rem]"
+                className="mt-4 h-11 w-full max-w-[14rem] sm:h-10 sm:w-auto sm:min-w-[11.5rem]"
                 size="default"
                 variant={listening ? "danger" : "default"}
                 disabled={pending}

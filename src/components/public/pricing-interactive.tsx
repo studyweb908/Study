@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ScrollReveal } from "@/components/public/scroll-reveal";
+import { UpgradeUpiModal } from "@/components/billing/upgrade-upi-modal";
 import { cn } from "@/lib/utils";
 
 type BillingCycle = "monthly" | "yearly";
@@ -25,26 +26,26 @@ interface PricingInteractiveProps {
 const COMPARISON_ROWS = [
   {
     feature: "Subject Workspaces & File Uploads",
-    free: "Up to 3 subjects",
+    free: "Unlimited workspaces",
     pro: "Unlimited subjects",
     squad: "Unlimited + shared hubs",
   },
   {
     feature: "AI Tutor & Step-by-Step Explanations",
-    free: "Daily allowance",
+    free: "Text tutor included",
     pro: "Unlimited priority",
     squad: "Unlimited for 5 seats",
   },
   {
     feature: "Voice Tutor (Interactive Spoken Study)",
-    free: "Preview sessions",
+    free: "2 sessions / day",
     pro: "Unlimited sessions",
     squad: "Unlimited for 5 seats",
   },
   {
     feature: "AI Summariser, Quizzes & Flashcards",
-    free: "Core generation",
-    pro: "Full exam-length packs",
+    free: "5 AI generations / day",
+    pro: "Unlimited exam packs",
     squad: "Shared decks & quizzes",
   },
   {
@@ -66,6 +67,9 @@ export function PricingInteractive({
   billingConfigured,
 }: PricingInteractiveProps) {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
+
+  const [upiModalOpen, setUpiModalOpen] = useState(false);
+  const [upiPlanId, setUpiPlanId] = useState<"pro" | "squad">("pro");
 
   const proPrice =
     proPriceOverride || (cycle === "monthly" ? "$9" : "$7");
@@ -92,10 +96,10 @@ export function PricingInteractive({
         "border border-emerald-500/35 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400",
       featured: false,
       highlights: [
-        "3 Subject Workspaces with notes & uploads",
-        "AI Tutor chat for concept explanations",
-        "Quiz & flashcard generation from notes",
-        "Study planner, calendar & streak tracking",
+        "Unlimited Workspaces, saved notes, decks & quizzes",
+        "5 AI generations/day (summaries, quizzes, decks, maps)",
+        "2 spoken Voice Tutor sessions/day + AI text tutor",
+        "Study planner, calendar & daily streak tracking",
         "Private account with secure authentication",
       ],
     },
@@ -293,16 +297,34 @@ export function PricingInteractive({
                 </div>
 
                 <div className="mt-8 pt-2">
-                  <Link
-                    href={tier.ctaHref}
-                    className={cn(
-                      "inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition",
-                      tier.ctaClass
-                    )}
-                  >
-                    {tier.ctaLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                  {tier.id === "free" ? (
+                    <Link
+                      href={tier.ctaHref}
+                      className={cn(
+                        "inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition",
+                        tier.ctaClass
+                      )}
+                    >
+                      {tier.ctaLabel}
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`pricing-upgrade-${tier.id}`}
+                      onClick={() => {
+                        setUpiPlanId(tier.id === "squad" ? "squad" : "pro");
+                        setUpiModalOpen(true);
+                      }}
+                      className={cn(
+                        "inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition",
+                        tier.ctaClass
+                      )}
+                    >
+                      {tier.ctaLabel} via UPI
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </article>
             </ScrollReveal>
@@ -452,6 +474,13 @@ export function PricingInteractive({
           </Link>
         </div>
       </ScrollReveal>
+
+      <UpgradeUpiModal
+        open={upiModalOpen}
+        onClose={() => setUpiModalOpen(false)}
+        initialPlanId={upiPlanId}
+        initialCycle={cycle === "yearly" ? "annual" : "monthly"}
+      />
     </div>
   );
 }

@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Activity as ActivityIcon,
+  ArrowUpRight,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Download,
   FileText,
   Layers,
   Search,
@@ -16,6 +19,7 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { progressApi } from "@/lib/api";
 
@@ -41,6 +45,47 @@ function classifyActivity(item: ActivityItem): Exclude<ActivityCategory, "all"> 
     return "notes";
   }
   return "other";
+}
+
+function resolveActivityDestination(item: ActivityItem): { href: string; label: string } {
+  const cat = classifyActivity(item);
+  switch (cat) {
+    case "quizzes":
+      return { href: "/quizzes", label: "Quizzes" };
+    case "flashcards":
+      return { href: "/flashcards", label: "Flashcards" };
+    case "planner":
+      return { href: "/planner", label: "Planner" };
+    case "notes":
+      return { href: "/workspace", label: "Workspaces" };
+    default:
+      return { href: "/dashboard", label: "Dashboard" };
+  }
+}
+
+function exportActivitiesCsv(rows: ActivityItem[]): void {
+  if (typeof window === "undefined" || rows.length === 0) return;
+  const escape = (val: string) => `"${(val || "").replace(/"/g, '""')}"`;
+  const lines = [
+    ["Category", "Action", "Subject", "Timestamp"].join(","),
+    ...rows.map((item) =>
+      [
+        escape(classifyActivity(item)),
+        escape(item.action),
+        escape(item.subject),
+        escape(item.time),
+      ].join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `studyweb-activity-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 function ActivityCategoryIcon({ item }: { item: ActivityItem }) {
@@ -92,10 +137,6 @@ export default function ActivityPage() {
   }, [search, category]);
 
   async function clearAll() {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
-    }
     setClearing(true);
     setError("");
     try {
@@ -189,40 +230,31 @@ export default function ActivityPage() {
                     className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-9 sm:pl-8 sm:text-xs"
                   />
                 </div>
-                {confirmClear ? (
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      className="h-11 flex-1 sm:h-8 sm:flex-none"
-                      disabled={clearing}
-                      onClick={() => void clearAll()}
-                    >
-                      {clearing ? "Clearing…" : "Confirm"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-11 flex-1 sm:h-8 sm:flex-none"
-                      onClick={() => setConfirmClear(false)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    data-testid="activity-export-csv"
+                    className="h-11 w-full gap-1.5 sm:h-8 sm:w-auto"
+                    disabled={filteredItems.length === 0}
+                    onClick={() => exportActivitiesCsv(filteredItems)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export CSV
+                  </Button>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
+                    data-testid="activity-clear-btn"
                     className="h-11 w-full sm:h-8 sm:w-auto"
                     disabled={clearing || items.length === 0}
-                    onClick={() => void clearAll()}
+                    onClick={() => setConfirmClear(true)}
                   >
                     Clear all
                   </Button>
-                )}
+                </div>
               </div>
             </div>
           </div>
@@ -242,29 +274,43 @@ export default function ActivityPage() {
           ) : (
             <>
               <ul className="divide-y divide-[var(--panel-divider)]">
-                {pageItems.map((item) => (
-                  <li
-                    key={item.id || `${item.action}-${item.time}`}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
-                        <ActivityCategoryIcon item={item} />
+                {pageItems.map((item) => {
+                  const dest = resolveActivityDestination(item);
+                  return (
+                    <li
+                      key={item.id || `${item.action}-${item.time}`}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+                          <ActivityCategoryIcon item={item} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 break-words text-sm font-medium text-foreground sm:truncate">
+                            {item.action}
+                          </p>
+                          <p className="line-clamp-2 break-words text-xs text-muted sm:truncate">
+                            {item.subject}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 break-words text-sm font-medium text-foreground sm:truncate">
-                          {item.action}
-                        </p>
-                        <p className="line-clamp-2 break-words text-xs text-muted sm:truncate">
-                          {item.subject}
-                        </p>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span className="font-mono text-xs tabular-nums text-muted">
+                          {timeAgo(item.time)}
+                        </span>
+                        <Link
+                          href={dest.href}
+                          prefetch={false}
+                          title={`Open ${dest.label}`}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-[11px] font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                        >
+                          <span className="hidden sm:inline">{dest.label}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
                       </div>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
-                      {timeAgo(item.time)}
-                    </span>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
 
               {filteredItems.length > PAGE_SIZE ? (
@@ -296,6 +342,20 @@ export default function ActivityPage() {
           )}
         </GlassCard>
       </div>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear all study activity?"
+        description="This removes every entry from your recent study history timeline across quizzes, flashcards, notes, and planner tasks."
+        confirmLabel={clearing ? "Clearing…" : "Clear history"}
+        cancelLabel="Cancel"
+        destructive
+        confirming={clearing}
+        onConfirm={() => void clearAll()}
+        onCancel={() => {
+          if (!clearing) setConfirmClear(false);
+        }}
+      />
     </PageShell>
   );
 }
