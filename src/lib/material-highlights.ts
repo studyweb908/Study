@@ -30,6 +30,11 @@ export function sanitizeHighlights(raw: unknown): WorkspaceMaterialHighlight[] {
     const id = rawId && !seenIds.has(rawId) ? rawId : `hl-${out.length + 1}-${Date.now()}`;
     seenIds.add(id);
     const note = typeof obj.note === "string" ? obj.note.trim().slice(0, 1000) : "";
+    const needsReview = Boolean(obj.needsReview);
+    const timestampLabel =
+      typeof obj.timestampLabel === "string" && obj.timestampLabel.trim()
+        ? obj.timestampLabel.trim().slice(0, 24)
+        : undefined;
     const createdAt =
       typeof obj.createdAt === "string" && obj.createdAt.trim()
         ? obj.createdAt
@@ -39,6 +44,8 @@ export function sanitizeHighlights(raw: unknown): WorkspaceMaterialHighlight[] {
       quote,
       color: sanitizeHighlightColor(obj.color),
       note,
+      ...(needsReview ? { needsReview: true } : {}),
+      ...(timestampLabel ? { timestampLabel } : {}),
       createdAt,
     });
     if (out.length >= 100) break;

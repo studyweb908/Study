@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Bot,
   CheckCircle2,
+  Columns2,
   FolderKanban,
   Layers,
   Loader2,
@@ -125,6 +126,17 @@ export function WeakTopicsPractice({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {(topWeak[0]?.workspaceId || preferredWorkspace?.id) ? (
+            <Link
+              href={`/workspace/${topWeak[0]?.workspaceId || preferredWorkspace?.id}?tab=study-desk`}
+              prefetch={false}
+              data-testid="dashboard-study-desk-pill"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
+            >
+              <Columns2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+              Study Desk
+            </Link>
+          ) : null}
           <Link
             href="/flashcards?mode=due"
             prefetch={false}

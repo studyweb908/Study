@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
+  BookOpen,
   CalendarClock,
   FileText,
   GitBranch,
@@ -22,6 +23,7 @@ import type {
 
 const RESOURCE_ICON: Record<WorkspaceResourceSection, typeof FileText> = {
   overview: History,
+  "study-desk": BookOpen,
   notes: FileText,
   summaries: Sparkles,
   quizzes: HelpCircle,
@@ -34,6 +36,7 @@ const RESOURCE_ICON: Record<WorkspaceResourceSection, typeof FileText> = {
 
 const FILTER_OPTIONS: { value: "all" | WorkspaceResourceSection; label: string }[] = [
   { value: "all", label: "All Activity" },
+  { value: "study-desk", label: "Study Desk" },
   { value: "notes", label: "Notes & Materials" },
   { value: "summaries", label: "Summaries" },
   { value: "quizzes", label: "Quizzes" },

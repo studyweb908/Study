@@ -159,6 +159,8 @@ export type WorkspaceMaterialHighlight = {
   quote: string;
   color: WorkspaceHighlightColor;
   note: string;
+  needsReview?: boolean;
+  timestampLabel?: string;
   createdAt: string;
 };
 
@@ -296,6 +298,7 @@ export type WorkspaceMindMapRecord = {
 
 export type WorkspaceResourceSection =
   | "overview"
+  | "study-desk"
   | "notes"
   | "summaries"
   | "quizzes"

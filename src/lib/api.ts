@@ -1386,6 +1386,53 @@ export const workspacesApi = {
     api<{ success: boolean }>(`/workspaces/${workspaceId}/notes/${noteId}`, {
       method: "DELETE",
     }),
+  processLecture: (
+    workspaceId: string,
+    body: {
+      audio?: Blob | File | null;
+      title?: string;
+      transcript?: string;
+      durationSeconds?: number;
+      generateAiNotes?: boolean;
+    }
+  ) => {
+    const form = new FormData();
+    if (body.audio) {
+      const mime = (body.audio.type || "audio/webm").split(";")[0] || "audio/webm";
+      const ext = mime.includes("wav")
+        ? "wav"
+        : mime.includes("mp4") || mime.includes("m4a")
+          ? "m4a"
+          : mime.includes("ogg")
+            ? "ogg"
+            : mime.includes("mpeg") || mime.includes("mp3")
+              ? "mp3"
+              : "webm";
+      form.append(
+        "audio",
+        body.audio instanceof File ? body.audio : new Blob([body.audio], { type: mime }),
+        `lecture-recording.${ext}`
+      );
+    }
+    if (body.title) form.append("title", body.title);
+    if (body.transcript) form.append("transcript", body.transcript);
+    if (typeof body.durationSeconds === "number") {
+      form.append("durationSeconds", String(Math.max(0, Math.round(body.durationSeconds))));
+    }
+    form.append("generateAiNotes", body.generateAiNotes === false ? "false" : "true");
+    return api<{
+      success: boolean;
+      audioNote: WorkspaceNoteRecord | null;
+      lectureNote: WorkspaceNoteRecord | null;
+      transcript: string;
+      aiGenerated: boolean;
+      usage?: PlanUsageSummary;
+      aiNotice?: string;
+    }>(`/workspaces/${workspaceId}/lectures/process`, {
+      method: "POST",
+      body: form,
+    });
+  },
 
   // Summaries
   generateSummary: (

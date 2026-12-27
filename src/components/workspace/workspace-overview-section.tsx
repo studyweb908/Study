@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Columns2,
   Eye,
   FileText,
   FileUp,
@@ -29,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import { LectureRecorderPanel } from "@/components/workspace/lecture-recorder-panel";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
 import { WorkspaceMaterialViewerModal } from "@/components/workspace/workspace-material-viewer-modal";
 import { MaterialPreviewThumbnail } from "@/components/workspace/material-media-preview";
@@ -49,7 +51,7 @@ import { cn } from "@/lib/utils";
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
 
-type MaterialInputTab = "file" | "url" | "paste";
+type MaterialInputTab = "file" | "url" | "paste" | "record";
 
 export function WorkspaceOverviewSection({
   data,
@@ -534,6 +536,7 @@ export function WorkspaceOverviewSection({
               { value: "file", label: "Upload File" },
               { value: "url", label: "Paste URL" },
               { value: "paste", label: "Paste Notes" },
+              { value: "record", label: "Record Lecture" },
             ]}
           />
         </div>
@@ -631,6 +634,21 @@ export function WorkspaceOverviewSection({
                 </Button>
               </div>
             </motion.form>
+          ) : inputTab === "record" ? (
+            <motion.div
+              key="record"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <LectureRecorderPanel
+                workspaceId={workspace.id}
+                onSaved={async () => {
+                  await onWorkspaceMutated();
+                }}
+              />
+            </motion.div>
           ) : (
             <motion.form
               key="paste"
@@ -1202,6 +1220,17 @@ export function WorkspaceOverviewSection({
                       >
                         <Eye className="h-3.5 w-3.5 text-[var(--primary)]" />
                         View &amp; Highlight
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid={`open-study-desk-${note.id}`}
+                        onClick={() => onNavigate("study-desk", note.id)}
+                        className="h-10 flex-1 gap-1.5 px-2.5 text-xs sm:h-8 sm:flex-none"
+                      >
+                        <Columns2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                        Study Desk
                       </Button>
                       <Button
                         type="button"

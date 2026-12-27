@@ -22,6 +22,7 @@ import {
   type PlanUsageSummary,
   type QuotaKind,
 } from "@/lib/plan-usage";
+import { buildLectureNoteMarkdown } from "@/lib/study-desk";
 import {
   analyzeMediaMaterialWithAi,
   analyzeYouTubeVideoWithAi,
@@ -3761,6 +3762,328 @@ Return JSON: {"name": string, "cards": [{"question": string, "answer": string, "
         await saveEnvelope(db, user, envelope);
         return NextResponse.json({ success: true });
       }
+    }
+
+    // ------------------------------------------------------------------
+    // SECTION: AUDIO LECTURE RECORDER (/api/workspaces/:id/lectures/process)
+    // ------------------------------------------------------------------
+    if (section === "lectures" && itemId === "process" && method === "POST") {
+      const form = await req.formData().catch(() => null);
+      if (!form) {
+        return NextResponse.json(
+          { success: false, message: "Invalid lecture upload payload." },
+          { status: 400 }
+        );
+      }
+
+      const audio = form.get("audio");
+      const customTitle = String(form.get("title") || "").trim().slice(0, 140);
+      const clientTranscript = String(form.get("transcript") || "").trim().slice(0, 60_000);
+      const rawDuration = Number(form.get("durationSeconds") || 0);
+      const durationSeconds =
+        Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 0;
+      const generateAiNotes = String(form.get("generateAiNotes") || "true") !== "false";
+
+      const hasAudio = audio instanceof File && audio.size > 0;
+      if (!hasAudio && clientTranscript.length < 10) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Record audio or capture a transcript before saving the lecture.",
+          },
+          { status: 400 }
+        );
+      }
+      if (hasAudio && audio.size > MAX_UPLOAD_BYTES) {
+        return NextResponse.json(
+          { success: false, message: "Audio recording exceeds the 15 MB limit." },
+          { status: 400 }
+        );
+      }
+
+      if (generateAiNotes) {
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
+      }
+
+      const now = new Date().toISOString();
+      const baseTitle =
+        customTitle ||
+        `Lecture Recording (${new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })})`;
+
+      let audioBuffer: Buffer | undefined;
+      let audioMime = "audio/webm";
+      let audioFileName = "lecture-recording.webm";
+      let serverTranscript = "";
+
+      if (hasAudio) {
+        audioBuffer = Buffer.from(await audio.arrayBuffer());
+        audioMime = inferAudioMimeType(audio.type, audio.name) || audio.type || "audio/webm";
+        audioFileName = audio.name || "lecture-recording.webm";
+        if (isStudyAiConfigured()) {
+          try {
+            serverTranscript = (
+              await transcribeAudioWithAi({
+                buffer: audioBuffer,
+                mimeType: audioMime,
+                fileName: audioFileName,
+              })
+            ).trim();
+          } catch {
+            serverTranscript = "";
+          }
+        }
+      }
+
+      const finalTranscript =
+        serverTranscript.length >= clientTranscript.length
+          ? serverTranscript
+          : clientTranscript;
+
+      let audioNote: WorkspaceNoteRecord | null = null;
+      if (hasAudio && audioBuffer) {
+        const createdAudio = await db.createNote({
+          userId: user.id,
+          title: baseTitle,
+          fileType: mapFileType(audioMime, audioFileName),
+          fileUrl: "#",
+          pageCount: 1,
+          extractedText:
+            finalTranscript ||
+            `Recorded audio lecture "${baseTitle}". Listen directly inside Study Desk and add notes or exam timestamps.`,
+        });
+        const storedMedia = await persistUploadedMediaAsset({
+          workspaceId: workspace.id,
+          userId: user.id,
+          noteId: createdAudio._id,
+          fileName: audioFileName,
+          mimeType: audioMime,
+          mediaKind: "audio",
+          buffer: audioBuffer,
+        });
+        if (storedMedia.fileUrl !== "#") {
+          await db.updateNote(createdAudio._id, user.id, { fileUrl: storedMedia.fileUrl }).catch(() => {});
+        }
+        envelope.noteMeta[createdAudio._id] = {
+          workspaceId: workspace.id,
+          isRichNote: false,
+          pinned: false,
+          favorite: false,
+          tags: ["Audio", "Lecture"],
+          mimeType: storedMedia.mimeType,
+          updatedAt: now,
+        };
+        audioNote = {
+          id: createdAudio._id,
+          workspaceId: workspace.id,
+          title: createdAudio.title,
+          content: createdAudio.extractedText || "",
+          fileType: createdAudio.fileType,
+          fileUrl: storedMedia.fileUrl,
+          pageCount: createdAudio.pageCount,
+          isRichNote: false,
+          pinned: false,
+          favorite: false,
+          tags: ["Audio", "Lecture"],
+          mimeType: storedMedia.mimeType,
+          highlights: [],
+          createdAt: createdAudio.createdAt,
+          updatedAt: now,
+        };
+      }
+
+      let lectureNote: WorkspaceNoteRecord | null = null;
+      let aiGenerated = false;
+      let aiNotice: string | undefined;
+      let updatedUsage = getUserQuotaUsage(user);
+
+      if (generateAiNotes) {
+        if (finalTranscript.length < 15) {
+          aiNotice =
+            "Recording saved! Not enough speech text was detected to build AI lecture notes—add key points manually in Study Desk.";
+        } else if (!isStudyAiConfigured()) {
+          aiNotice =
+            "Recording and transcript saved! Server AI key is not configured, so structured notes were saved as a clean transcript note.";
+          const fallbackMd = buildLectureNoteMarkdown({
+            title: `${baseTitle} — Notes`,
+            transcript: finalTranscript,
+            durationSeconds,
+          });
+          const createdDoc = await db.createNote({
+            userId: user.id,
+            title: `${baseTitle} — Notes`,
+            fileType: "Note",
+            fileUrl: "#",
+            pageCount: Math.max(1, Math.ceil(fallbackMd.length / 2000)),
+            extractedText: fallbackMd,
+          });
+          envelope.noteMeta[createdDoc._id] = {
+            workspaceId: workspace.id,
+            isRichNote: true,
+            pinned: false,
+            favorite: false,
+            tags: ["Lecture Notes"],
+            updatedAt: now,
+          };
+          lectureNote = {
+            id: createdDoc._id,
+            workspaceId: workspace.id,
+            title: createdDoc.title,
+            content: fallbackMd,
+            fileType: "Note",
+            fileUrl: "#",
+            pageCount: createdDoc.pageCount,
+            isRichNote: true,
+            pinned: false,
+            favorite: false,
+            tags: ["Lecture Notes"],
+            highlights: [],
+            createdAt: createdDoc.createdAt,
+            updatedAt: now,
+          };
+        } else {
+          try {
+            const ai = await callWorkspaceAiJson<{
+              title?: string;
+              overview?: string;
+              structuredNotes?: string;
+              keyTerms?: { term: string; meaning: string }[];
+              weakCheckpoints?: string[];
+            }>(
+              `You are StudyWeb's academic lecture note-taker. Transform the classroom lecture transcript into clean, exam-focused study notes.
+Return ONLY valid JSON:
+{
+  "title": "Concise descriptive lecture note title",
+  "overview": "2-3 sentence synthesis of the lecture",
+  "structuredNotes": "Clean Markdown sections & bullets covering key mechanisms, examples, and formulas from the transcript",
+  "keyTerms": [{"term": "Important term", "meaning": "Exam-ready definition"}],
+  "weakCheckpoints": ["2 to 4 self-test questions checking tricky concepts students commonly miss"]
+}`,
+              `Workspace: ${workspace.name}\nLecture Title: ${baseTitle}\nTranscript:\n${finalTranscript.slice(0, 18_000)}`
+            );
+
+            const noteTitle = (ai.title?.trim() || `${baseTitle} — Study Notes`).slice(0, 160);
+            const md = buildLectureNoteMarkdown({
+              title: noteTitle,
+              overview: ai.overview,
+              structuredNotes: ai.structuredNotes,
+              keyTerms: Array.isArray(ai.keyTerms) ? ai.keyTerms : [],
+              weakCheckpoints: Array.isArray(ai.weakCheckpoints) ? ai.weakCheckpoints : [],
+              transcript: finalTranscript,
+              durationSeconds,
+            });
+            const createdDoc = await db.createNote({
+              userId: user.id,
+              title: noteTitle,
+              fileType: "Note",
+              fileUrl: "#",
+              pageCount: Math.max(1, Math.ceil(md.length / 2000)),
+              extractedText: md,
+            });
+            envelope.noteMeta[createdDoc._id] = {
+              workspaceId: workspace.id,
+              isRichNote: true,
+              pinned: false,
+              favorite: false,
+              tags: ["Lecture Notes", "Exam Focus"],
+              updatedAt: now,
+            };
+            lectureNote = {
+              id: createdDoc._id,
+              workspaceId: workspace.id,
+              title: createdDoc.title,
+              content: md,
+              fileType: "Note",
+              fileUrl: "#",
+              pageCount: createdDoc.pageCount,
+              isRichNote: true,
+              pinned: false,
+              favorite: false,
+              tags: ["Lecture Notes", "Exam Focus"],
+              highlights: [],
+              createdAt: createdDoc.createdAt,
+              updatedAt: now,
+            };
+            aiGenerated = true;
+          } catch {
+            aiNotice =
+              "Recording saved! AI structuring had a hiccup, so your transcript was preserved as a note.";
+          }
+        }
+      } else if (!audioNote && finalTranscript) {
+        const md = buildLectureNoteMarkdown({
+          title: `${baseTitle} — Transcript`,
+          transcript: finalTranscript,
+          durationSeconds,
+        });
+        const createdDoc = await db.createNote({
+          userId: user.id,
+          title: `${baseTitle} — Transcript`,
+          fileType: "Note",
+          fileUrl: "#",
+          pageCount: Math.max(1, Math.ceil(md.length / 2000)),
+          extractedText: md,
+        });
+        envelope.noteMeta[createdDoc._id] = {
+          workspaceId: workspace.id,
+          isRichNote: true,
+          pinned: false,
+          favorite: false,
+          tags: ["Lecture Transcript"],
+          updatedAt: now,
+        };
+        lectureNote = {
+          id: createdDoc._id,
+          workspaceId: workspace.id,
+          title: createdDoc.title,
+          content: md,
+          fileType: "Note",
+          fileUrl: "#",
+          pageCount: createdDoc.pageCount,
+          isRichNote: true,
+          pinned: false,
+          favorite: false,
+          tags: ["Lecture Transcript"],
+          highlights: [],
+          createdAt: createdDoc.createdAt,
+          updatedAt: now,
+        };
+      }
+
+      pushHistory(envelope, {
+        workspaceId: workspace.id,
+        activityType: "material_uploaded",
+        title: lectureNote?.title || audioNote?.title || baseTitle,
+        action: aiGenerated ? "Lecture recorded & AI notes created" : "Lecture recording saved",
+        resourceType: "study-desk",
+        resourceId: lectureNote?.id || audioNote?.id,
+      });
+      await saveEnvelope(db, user, envelope);
+      if (aiGenerated) {
+        updatedUsage = await recordQuotaUsage(db, user, "ai");
+      }
+      await safeAddActivity(
+        db,
+        user.id,
+        aiGenerated ? "Created AI lecture notes" : "Recorded lecture",
+        `${workspace.name}: ${lectureNote?.title || audioNote?.title || baseTitle}`
+      );
+
+      return NextResponse.json(
+        {
+          success: true,
+          audioNote,
+          lectureNote,
+          transcript: finalTranscript,
+          aiGenerated,
+          usage: updatedUsage,
+          ...(aiNotice ? { aiNotice } : {}),
+        },
+        { status: 201 }
+      );
     }
 
     // ------------------------------------------------------------------

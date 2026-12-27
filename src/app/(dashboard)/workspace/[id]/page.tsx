@@ -8,6 +8,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  Columns2,
   Download,
   Edit3,
   GitBranch,
@@ -25,6 +26,7 @@ import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
+import { WorkspaceStudyDesk } from "@/components/workspace/workspace-study-desk";
 import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
 import { WorkspaceQuizzesSection } from "@/components/workspace/workspace-quizzes-section";
 import { WorkspaceFlashcardsSection } from "@/components/workspace/workspace-flashcards-section";
@@ -46,6 +48,7 @@ const PRIMARY_TABS: {
   icon: typeof LayoutGrid;
 }[] = [
   { value: "overview", label: "Workspace", icon: LayoutGrid },
+  { value: "study-desk", label: "Study Desk", icon: Columns2 },
   { value: "summaries", label: "Summaries", icon: BookOpen },
   { value: "quizzes", label: "Quizzes", icon: HelpCircle },
   { value: "flashcards", label: "Flashcards", icon: Layers },
@@ -57,6 +60,7 @@ const PRIMARY_TABS: {
 
 const VALID_TAB_VALUES = new Set<WorkspaceResourceSection>([
   "overview",
+  "study-desk",
   "notes",
   "summaries",
   "quizzes",
@@ -167,6 +171,9 @@ function WorkspaceDetailContent({ id }: { id: string }) {
     (next: WorkspaceResourceSection, resourceId?: string) => {
       const resolved: WorkspaceResourceSection = next === "notes" ? "overview" : next;
       setActiveTab(resolved);
+      if (resolved === "study-desk") {
+        setUrlMaterialId(resourceId);
+      }
       setSelectedResourceId(resourceId);
     },
     []
@@ -359,6 +366,17 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                   initialMaterialId={urlMaterialId}
                   onClearInitialMaterial={clearInitialMaterial}
                   onNavigate={switchTab}
+                  onWorkspaceMutated={loadWorkspace}
+                />
+              ) : null}
+
+              {activeTab === "study-desk" ? (
+                <WorkspaceStudyDesk
+                  workspaceId={data.workspace.id}
+                  workspaceName={data.workspace.name}
+                  notes={data.notes}
+                  initialMaterialId={urlMaterialId}
+                  onClearInitialMaterial={clearInitialMaterial}
                   onWorkspaceMutated={loadWorkspace}
                 />
               ) : null}
