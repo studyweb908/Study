@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { PageShell } from "@/components/layout/page-shell";
+import { TopBar } from "@/components/layout/top-bar";
 import { GroupDashboard } from "@/components/groups/group-dashboard";
 
 export default function GroupDetailPage() {
@@ -15,14 +16,22 @@ export default function GroupDetailPage() {
       inset
       scrollBody
       header={
-        <Link
-          href="/groups"
-          prefetch={false}
-          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-          All study groups
-        </Link>
+        <TopBar
+          title="Study Room"
+          subtitle="Live group sprint timer, cohort quiz challenges, and shared notes"
+          action={
+            <Link
+              href="/groups"
+              prefetch={false}
+              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>
+                <span className="hidden sm:inline">All </span>groups
+              </span>
+            </Link>
+          }
+        />
       }
     >
       <GroupDashboard groupId={id} />

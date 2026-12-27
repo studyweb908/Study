@@ -69,7 +69,10 @@ import {
   normalizeAiQuizQuestions,
   transcribeAudioWithAi,
 } from "@/lib/server-ai";
-import { gradeQuizAnswer } from "@/lib/study-validation";
+import {
+  gradeQuizAnswer,
+  type RawAiQuizQuestion,
+} from "@/lib/study-validation";
 import { computeWeakTopics, deriveTargetPracticeDifficulty } from "@/lib/weak-topics";
 import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
@@ -88,6 +91,24 @@ import {
   extractRelevantWorkspaceSources,
   sanitizeChatHistory,
 } from "@/lib/ai-tutor";
+import {
+  applyLiveSessionAction,
+  computeGroupIsActive,
+  createDefaultLiveSession,
+  getQuickChallengeTemplates,
+  normalizeGroupLiveSession,
+  prunePresenceList,
+  rankChallengeSubmissions,
+  stripChallengeAnswerKeys,
+  upsertPresenceEntry,
+  type GroupChallengeQuestion,
+  type GroupChallengeSubmission,
+  type GroupLiveSessionMode,
+  type GroupPresenceStatus,
+  type GroupQuizChallenge,
+  type GroupSessionAction,
+} from "@/lib/group-room";
+import { publishGroupRoomEvent, subscribeToGroupRoom } from "@/lib/group-room-bus";
 import type {
   ApiUser,
   FlashcardSetRecord,
@@ -98,7 +119,6 @@ import type {
   PlannerTaskRecord,
   ProgressPayload,
   PushSubscriptionPayload,
-  QuizRecord,
   StudyGroupRecord,
   StudySummary,
 } from "@/lib/api";
@@ -513,6 +533,9 @@ const memoryDb: DbAdapter = {
           createdAt: now,
         },
       ],
+      liveSession: createDefaultLiveSession(),
+      presence: [],
+      challenges: [],
       createdAt: now,
       updatedAt: now,
     };
@@ -600,7 +623,9 @@ async function safeAddActivity(
 async function resolveUser(req: NextRequest, db: DbAdapter): Promise<DbUser | null> {
   const auth = req.headers.get("authorization") || "";
   const match = auth.match(/^Bearer\s+(.+)$/i);
-  const token = match ? match[1].trim() : "";
+  const queryToken =
+    req.method === "GET" ? req.nextUrl.searchParams.get("token")?.trim() || "" : "";
+  const token = (match ? match[1].trim() : "") || queryToken;
   if (!token) return null;
   const payload = verifyJwt(token);
   if (!payload?.id) return null;
@@ -638,6 +663,37 @@ function checkIpRateLimit(
 
 
 
+function isGroupMember(group: DbGroupRow, userId: string): boolean {
+  return (
+    group.createdBy === userId ||
+    group.memberRoles.some((m) => m.userId === userId)
+  );
+}
+
+function sanitizeClientFiles(
+  groupId: string,
+  files: DbGroupRow["files"]
+): GroupDetail["files"] {
+  return (files || []).map((f) => {
+    const fileId = f._id || f.name;
+    const downloadUrl =
+      f.contentBase64 || f.contentPreview
+        ? `/api/groups/${groupId}/files/${encodeURIComponent(fileId)}/download`
+        : f.url || "";
+    return {
+      _id: f._id,
+      name: f.name,
+      fileType: f.fileType,
+      mimeType: f.mimeType,
+      size: f.size,
+      url: downloadUrl,
+      contentPreview: f.contentPreview,
+      uploaderName: f.uploaderName,
+      createdAt: f.createdAt,
+    };
+  });
+}
+
 function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): GroupDetail {
   const members = group.memberRoles.map((m) => {
     const u = membersMap.get(m.userId);
@@ -653,6 +709,9 @@ function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): G
   const tasksDone = group.tasks.filter((t) => t.status === "Done").length;
   const tasksTotal = group.tasks.length;
   const progress = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0;
+  const liveSession = normalizeGroupLiveSession(group.liveSession);
+  const presence = prunePresenceList(group.presence);
+  const challenges = (group.challenges || []).map((c) => stripChallengeAnswerKeys(c));
 
   return {
     _id: group._id,
@@ -660,22 +719,35 @@ function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): G
     description: group.description,
     inviteCode: group.inviteCode,
     createdBy: group.createdBy,
+    isActive: computeGroupIsActive({
+      updatedAt: group.updatedAt,
+      tasks: group.tasks,
+      messages: group.messages,
+      presence,
+      liveSession,
+      challenges: group.challenges,
+    }),
+    serverNow: Date.now(),
     members,
     stats: {
       members: members.length,
       files: group.files.length,
       tasksDone,
       tasksTotal,
-      quizzes: group.quizScores.length,
+      quizzes: group.quizScores.length + challenges.reduce((s, c) => s + c.submissions.length, 0),
+      activeChallenges: challenges.length,
       progress,
     },
     messages: group.messages,
     announcements: group.announcements,
-    files: group.files,
+    files: sanitizeClientFiles(group._id, group.files),
     tasks: group.tasks,
     plannerItems: group.plannerItems,
     activities: group.activities,
     leaderboard: group.quizScores,
+    liveSession,
+    presence,
+    challenges,
     updatedAt: group.updatedAt,
     createdAt: group.createdAt,
   };
@@ -692,13 +764,13 @@ function sameDay(a: Date, b: Date): boolean {
 async function handleRequest(
   req: NextRequest,
   context: { params: Promise<{ path?: string[] }> }
-): Promise<NextResponse> {
+): Promise<Response> {
   try {
     const { path: segments = [] } = await context.params;
     const method = req.method;
     const db = getDb();
     ensureBackgroundReminderScheduler(db);
-    const [resource, id, sub, subId] = segments;
+    const [resource, id, sub, subId, extra] = segments;
 
     // ------------------------------------------------------------------
     // AUTH ROUTES
@@ -3186,10 +3258,14 @@ Rules:
     if (resource === "groups") {
       if (!id && method === "GET") {
         const rows = await db.listGroupsForUser(user.id);
+        const nowMs = Date.now();
         const groups: StudyGroupRecord[] = rows.map((g) => {
           const tasksDone = g.tasks.filter((t) => t.status === "Done").length;
           const tasksTotal = g.tasks.length;
           const role = g.memberRoles.find((m) => m.userId === user.id)?.role || "member";
+          const liveSession = normalizeGroupLiveSession(g.liveSession);
+          const presence = prunePresenceList(g.presence, nowMs);
+          const challenges = g.challenges || [];
           return {
             _id: g._id,
             name: g.name,
@@ -3201,7 +3277,20 @@ Rules:
             files: g.files.length,
             tasksDone,
             tasksTotal,
-            isActive: true,
+            isActive: computeGroupIsActive(
+              {
+                updatedAt: g.updatedAt,
+                tasks: g.tasks,
+                messages: g.messages,
+                presence,
+                liveSession,
+                challenges,
+              },
+              nowMs
+            ),
+            onlineCount: presence.length,
+            activeChallengeCount: challenges.length,
+            sessionStatus: liveSession.status,
             updatedAt: g.updatedAt,
           };
         });
@@ -3230,13 +3319,23 @@ Rules:
         const row = await db.getGroupByInviteCode(String(body.inviteCode || ""));
         if (!row) return NextResponse.json({ message: "Invalid invite code." }, { status: 404 });
         const exists = row.memberRoles.some((m) => m.userId === user.id);
+        const now = new Date().toISOString();
         const updated = exists
           ? row
           : (await db.updateGroup(row._id, {
               memberRoles: [
                 ...row.memberRoles,
-                { userId: user.id, role: "member", joinedAt: new Date().toISOString() },
+                { userId: user.id, role: "member", joinedAt: now },
               ],
+              activities: [
+                {
+                  action: "Joined group",
+                  subject: row.name,
+                  userName: user.name,
+                  createdAt: now,
+                },
+                ...row.activities,
+              ].slice(0, 60),
             })) || row;
         const users = await db.findUsersByIds(updated.memberRoles.map((m) => m.userId));
         return NextResponse.json({
@@ -3247,6 +3346,12 @@ Rules:
       if (id) {
         const row = await db.getGroupById(id);
         if (!row) return NextResponse.json({ message: "Group not found." }, { status: 404 });
+        if (!isGroupMember(row, user.id)) {
+          return NextResponse.json(
+            { message: "Join this study group before accessing room resources." },
+            { status: 403 }
+          );
+        }
 
         if (!sub && method === "GET") {
           const users = await db.findUsersByIds(row.memberRoles.map((m) => m.userId));
@@ -3260,22 +3365,213 @@ Rules:
             await db.deleteGroup(row._id);
             return NextResponse.json({ removed: "group" });
           }
+          const nextPresence = upsertPresenceEntry(row.presence, {
+            userId: user.id,
+            userName: user.name,
+            action: "leave",
+          });
           await db.updateGroup(row._id, {
             memberRoles: row.memberRoles.filter((m) => m.userId !== user.id),
+            presence: nextPresence,
+          });
+          publishGroupRoomEvent(row._id, {
+            type: "presence:updated",
+            groupId: row._id,
+            presence: nextPresence,
+            serverNow: Date.now(),
           });
           return NextResponse.json({ removed: "membership" });
+        }
+
+        if (sub === "stream" && method === "GET") {
+          const encoder = new TextEncoder();
+          let cleanup = () => {};
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const send = (payload: unknown) => {
+                try {
+                  controller.enqueue(
+                    encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+                  );
+                } catch {
+                  // Stream already closed
+                }
+              };
+
+              send({
+                type: "connected",
+                groupId: row._id,
+                serverNow: Date.now(),
+              });
+
+              const unsubscribe = subscribeToGroupRoom(row._id, (event) => {
+                send(event);
+              });
+
+              const heartbeatTimer = setInterval(() => {
+                try {
+                  controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`));
+                } catch {
+                  clearInterval(heartbeatTimer);
+                }
+              }, 20_000);
+
+              cleanup = () => {
+                clearInterval(heartbeatTimer);
+                unsubscribe();
+              };
+
+              req.signal.addEventListener("abort", () => {
+                cleanup();
+                try {
+                  controller.close();
+                } catch {
+                  // Ignore already closed stream
+                }
+              });
+            },
+            cancel() {
+              cleanup();
+            },
+          });
+
+          return new Response(stream, {
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              Connection: "keep-alive",
+              "X-Accel-Buffering": "no",
+            },
+          });
+        }
+
+        if (sub === "presence" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as {
+            status?: GroupPresenceStatus;
+            action?: "heartbeat" | "leave";
+          };
+          const action = body.action === "leave" ? "leave" : "heartbeat";
+          const nextPresence = upsertPresenceEntry(row.presence, {
+            userId: user.id,
+            userName: user.name,
+            avatar: user.avatar,
+            status: body.status || "online",
+            action,
+          });
+          await db.updateGroup(row._id, { presence: nextPresence });
+          const serverNow = Date.now();
+          publishGroupRoomEvent(row._id, {
+            type: "presence:updated",
+            groupId: row._id,
+            presence: nextPresence,
+            serverNow,
+          });
+          return NextResponse.json({ presence: nextPresence, serverNow });
+        }
+
+        if (sub === "session" && method === "POST") {
+          const body = (await req.json().catch(() => ({}))) as {
+            action?: GroupSessionAction;
+            mode?: GroupLiveSessionMode;
+            durationMinutes?: number;
+          };
+          const validActions = new Set<GroupSessionAction>([
+            "start",
+            "pause",
+            "resume",
+            "reset",
+            "switch_mode",
+            "join",
+            "leave",
+          ]);
+          const action =
+            body.action && validActions.has(body.action) ? body.action : "join";
+          const nowMs = Date.now();
+          const nextSession = applyLiveSessionAction(row.liveSession, {
+            action,
+            userId: user.id,
+            userName: user.name,
+            mode: body.mode,
+            durationMinutes: body.durationMinutes,
+            nowMs,
+          });
+
+          const nextPresenceStatus: GroupPresenceStatus =
+            nextSession.status === "running" &&
+            nextSession.participantIds.includes(user.id)
+              ? nextSession.mode === "break"
+                ? "break"
+                : "studying"
+              : "online";
+
+          const nextPresence = upsertPresenceEntry(row.presence, {
+            userId: user.id,
+            userName: user.name,
+            avatar: user.avatar,
+            status: nextPresenceStatus,
+            nowMs,
+          });
+
+          const activities =
+            action === "start" || action === "reset"
+              ? [
+                  {
+                    action:
+                      action === "start"
+                        ? `Started live ${nextSession.mode} sprint`
+                        : "Reset room focus timer",
+                    subject:
+                      action === "start"
+                        ? `${nextSession.durationMinutes} min session`
+                        : row.name,
+                    userName: user.name,
+                    createdAt: new Date(nowMs).toISOString(),
+                  },
+                  ...row.activities,
+                ].slice(0, 60)
+              : row.activities;
+
+          await db.updateGroup(row._id, {
+            liveSession: nextSession,
+            presence: nextPresence,
+            activities,
+          });
+
+          publishGroupRoomEvent(row._id, {
+            type: "session:updated",
+            groupId: row._id,
+            liveSession: nextSession,
+            serverNow: nowMs,
+          });
+          publishGroupRoomEvent(row._id, {
+            type: "presence:updated",
+            groupId: row._id,
+            presence: nextPresence,
+            serverNow: nowMs,
+          });
+
+          return NextResponse.json({
+            liveSession: nextSession,
+            presence: nextPresence,
+            serverNow: nowMs,
+          });
         }
 
         if (sub === "invite" && method === "GET") {
           return NextResponse.json({
             inviteCode: row.inviteCode,
-            inviteUrl: `${req.nextUrl.origin}/groups?join=${row.inviteCode}`,
+            inviteUrl: `${req.nextUrl.origin}/groups/join?code=${encodeURIComponent(
+              row.inviteCode
+            )}`,
           });
         }
 
         if (sub === "messages" && method === "POST") {
           const body = (await req.json().catch(() => ({}))) as { text?: string };
-          const text = String(body.text || "").trim();
+          const text = String(body.text || "").trim().slice(0, 1200);
+          if (!text) {
+            return NextResponse.json({ message: "Message text is required." }, { status: 400 });
+          }
           const messages = [
             ...row.messages,
             {
@@ -3285,22 +3581,29 @@ Rules:
               text,
               createdAt: new Date().toISOString(),
             },
-          ];
+          ].slice(-120);
           await db.updateGroup(row._id, { messages });
-          if (text) {
-            void notifyGroupMembersOnEvent(db, row, user.id, {
-              action: `New message in ${row.name}`,
-              subject: `${user.name}: ${text.slice(0, 100)}`,
-              href: "/groups",
-            }).catch(() => {});
-          }
+          publishGroupRoomEvent(row._id, {
+            type: "chat:message",
+            groupId: row._id,
+            messages,
+            serverNow: Date.now(),
+          });
+          void notifyGroupMembersOnEvent(db, row, user.id, {
+            action: `New message in ${row.name}`,
+            subject: `${user.name}: ${text.slice(0, 100)}`,
+            href: `/groups/${row._id}`,
+          }).catch(() => {});
           return NextResponse.json({ messages });
         }
 
         if (sub === "announcements" && method === "POST") {
           const body = (await req.json().catch(() => ({}))) as { title?: string; body?: string };
-          const title = String(body.title || "").trim();
-          const announcementBody = String(body.body || "").trim();
+          const title = String(body.title || "").trim().slice(0, 160);
+          const announcementBody = String(body.body || "").trim().slice(0, 1200);
+          if (!title) {
+            return NextResponse.json({ message: "Announcement title is required." }, { status: 400 });
+          }
           const announcements = [
             {
               title,
@@ -3309,38 +3612,142 @@ Rules:
               createdAt: new Date().toISOString(),
             },
             ...row.announcements,
-          ];
+          ].slice(0, 40);
           await db.updateGroup(row._id, { announcements });
-          if (title || announcementBody) {
-            void notifyGroupMembersOnEvent(db, row, user.id, {
-              action: `Announcement in ${row.name}`,
-              subject: title ? `${title}: ${announcementBody.slice(0, 80)}` : announcementBody.slice(0, 100),
-              href: "/groups",
-            }).catch(() => {});
-          }
+          publishGroupRoomEvent(row._id, {
+            type: "announcements:updated",
+            groupId: row._id,
+            announcements,
+            serverNow: Date.now(),
+          });
+          void notifyGroupMembersOnEvent(db, row, user.id, {
+            action: `Announcement in ${row.name}`,
+            subject: title ? `${title}: ${announcementBody.slice(0, 80)}` : announcementBody.slice(0, 100),
+            href: `/groups/${row._id}`,
+          }).catch(() => {});
           return NextResponse.json({ announcements });
         }
 
-        if (sub === "files" && method === "POST") {
-          const form = await req.formData();
-          const file = form.get("file");
-          if (!(file instanceof File)) {
-            return NextResponse.json({ message: "File required." }, { status: 400 });
+        if (sub === "files" && subId && extra === "download" && method === "GET") {
+          const targetId = decodeURIComponent(subId);
+          const found = row.files.find(
+            (f) => f._id === targetId || f.name === targetId
+          );
+          if (!found) {
+            return NextResponse.json({ message: "File not found." }, { status: 404 });
           }
-          const files = [
-            {
-              _id: crypto.randomUUID(),
-              name: file.name,
-              fileType: (file.name.split(".").pop() || "FILE").toUpperCase(),
-              size: file.size,
-              url: "",
-              uploaderName: user.name,
-              createdAt: new Date().toISOString(),
+          const safeName = found.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          if (found.contentBase64) {
+            const buf = Buffer.from(found.contentBase64, "base64");
+            return new Response(buf, {
+              headers: {
+                "Content-Type": found.mimeType || "application/octet-stream",
+                "Content-Disposition": `attachment; filename="${safeName}"`,
+                "Cache-Control": "private, max-age=3600",
+              },
+            });
+          }
+          const textBody =
+            found.contentPreview || `Shared note "${found.name}" by ${found.uploaderName}`;
+          return new Response(textBody, {
+            headers: {
+              "Content-Type": found.mimeType || "text/plain; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${safeName}"`,
             },
-            ...row.files,
-          ];
-          await db.updateGroup(row._id, { files });
-          return NextResponse.json({ files });
+          });
+        }
+
+        if (sub === "files" && !subId && method === "POST") {
+          const contentType = req.headers.get("content-type") || "";
+          const now = new Date().toISOString();
+          const fileId = crypto.randomUUID();
+          let nextEntry: DbGroupRow["files"][number];
+
+          if (contentType.includes("application/json")) {
+            const body = (await req.json().catch(() => ({}))) as {
+              name?: string;
+              content?: string;
+            };
+            const rawName = String(body.name || "").trim().slice(0, 120);
+            const rawContent = String(body.content || "").trim().slice(0, 50_000);
+            if (!rawName || !rawContent) {
+              return NextResponse.json(
+                { message: "Note title and content are required." },
+                { status: 400 }
+              );
+            }
+            const fileName = rawName.endsWith(".md") || rawName.endsWith(".txt")
+              ? rawName
+              : `${rawName}.md`;
+            const buf = Buffer.from(rawContent, "utf8");
+            nextEntry = {
+              _id: fileId,
+              name: fileName,
+              fileType: fileName.endsWith(".txt") ? "TXT" : "MD",
+              mimeType: "text/markdown; charset=utf-8",
+              size: buf.byteLength,
+              url: `/api/groups/${row._id}/files/${fileId}/download`,
+              contentPreview: rawContent.slice(0, 600),
+              contentBase64: buf.toString("base64"),
+              uploaderName: user.name,
+              createdAt: now,
+            };
+          } else {
+            const form = await req.formData().catch(() => null);
+            const file = form?.get("file");
+            if (!(file instanceof File)) {
+              return NextResponse.json({ message: "File required." }, { status: 400 });
+            }
+            if (file.size > 1_500_000) {
+              return NextResponse.json(
+                {
+                  message:
+                    "Group file uploads are limited to 1.5 MB. For larger files, paste key excerpts as a shared Markdown note.",
+                },
+                { status: 400 }
+              );
+            }
+            const buf = Buffer.from(await file.arrayBuffer());
+            const ext = (file.name.split(".").pop() || "FILE").toUpperCase();
+            const isTextLike =
+              file.type.startsWith("text/") ||
+              /\.(md|txt|csv|json)$/i.test(file.name);
+            nextEntry = {
+              _id: fileId,
+              name: file.name,
+              fileType: ext,
+              mimeType: file.type || "application/octet-stream",
+              size: file.size,
+              url: `/api/groups/${row._id}/files/${fileId}/download`,
+              contentPreview: isTextLike
+                ? buf.toString("utf8").slice(0, 600)
+                : undefined,
+              contentBase64: buf.toString("base64"),
+              uploaderName: user.name,
+              createdAt: now,
+            };
+          }
+
+          const updatedFiles = [nextEntry, ...row.files].slice(0, 40);
+          const activities = [
+            {
+              action: "Shared study note",
+              subject: nextEntry.name,
+              userName: user.name,
+              createdAt: now,
+            },
+            ...row.activities,
+          ].slice(0, 60);
+
+          await db.updateGroup(row._id, { files: updatedFiles, activities });
+          const sanitized = sanitizeClientFiles(row._id, updatedFiles);
+          publishGroupRoomEvent(row._id, {
+            type: "files:updated",
+            groupId: row._id,
+            files: sanitized,
+            serverNow: Date.now(),
+          });
+          return NextResponse.json({ files: sanitized });
         }
 
         if (sub === "tasks" && !subId && method === "POST") {
@@ -3350,26 +3757,65 @@ Rules:
             status?: "Pending" | "In Progress" | "Done";
             assignedTo?: string;
           };
+          const title = String(body.title || "").trim().slice(0, 180);
+          if (!title) {
+            return NextResponse.json({ message: "Task title is required." }, { status: 400 });
+          }
+          const now = new Date().toISOString();
           const tasks = [
             ...row.tasks,
             {
               _id: crypto.randomUUID(),
-              title: String(body.title || "").trim(),
-              dueDate: body.dueDate || new Date().toISOString(),
+              title,
+              dueDate: body.dueDate || "",
               status: body.status || "Pending",
               assignedTo: body.assignedTo,
             },
           ];
-          await db.updateGroup(row._id, { tasks });
+          const activities = [
+            {
+              action: "Added task",
+              subject: title,
+              userName: user.name,
+              createdAt: now,
+            },
+            ...row.activities,
+          ].slice(0, 60);
+          await db.updateGroup(row._id, { tasks, activities });
+          publishGroupRoomEvent(row._id, {
+            type: "tasks:updated",
+            groupId: row._id,
+            tasks,
+            serverNow: Date.now(),
+          });
           return NextResponse.json({ tasks });
         }
 
         if (sub === "tasks" && subId && method === "PATCH") {
           const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+          const nextStatus: "Pending" | "In Progress" | "Done" | undefined =
+            body.status === "Pending" ||
+            body.status === "In Progress" ||
+            body.status === "Done"
+              ? body.status
+              : undefined;
           const tasks = row.tasks.map((t) =>
-            t._id === subId ? { ...t, ...body } : t
+            t._id === subId
+              ? {
+                  ...t,
+                  ...(typeof body.title === "string" ? { title: body.title.trim() } : {}),
+                  ...(typeof body.dueDate === "string" ? { dueDate: body.dueDate } : {}),
+                  ...(nextStatus ? { status: nextStatus } : {}),
+                }
+              : t
           );
           await db.updateGroup(row._id, { tasks });
+          publishGroupRoomEvent(row._id, {
+            type: "tasks:updated",
+            groupId: row._id,
+            tasks,
+            serverNow: Date.now(),
+          });
           return NextResponse.json({ tasks });
         }
 
@@ -3379,16 +3825,409 @@ Rules:
             topic?: string;
             scheduledAt?: string;
           };
+          const title = String(body.title || "").trim().slice(0, 160);
+          if (!title) {
+            return NextResponse.json({ message: "Session title is required." }, { status: 400 });
+          }
           const plannerItems = [
             ...row.plannerItems,
             {
-              title: String(body.title || "").trim(),
+              title,
               topic: String(body.topic || "").trim(),
-              scheduledAt: body.scheduledAt || new Date().toISOString(),
+              scheduledAt: body.scheduledAt || "TBD",
             },
           ];
           await db.updateGroup(row._id, { plannerItems });
+          publishGroupRoomEvent(row._id, {
+            type: "planner:updated",
+            groupId: row._id,
+            plannerItems,
+            serverNow: Date.now(),
+          });
           return NextResponse.json({ plannerItems });
+        }
+
+        if (sub === "challenges") {
+          if (!subId && method === "POST") {
+            const body = (await req.json().catch(() => ({}))) as {
+              mode?: "quiz" | "template" | "custom" | "ai_topic";
+              title?: string;
+              difficulty?: "Easy" | "Medium" | "Hard";
+              sourceQuizId?: string;
+              templateId?: string;
+              topic?: string;
+              questions?: {
+                type?: string;
+                prompt?: string;
+                options?: string[];
+                answer?: string;
+                explanation?: string;
+              }[];
+            };
+
+            const now = new Date().toISOString();
+            let title = String(body.title || "").trim().slice(0, 140);
+            let difficulty: "Easy" | "Medium" | "Hard" =
+              body.difficulty === "Easy" || body.difficulty === "Hard"
+                ? body.difficulty
+                : "Medium";
+            let sourceQuizId: string | undefined;
+            let questions: GroupChallengeQuestion[] = [];
+
+            if (body.mode === "quiz" && body.sourceQuizId) {
+              const sourceQuiz = await db.getQuiz(body.sourceQuizId, user.id);
+              if (!sourceQuiz || sourceQuiz.questions.length === 0) {
+                return NextResponse.json(
+                  { message: "Selected quiz could not be found or has no questions." },
+                  { status: 404 }
+                );
+              }
+              sourceQuizId = sourceQuiz._id;
+              title = title || sourceQuiz.title;
+              difficulty =
+                sourceQuiz.difficulty === "Easy" || sourceQuiz.difficulty === "Hard"
+                  ? sourceQuiz.difficulty
+                  : "Medium";
+              questions = sourceQuiz.questions.slice(0, 15).map((q) => ({
+                id: crypto.randomUUID(),
+                type: q.type,
+                prompt: q.prompt,
+                ...(q.options?.length ? { options: q.options } : {}),
+                ...(q.matchPairs?.length ? { matchPairs: q.matchPairs } : {}),
+                answer: q.answer,
+                explanation: q.explanation || "",
+              }));
+            } else if (body.mode === "template") {
+              const templates = getQuickChallengeTemplates();
+              const tpl =
+                templates.find((t) => t.id === body.templateId) || templates[0];
+              title = title || tpl.title;
+              difficulty = tpl.difficulty;
+              questions = tpl.questions.map((q) => ({
+                id: crypto.randomUUID(),
+                type: q.type,
+                prompt: q.prompt,
+                ...(q.options?.length ? { options: q.options } : {}),
+                ...(q.matchPairs?.length ? { matchPairs: q.matchPairs } : {}),
+                answer: q.answer,
+                explanation: q.explanation || "",
+              }));
+            } else if (body.mode === "ai_topic") {
+              const topic = String(body.topic || title || "").trim().slice(0, 160);
+              if (topic.length < 3) {
+                return NextResponse.json(
+                  { message: "Enter a topic for the challenge." },
+                  { status: 400 }
+                );
+              }
+              const quotaBlocked = enforceQuotaCheck(user, "ai");
+              if (quotaBlocked) return quotaBlocked;
+              if (!isStudyAiConfigured()) {
+                return NextResponse.json(
+                  {
+                    message:
+                      "AI challenge generation requires GEMINI_API_KEY or OPENROUTER_API_KEY.",
+                  },
+                  { status: 503 }
+                );
+              }
+              const aiResult = await callStudyAiJson<{
+                questions?: RawAiQuizQuestion[];
+              }>(
+                `Create 5 crisp, high-signal ${difficulty} cohort quiz challenge questions on "${topic}". Return ONLY JSON with key "questions": array of { "type": "mcq"|"true_false", "prompt": string, "options": string[], "answer": string, "explanation": string }. Ensure MCQ answer matches one option verbatim.`,
+                `Topic: ${topic}\nStudy Group: ${row.name}`,
+                1400,
+                { thinkingLevel: "low" }
+              );
+              const normalized = normalizeAiQuizQuestions(aiResult?.questions, 5);
+              if (normalized.length === 0) {
+                return NextResponse.json(
+                  {
+                    message:
+                      getLastStudyAiError() ||
+                      "Could not generate questions right now. Try selecting a saved quiz or quick drill.",
+                  },
+                  { status: 502 }
+                );
+              }
+              await recordQuotaUsage(db, user, "ai");
+              title = title || `${topic} Challenge`;
+              questions = normalized.map((q) => ({
+                id: q.id,
+                type: q.type,
+                prompt: q.prompt,
+                ...(q.options?.length ? { options: q.options } : {}),
+                answer: q.answer,
+                explanation: q.explanation,
+              }));
+            } else {
+              const rawQuestions = Array.isArray(body.questions) ? body.questions : [];
+              questions = rawQuestions
+                .filter(
+                  (q) =>
+                    q &&
+                    typeof q.prompt === "string" &&
+                    q.prompt.trim().length >= 4 &&
+                    typeof q.answer === "string" &&
+                    q.answer.trim().length >= 1
+                )
+                .slice(0, 15)
+                .map((q) => {
+                  const cleanOpts = Array.isArray(q.options)
+                    ? q.options.map((o) => String(o).trim()).filter(Boolean)
+                    : [];
+                  const qType =
+                    q.type === "true_false"
+                      ? "true_false"
+                      : cleanOpts.length >= 2
+                        ? "mcq"
+                        : "short";
+                  return {
+                    id: crypto.randomUUID(),
+                    type: qType,
+                    prompt: q.prompt!.trim(),
+                    ...(qType === "true_false"
+                      ? { options: ["True", "False"] }
+                      : cleanOpts.length >= 2
+                        ? { options: cleanOpts }
+                        : {}),
+                    answer: q.answer!.trim(),
+                    explanation: typeof q.explanation === "string" ? q.explanation.trim() : "",
+                  };
+                });
+            }
+
+            if (questions.length === 0) {
+              return NextResponse.json(
+                { message: "Challenge must contain at least 1 valid question." },
+                { status: 400 }
+              );
+            }
+
+            const newChallenge: GroupQuizChallenge = {
+              id: crypto.randomUUID(),
+              title: title || "Cohort Quiz Challenge",
+              difficulty,
+              sourceQuizId,
+              createdByUserId: user.id,
+              createdByName: user.name,
+              createdAt: now,
+              questions,
+              submissions: [],
+            };
+
+            const nextChallenges = [newChallenge, ...(row.challenges || [])].slice(0, 20);
+            const activities = [
+              {
+                action: "Launched quiz challenge",
+                subject: newChallenge.title,
+                userName: user.name,
+                createdAt: now,
+              },
+              ...row.activities,
+            ].slice(0, 60);
+
+            await db.updateGroup(row._id, {
+              challenges: nextChallenges,
+              activities,
+            });
+
+            const safeChallenge = stripChallengeAnswerKeys(newChallenge);
+            publishGroupRoomEvent(row._id, {
+              type: "challenge:created",
+              groupId: row._id,
+              challenge: safeChallenge,
+              serverNow: Date.now(),
+            });
+
+            void notifyGroupMembersOnEvent(db, row, user.id, {
+              action: `New challenge in ${row.name}`,
+              subject: `${user.name} launched "${newChallenge.title}"`,
+              href: `/groups/${row._id}/challenge/${newChallenge.id}`,
+            }).catch(() => {});
+
+            return NextResponse.json(
+              {
+                challenge: safeChallenge,
+                challenges: nextChallenges.map(stripChallengeAnswerKeys),
+              },
+              { status: 201 }
+            );
+          }
+
+          if (subId && !extra && method === "GET") {
+            const challenge = (row.challenges || []).find((c) => c.id === subId);
+            if (!challenge) {
+              return NextResponse.json({ message: "Challenge not found." }, { status: 404 });
+            }
+            const safeChallenge = stripChallengeAnswerKeys(challenge);
+            const mySubmission =
+              safeChallenge.submissions.find((s) => s.userId === user.id) || null;
+            return NextResponse.json({
+              groupName: row.name,
+              challenge: safeChallenge,
+              mySubmission,
+              serverNow: Date.now(),
+            });
+          }
+
+          if (subId && !extra && method === "DELETE") {
+            const challenge = (row.challenges || []).find((c) => c.id === subId);
+            if (!challenge) {
+              return NextResponse.json({ message: "Challenge not found." }, { status: 404 });
+            }
+            const isAdminMember =
+              row.createdBy === user.id ||
+              row.memberRoles.some((m) => m.userId === user.id && m.role === "admin");
+            if (challenge.createdByUserId !== user.id && !isAdminMember) {
+              return NextResponse.json(
+                { message: "Only the creator or a group admin can remove this challenge." },
+                { status: 403 }
+              );
+            }
+            const nextChallenges = (row.challenges || []).filter((c) => c.id !== subId);
+            await db.updateGroup(row._id, { challenges: nextChallenges });
+            publishGroupRoomEvent(row._id, {
+              type: "challenge:deleted",
+              groupId: row._id,
+              challengeId: subId,
+              serverNow: Date.now(),
+            });
+            return NextResponse.json({
+              challenges: nextChallenges.map(stripChallengeAnswerKeys),
+            });
+          }
+
+          if (subId && extra === "submit" && method === "POST") {
+            const challenge = (row.challenges || []).find((c) => c.id === subId);
+            if (!challenge) {
+              return NextResponse.json({ message: "Challenge not found." }, { status: 404 });
+            }
+            const body = (await req.json().catch(() => ({}))) as {
+              answers?: unknown[];
+              durationSeconds?: unknown;
+            };
+            const answers = Array.isArray(body.answers)
+              ? body.answers.map((a) => String(a ?? ""))
+              : [];
+            const durationSeconds =
+              typeof body.durationSeconds === "number" &&
+              Number.isFinite(body.durationSeconds)
+                ? Math.max(1, Math.min(7200, Math.round(body.durationSeconds)))
+                : 30;
+
+            const results = challenge.questions.map((q, index) => {
+              const graded = gradeQuizAnswer(
+                {
+                  type: (q.type as QuizQuestionType) || "short",
+                  answer: q.answer || "",
+                  matchPairs: q.matchPairs,
+                },
+                answers[index] ?? ""
+              );
+              return {
+                index,
+                correct: graded.correct,
+                points: graded.points,
+                expected: q.answer || "",
+                explanation: q.explanation || "",
+              };
+            });
+
+            const correctCount = results.filter((r) => r.correct).length;
+            const totalQuestions = challenge.questions.length;
+            const score = totalQuestions
+              ? Math.round(
+                  results.reduce((sum, r) => sum + r.points, 0) / totalQuestions
+                )
+              : 0;
+            const now = new Date().toISOString();
+
+            const entry: GroupChallengeSubmission = {
+              userId: user.id,
+              userName: user.name,
+              score,
+              correctCount,
+              totalQuestions,
+              durationSeconds,
+              submittedAt: now,
+            };
+
+            const existingBest = challenge.submissions.find((s) => s.userId === user.id);
+            const mergedSubmission =
+              existingBest &&
+              (existingBest.score > entry.score ||
+                (existingBest.score === entry.score &&
+                  existingBest.durationSeconds <= entry.durationSeconds))
+                ? existingBest
+                : entry;
+
+            const nextSubmissions = rankChallengeSubmissions([
+              ...challenge.submissions.filter((s) => s.userId !== user.id),
+              mergedSubmission,
+            ]);
+
+            const nextChallenge: GroupQuizChallenge = {
+              ...challenge,
+              submissions: nextSubmissions,
+            };
+            const nextChallenges = (row.challenges || []).map((c) =>
+              c.id === subId ? nextChallenge : c
+            );
+
+            const quizScores = [
+              {
+                userId: user.id,
+                userName: user.name,
+                quizTitle: challenge.title,
+                score,
+                createdAt: now,
+              },
+              ...row.quizScores,
+            ].slice(0, 60);
+
+            const activities = [
+              {
+                action: `Scored ${score}% in challenge`,
+                subject: challenge.title,
+                userName: user.name,
+                createdAt: now,
+              },
+              ...row.activities,
+            ].slice(0, 60);
+
+            await db.updateGroup(row._id, {
+              challenges: nextChallenges,
+              quizScores,
+              activities,
+            });
+
+            await safeAddActivity(
+              db,
+              user.id,
+              "Completed group quiz challenge",
+              `${challenge.title} (${score}%)`
+            );
+
+            publishGroupRoomEvent(row._id, {
+              type: "challenge:submitted",
+              groupId: row._id,
+              challengeId: challenge.id,
+              submission: mergedSubmission,
+              submissions: nextSubmissions,
+              serverNow: Date.now(),
+            });
+
+            return NextResponse.json({
+              score,
+              correctCount,
+              totalQuestions,
+              durationSeconds,
+              results,
+              leaderboard: nextSubmissions,
+              challenge: stripChallengeAnswerKeys(nextChallenge),
+            });
+          }
         }
 
         if (sub === "quiz-scores" && method === "POST") {

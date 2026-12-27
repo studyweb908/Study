@@ -49,6 +49,21 @@ import type {
   UpiUpgradeRequest,
 } from "@/lib/plan-usage";
 import type { SavedAiSummaryItem } from "@/lib/summariser-history";
+import {
+  resolveAffectedCacheDomains,
+  shouldInvalidateCacheKey,
+} from "@/lib/api-cache";
+import type {
+  GroupChallengeQuestion,
+  GroupChallengeSubmission,
+  GroupLiveSession,
+  GroupLiveSessionMode,
+  GroupLiveSessionStatus,
+  GroupPresenceStatus,
+  GroupQuizChallenge,
+  GroupRoomPresenceEntry,
+  GroupSessionAction,
+} from "@/lib/group-room";
 
 export type {
   DueFlashcardQueueItem,
@@ -65,6 +80,15 @@ export type {
   QuotaKind,
   UpiUpgradeRequest,
   SavedAiSummaryItem,
+  GroupChallengeQuestion,
+  GroupChallengeSubmission,
+  GroupLiveSession,
+  GroupLiveSessionMode,
+  GroupLiveSessionStatus,
+  GroupPresenceStatus,
+  GroupQuizChallenge,
+  GroupRoomPresenceEntry,
+  GroupSessionAction,
 };
 export type StudyQueueResponse = UnifiedStudyQueue;
 
@@ -183,6 +207,9 @@ export type StudyGroupRecord = {
   tasksDone?: number;
   tasksTotal?: number;
   isActive?: boolean;
+  onlineCount?: number;
+  activeChallengeCount?: number;
+  sessionStatus?: GroupLiveSessionStatus;
   updatedAt?: string;
 };
 
@@ -201,6 +228,8 @@ export type GroupDetail = {
   description: string;
   inviteCode: string;
   createdBy: string;
+  isActive?: boolean;
+  serverNow?: number;
   members: GroupMember[];
   stats: {
     members: number;
@@ -208,6 +237,7 @@ export type GroupDetail = {
     tasksDone: number;
     tasksTotal: number;
     quizzes: number;
+    activeChallenges: number;
     progress: number;
   };
   messages: {
@@ -227,8 +257,10 @@ export type GroupDetail = {
     _id?: string;
     name: string;
     fileType: string;
+    mimeType?: string;
     size: number;
     url: string;
+    contentPreview?: string;
     uploaderName: string;
     createdAt: string;
   }[];
@@ -242,6 +274,9 @@ export type GroupDetail = {
   plannerItems: { title: string; topic: string; scheduledAt: string }[];
   activities: { action: string; subject: string; userName: string; createdAt: string }[];
   leaderboard: { userName: string; quizTitle: string; score: number; createdAt: string }[];
+  liveSession: GroupLiveSession;
+  presence: GroupRoomPresenceEntry[];
+  challenges: GroupQuizChallenge[];
   updatedAt?: string;
   createdAt?: string;
 };
@@ -338,6 +373,7 @@ function isCacheableGetPath(path: string): boolean {
     path === "/mind-maps" ||
     path.startsWith("/mind-maps/") ||
     path === "/groups" ||
+    /^\/groups\/[^/?]+$/.test(path) ||
     path === "/workspaces" ||
     path.startsWith("/workspaces?") ||
     /^\/workspaces\/[^/?]+$/.test(path)
@@ -388,6 +424,40 @@ function clearAllApiCaches(): void {
   }
 }
 
+function invalidateCachesForMutation(mutationPath: string): void {
+  if (resolveAffectedCacheDomains(mutationPath) === "all") {
+    clearAllApiCaches();
+    return;
+  }
+  for (const key of shortGetCache.keys()) {
+    if (shouldInvalidateCacheKey(key, mutationPath)) {
+      shortGetCache.delete(key);
+    }
+  }
+  for (const key of swrMemoryCache.keys()) {
+    if (shouldInvalidateCacheKey(key, mutationPath)) {
+      swrMemoryCache.delete(key);
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const k = window.sessionStorage.key(i);
+        if (k && k.startsWith(SWR_SESSION_PREFIX)) {
+          const cacheKey = k.slice(SWR_SESSION_PREFIX.length);
+          if (shouldInvalidateCacheKey(cacheKey, mutationPath)) {
+            toRemove.push(k);
+          }
+        }
+      }
+      for (const k of toRemove) window.sessionStorage.removeItem(k);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
 export function peekCachedApi<T>(path: string): T | null {
   if (typeof window === "undefined" || !isCacheableGetPath(path)) return null;
   const cacheKey = buildCacheKey(path);
@@ -414,7 +484,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const cacheKey = buildCacheKey(path, token);
 
   if (method !== "GET" && method !== "HEAD") {
-    clearAllApiCaches();
+    invalidateCachesForMutation(path);
   } else if (typeof window !== "undefined") {
     const cached = shortGetCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -774,6 +844,7 @@ export const flashcardsApi = {
 };
 
 export const studyQueueApi = {
+  peek: () => peekCachedApi<UnifiedStudyQueue>("/study-queue"),
   get: () => api<UnifiedStudyQueue>("/study-queue"),
 };
 
@@ -787,6 +858,7 @@ export type StudyTimeSyncResponse = {
 };
 
 export const progressApi = {
+  peek: () => peekCachedApi<ProgressPayload>("/progress"),
   get: () => api<ProgressPayload>("/progress"),
   recordStudyTime: (body: { dateKey: string; deltaSeconds: number }) =>
     api<StudyTimeSyncResponse>("/progress/study-time", {
@@ -844,6 +916,8 @@ export const summariesApi = {
 };
 
 export const plannerApi = {
+  peekToday: () => peekCachedApi<{ tasks: PlannerTaskRecord[] }>("/planner"),
+  peekWeek: () => peekCachedApi<{ tasks: PlannerTaskRecord[] }>("/planner/week"),
   listToday: () => api<{ tasks: PlannerTaskRecord[] }>("/planner"),
   listWeek: () => api<{ tasks: PlannerTaskRecord[] }>("/planner/week"),
   create: (body: Partial<PlannerTaskRecord>) =>
@@ -929,8 +1003,20 @@ export const mindMapsApi = {
 };
 
 export const groupsApi = {
+  peekList: () => peekCachedApi<{ groups: StudyGroupRecord[] }>("/groups"),
+  peekGet: (id: string) => peekCachedApi<{ group: GroupDetail }>(`/groups/${id}`),
   list: () => api<{ groups: StudyGroupRecord[] }>("/groups"),
   get: (id: string) => api<{ group: GroupDetail }>(`/groups/${id}`),
+  streamUrl: (id: string) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return `${API_URL}/groups/${id}/stream${qs}`;
+  },
+  fileDownloadUrl: (groupId: string, fileId: string) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return `${API_URL}/groups/${groupId}/files/${encodeURIComponent(fileId)}/download${qs}`;
+  },
   delete: (id: string) =>
     api<{ removed: "group" | "membership" }>(`/groups/${id}`, { method: "DELETE" }),
   create: (body: { name: string; description?: string }) =>
@@ -945,6 +1031,35 @@ export const groupsApi = {
     }),
   invite: (id: string) =>
     api<{ inviteCode: string; inviteUrl: string }>(`/groups/${id}/invite`),
+  heartbeatPresence: (
+    id: string,
+    status: GroupPresenceStatus = "online",
+    action: "heartbeat" | "leave" = "heartbeat"
+  ) =>
+    api<{ presence: GroupRoomPresenceEntry[]; serverNow: number }>(
+      `/groups/${id}/presence`,
+      {
+        method: "POST",
+        body: JSON.stringify({ status, action }),
+        keepalive: action === "leave",
+      }
+    ),
+  updateLiveSession: (
+    id: string,
+    body: {
+      action: GroupSessionAction;
+      mode?: GroupLiveSessionMode;
+      durationMinutes?: number;
+    }
+  ) =>
+    api<{
+      liveSession: GroupLiveSession;
+      presence: GroupRoomPresenceEntry[];
+      serverNow: number;
+    }>(`/groups/${id}/session`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   sendMessage: (id: string, text: string) =>
     api<{ messages: GroupDetail["messages"] }>(`/groups/${id}/messages`, {
       method: "POST",
@@ -963,6 +1078,11 @@ export const groupsApi = {
       body: fd,
     });
   },
+  shareTextNote: (id: string, body: { name: string; content: string }) =>
+    api<{ files: GroupDetail["files"] }>(`/groups/${id}/files`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   createTask: (
     id: string,
     body: { title: string; dueDate?: string; status?: string; assignedTo?: string }
@@ -990,6 +1110,66 @@ export const groupsApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  createChallenge: (
+    id: string,
+    body: {
+      mode: "quiz" | "template" | "custom" | "ai_topic";
+      title?: string;
+      difficulty?: "Easy" | "Medium" | "Hard";
+      sourceQuizId?: string;
+      templateId?: string;
+      topic?: string;
+      questions?: {
+        type?: string;
+        prompt: string;
+        options?: string[];
+        answer: string;
+        explanation?: string;
+      }[];
+    }
+  ) =>
+    api<{ challenge: GroupQuizChallenge; challenges: GroupQuizChallenge[] }>(
+      `/groups/${id}/challenges`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+  getChallenge: (groupId: string, challengeId: string) =>
+    api<{
+      groupName: string;
+      challenge: GroupQuizChallenge;
+      mySubmission: GroupChallengeSubmission | null;
+      serverNow: number;
+    }>(`/groups/${groupId}/challenges/${challengeId}`),
+  submitChallenge: (
+    groupId: string,
+    challengeId: string,
+    body: { answers: string[]; durationSeconds: number }
+  ) =>
+    api<{
+      score: number;
+      correctCount: number;
+      totalQuestions: number;
+      durationSeconds: number;
+      results: {
+        index: number;
+        correct: boolean;
+        points: number;
+        expected: string;
+        explanation?: string;
+      }[];
+      leaderboard: GroupChallengeSubmission[];
+      challenge: GroupQuizChallenge;
+    }>(`/groups/${groupId}/challenges/${challengeId}/submit`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteChallenge: (groupId: string, challengeId: string) =>
+    api<{ challenges: GroupQuizChallenge[] }>(
+      `/groups/${groupId}/challenges/${challengeId}`,
+      { method: "DELETE" }
+    ),
 };
 
 export const workspacesApi = {

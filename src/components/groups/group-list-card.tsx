@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { MoreVertical, Trash2, Users } from "lucide-react";
+import { LogOut, MoreVertical, Trash2, Users } from "lucide-react";
 import { useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { PortalPopover } from "@/components/ui/portal-popover";
 import type { StudyGroupRecord } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 type GroupListCardProps = {
   group: StudyGroupRecord;
@@ -16,15 +15,11 @@ type GroupListCardProps = {
 
 export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const progress = group.progress ?? 0;
   const isAdmin = group.role === "admin";
-
-  const closeMenu = () => {
-    setMenuOpen(false);
-    setConfirming(false);
-  };
+  const onlineCount = group.onlineCount ?? 0;
+  const challengeCount = group.activeChallengeCount ?? 0;
 
   return (
     <GlassCard interactive className="relative h-full p-5">
@@ -39,12 +34,7 @@ export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps)
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (menuOpen) {
-              closeMenu();
-            } else {
-              setConfirming(false);
-              setMenuOpen(true);
-            }
+            setMenuOpen((v) => !v);
           }}
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
         >
@@ -52,57 +42,71 @@ export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps)
         </button>
         <PortalPopover
           open={menuOpen}
-          onClose={closeMenu}
+          onClose={() => setMenuOpen(false)}
           anchorRef={buttonRef}
           align="end"
-          minWidth={168}
+          minWidth={160}
           ariaLabel="Group actions"
           className="p-1"
         >
           <button
             type="button"
             role="menuitem"
-            className={cn(
-              "dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs sm:min-h-8",
-              confirming
-                ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
-                : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-            )}
+            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-500/10 sm:min-h-8 dark:text-red-400"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              if (!confirming) {
-                setConfirming(true);
-                return;
-              }
-              closeMenu();
+              setMenuOpen(false);
               onDelete(group);
             }}
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            {confirming
-              ? isAdmin
-                ? "Confirm delete"
-                : "Confirm leave"
-              : isAdmin
-                ? "Delete group"
-                : "Leave group"}
+            {isAdmin ? (
+              <Trash2 className="h-3.5 w-3.5" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            {isAdmin ? "Delete group" : "Leave group"}
           </button>
         </PortalPopover>
       </div>
 
       <Link href={`/groups/${group._id}`} prefetch={false} className="block pr-8">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
+          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
             <Users className="h-5 w-5" />
+            {onlineCount > 0 || group.sessionStatus === "running" ? (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-solid)]"
+              />
+            ) : null}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-sm font-semibold text-foreground">{group.name}</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-sm font-semibold text-foreground">
+                {group.name}
+              </h3>
+              {group.sessionStatus === "running" ? (
+                <span className="shrink-0 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  · Live sprint
+                </span>
+              ) : null}
+            </div>
             <p className="mt-0.5 text-[11px] text-muted">
-              {group.isActive ? "Active" : "Quiet"}
+              {onlineCount > 0 ? (
+                <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                  {onlineCount} online
+                </span>
+              ) : group.isActive ? (
+                "Active"
+              ) : (
+                "Quiet"
+              )}
+              {challengeCount > 0 ? ` · ${challengeCount} challenge${challengeCount === 1 ? "" : "s"}` : ""}
               {isAdmin ? " · Admin" : ""}
               {" · "}
-              {group.members} member{group.members === 1 ? "" : "s"}
+              <span className="font-mono tabular-nums">{group.members}</span> member
+              {group.members === 1 ? "" : "s"}
               {(group.tasksTotal ?? 0) > 0
                 ? ` · ${group.tasksDone ?? 0}/${group.tasksTotal} tasks`
                 : ""}

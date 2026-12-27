@@ -43,11 +43,21 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const { todaySeconds, goalMinutes } = useStudyTime();
   const prefersReduced = useReducedMotion();
-  const [progress, setProgress] = useState<ProgressPayload | null>(null);
-  const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>([]);
-  const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
-  const [studyQueue, setStudyQueue] = useState<UnifiedStudyQueue | null>(null);
+  const [progress, setProgress] = useState<ProgressPayload | null>(
+    () => progressApi.peek() ?? null
+  );
+  const [todayTasks, setTodayTasks] = useState<PlannerTaskRecord[]>(
+    () => plannerApi.peekToday()?.tasks ?? []
+  );
+  const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>(
+    () => plannerApi.peekWeek()?.tasks ?? []
+  );
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(
+    () => workspacesApi.peekList({ archived: "active" })?.workspaces ?? []
+  );
+  const [studyQueue, setStudyQueue] = useState<UnifiedStudyQueue | null>(
+    () => studyQueueApi.peek() ?? null
+  );
 
   const [monthOverride, setMonthOverride] = useState<{
     year: number;
@@ -94,39 +104,12 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    async function init() {
-      const [progressRes, todayRes, weekRes, wsRes, queueRes] = await Promise.allSettled([
-        progressApi.get(),
-        plannerApi.listToday(),
-        plannerApi.listWeek(),
-        workspacesApi.list({ archived: "active" }),
-        studyQueueApi.get(),
-      ]);
-      if (cancelled) return;
-      if (progressRes.status === "fulfilled") {
-        setProgress(progressRes.value);
-      }
-      if (todayRes.status === "fulfilled") {
-        setTodayTasks(todayRes.value.tasks);
-      }
-      if (weekRes.status === "fulfilled") {
-        setWeekTasks(weekRes.value.tasks);
-      }
-      if (wsRes.status === "fulfilled") {
-        setWorkspaces(wsRes.value.workspaces);
-      }
-      if (queueRes.status === "fulfilled") {
-        setStudyQueue(queueRes.value);
-      }
-    }
-    void init();
+    void loadDashboardData();
     const onStreakUpdated = () => {
       void loadDashboardData();
     };
     window.addEventListener(STUDYWEB_STREAK_EXTENDED_EVENT, onStreakUpdated);
     return () => {
-      cancelled = true;
       window.removeEventListener(STUDYWEB_STREAK_EXTENDED_EVENT, onStreakUpdated);
     };
   }, [loadDashboardData]);

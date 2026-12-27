@@ -1,7 +1,6 @@
 "use client";
 
-import type { HTMLAttributes, PointerEvent } from "react";
-import { useCallback, useRef } from "react";
+import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 type GlassCardProps = HTMLAttributes<HTMLDivElement> & {
@@ -16,27 +15,10 @@ export function GlassCard({
   interactive = false,
   sheen = true,
   children,
-  onPointerMove,
   ...props
 }: GlassCardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
-
-  const handlePointerMove = useCallback(
-    (e: PointerEvent<HTMLDivElement>) => {
-      if (sheen && e.pointerType !== "touch" && cardRef.current) {
-        const rect = cardRef.current.getBoundingClientRect();
-        cardRef.current.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-        cardRef.current.style.setProperty("--my", `${e.clientY - rect.top}px`);
-      }
-      onPointerMove?.(e);
-    },
-    [onPointerMove, sheen]
-  );
-
   return (
     <div
-      ref={cardRef}
-      onPointerMove={handlePointerMove}
       className={cn(
         "glass-panel relative flex min-w-0 flex-col overflow-hidden rounded-xl p-3 sm:rounded-2xl sm:p-4",
         interactive && "glass-interactive",

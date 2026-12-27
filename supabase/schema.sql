@@ -148,9 +148,17 @@ CREATE TABLE IF NOT EXISTS public.study_groups (
   planner_items JSONB NOT NULL DEFAULT '[]'::jsonb,
   quiz_scores JSONB NOT NULL DEFAULT '[]'::jsonb,
   activities JSONB NOT NULL DEFAULT '[]'::jsonb,
+  live_session JSONB NOT NULL DEFAULT '{"mode":"focus","status":"idle","durationMinutes":25,"startedAt":null,"targetEndMs":null,"remainingSecondsOnPause":null,"startedByUserId":null,"startedByName":null,"participantIds":[]}'::jsonb,
+  presence JSONB NOT NULL DEFAULT '[]'::jsonb,
+  challenges JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.study_groups
+  ADD COLUMN IF NOT EXISTS live_session JSONB NOT NULL DEFAULT '{"mode":"focus","status":"idle","durationMinutes":25,"startedAt":null,"targetEndMs":null,"remainingSecondsOnPause":null,"startedByUserId":null,"startedByName":null,"participantIds":[]}'::jsonb,
+  ADD COLUMN IF NOT EXISTS presence JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS challenges JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_study_groups_invite_code ON public.study_groups (invite_code);
 CREATE INDEX IF NOT EXISTS idx_study_groups_updated ON public.study_groups (updated_at DESC);

@@ -1,81 +1,48 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
-  Bot,
   CalendarDays,
   CheckCircle2,
-  ClipboardList,
   Clock,
   FileText,
-  FolderOpen,
-  GitBranch,
-  Layers,
+  LogOut,
   Megaphone,
+  Plus,
   Send,
-  Settings2,
+  Trash2,
+  Trophy,
   Upload,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { GroupProgressOverview, MiniSparkline } from "@/components/charts/lazy-charts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
-import { groupsApi, type GroupDetail } from "@/lib/api";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  LiveRoomFocusBar,
+  type StreamConnectionState,
+} from "@/components/groups/live-room-focus-bar";
+import { RoomPresenceBar } from "@/components/groups/room-presence-bar";
+import { GroupChallengesPanel } from "@/components/groups/group-challenges-panel";
+import { ChallengeLauncherModal } from "@/components/groups/challenge-launcher-modal";
+import {
+  groupsApi,
+  type GroupDetail,
+  type GroupLiveSessionMode,
+  type GroupPresenceStatus,
+  type GroupQuizChallenge,
+  type GroupSessionAction,
+} from "@/lib/api";
 import { buildInviteJoinUrl } from "@/lib/auth-redirect";
 import { cn } from "@/lib/utils";
 
-function PanelHeader({
-  title,
-  subtitle,
-  action,
-}: {
-  title: string;
-  subtitle?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3.5">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-foreground">{title}</p>
-        {subtitle ? <p className="text-xs text-muted">{subtitle}</p> : null}
-      </div>
-      {action}
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  icon: LucideIcon;
-}) {
-  return (
-    <GlassCard className="min-h-[88px] justify-center px-4 py-3">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
-          <Icon className="h-4 w-4" />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
-            {label}
-          </p>
-          <p className="font-mono text-2xl font-bold tabular-nums leading-tight text-foreground">
-            {value}
-          </p>
-        </div>
-      </div>
-    </GlassCard>
-  );
-}
+type RoomTab = "challenges" | "tasks" | "notes";
 
 function memberInitials(name: string) {
   return name
@@ -86,37 +53,15 @@ function memberInitials(name: string) {
     .toUpperCase();
 }
 
-function taskBadge(status: string) {
-  if (status === "Done") {
-    return "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300";
-  }
-  if (status === "In Progress") {
-    return "border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-300";
-  }
-  return "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted";
-}
-
-function taskBadgeLabel(status: string) {
-  if (status === "Done") return "Completed";
-  return status;
-}
-
 function timeAgo(iso: string) {
   if (typeof window === "undefined") return "";
   const d = Date.now() - new Date(iso).getTime();
-  const h = Math.floor(d / 3600000);
-  if (h < 1) return "Just now";
+  const m = Math.floor(d / 60000);
+  if (m < 1) return "Just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
-}
-
-function isGroupDetailActive(g: GroupDetail) {
-  const weekMs = 7 * 24 * 60 * 60 * 1000;
-  const since = Date.now() - weekMs;
-  if (g.updatedAt && new Date(g.updatedAt).getTime() >= since) return true;
-  if (g.tasks.some((t) => t.status !== "Done")) return true;
-  if (g.messages.some((m) => new Date(m.createdAt).getTime() >= since)) return true;
-  return false;
 }
 
 function formatFileSize(bytes?: number) {
@@ -126,71 +71,333 @@ function formatFileSize(bytes?: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function RoomSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-[1680px] space-y-4">
+      <div className="h-16 animate-pulse rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]" />
+      <div className="h-20 animate-pulse rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]" />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="h-[460px] animate-pulse rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] xl:col-span-8" />
+        <div className="h-[460px] animate-pulse rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] xl:col-span-4" />
+      </div>
+    </div>
+  );
+}
+
 export function GroupDashboard({ groupId }: { groupId: string }) {
+  const router = useRouter();
   const { user } = useAuth();
-  const [group, setGroup] = useState<GroupDetail | null>(null);
+  const [group, setGroup] = useState<GroupDetail | null>(() => {
+    const cached = groupsApi.peekGet(groupId);
+    return cached?.group ?? null;
+  });
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [streamStatus, setStreamStatus] = useState<StreamConnectionState>("connecting");
+  const [activeTab, setActiveTab] = useState<RoomTab>("challenges");
   const [error, setError] = useState("");
+
   const [chat, setChat] = useState("");
+  const [sendingChat, setSendingChat] = useState(false);
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteCopied, setInviteCopied] = useState(false);
+
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDue, setTaskDue] = useState("");
-  const [announceTitle, setAnnounceTitle] = useState("");
-  const [announceBody, setAnnounceBody] = useState("");
   const [plannerTitle, setPlannerTitle] = useState("");
   const [plannerWhen, setPlannerWhen] = useState("");
+
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [sharingNote, setSharingNote] = useState(false);
+  const [showNoteComposer, setShowNoteComposer] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+
+  const [announceTitle, setAnnounceTitle] = useState("");
+  const [announceBody, setAnnounceBody] = useState("");
   const [showAllActivity, setShowAllActivity] = useState(false);
+
+  const [pendingSessionAction, setPendingSessionAction] = useState<string | null>(null);
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const [deleteChallengeTarget, setDeleteChallengeTarget] =
+    useState<GroupQuizChallenge | null>(null);
+  const [deletingChallengeId, setDeletingChallengeId] = useState<string | null>(null);
+  const [confirmGroupDeleteOpen, setConfirmGroupDeleteOpen] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState(false);
+
   const fileRef = useRef<HTMLInputElement>(null);
+  const currentPresenceRef = useRef<GroupPresenceStatus>("online");
+
+  const syncServerClock = useCallback((serverNow?: number) => {
+    if (typeof serverNow === "number" && Number.isFinite(serverNow)) {
+      setClockOffsetMs(serverNow - Date.now());
+    }
+  }, []);
 
   const load = useCallback(async () => {
     const { group: data } = await groupsApi.get(groupId);
     setGroup(data);
+    syncServerClock(data.serverNow);
     if (data.inviteCode) {
       setInviteUrl(buildInviteJoinUrl(data.inviteCode));
-      return;
     }
-    try {
-      const inv = await groupsApi.invite(groupId);
-      setInviteUrl(buildInviteJoinUrl(inv.inviteCode) || inv.inviteUrl);
-    } catch {
-      setInviteUrl("");
+    if (user?.id) {
+      const myEntry = data.presence.find((p) => p.userId === user.id);
+      const inRunningSprint =
+        data.liveSession.status === "running" &&
+        data.liveSession.participantIds.includes(user.id);
+      const desiredStatus: GroupPresenceStatus = inRunningSprint
+        ? data.liveSession.mode === "break"
+          ? "break"
+          : "studying"
+        : myEntry?.status === "in_quiz"
+          ? "online"
+          : myEntry?.status || "online";
+      currentPresenceRef.current = desiredStatus;
+      if (!myEntry || myEntry.status !== desiredStatus) {
+        void groupsApi
+          .heartbeatPresence(groupId, desiredStatus, "heartbeat")
+          .then(({ presence, serverNow }) => {
+            syncServerClock(serverNow);
+            setGroup((prev) => (prev ? { ...prev, presence } : prev));
+          })
+          .catch(() => {});
+      }
     }
-  }, [groupId]);
+  }, [groupId, syncServerClock, user?.id]);
 
   useEffect(() => {
-    load().catch((e) => setError(e instanceof Error ? e.message : "Failed to load group"));
+    load().catch((e) =>
+      setError(e instanceof Error ? e.message : "Failed to load study room")
+    );
   }, [load]);
 
-  const isAdmin = group?.members.find((m) => m.userId === user?.id)?.role === "admin";
+  // Real-time SSE stream + periodic presence heartbeat + visibility/exit cleanup
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource(groupsApi.streamUrl(groupId));
+      source.onopen = () => {
+        setStreamStatus("live");
+      };
+      source.onmessage = (ev) => {
+        try {
+          const event = JSON.parse(ev.data) as {
+            type: string;
+            serverNow?: number;
+            presence?: GroupDetail["presence"];
+            liveSession?: GroupDetail["liveSession"];
+            messages?: GroupDetail["messages"];
+            tasks?: GroupDetail["tasks"];
+            files?: GroupDetail["files"];
+            plannerItems?: GroupDetail["plannerItems"];
+            announcements?: GroupDetail["announcements"];
+            challenge?: GroupQuizChallenge;
+            challengeId?: string;
+            submissions?: GroupQuizChallenge["submissions"];
+          };
+          syncServerClock(event.serverNow);
+          setStreamStatus("live");
+
+          if (event.type === "presence:updated" && event.presence) {
+            setGroup((prev) => (prev ? { ...prev, presence: event.presence! } : prev));
+          } else if (event.type === "session:updated" && event.liveSession) {
+            setGroup((prev) =>
+              prev ? { ...prev, liveSession: event.liveSession! } : prev
+            );
+          } else if (event.type === "chat:message" && event.messages) {
+            setGroup((prev) => (prev ? { ...prev, messages: event.messages! } : prev));
+          } else if (event.type === "tasks:updated" && event.tasks) {
+            const tasksDone = event.tasks.filter((t) => t.status === "Done").length;
+            setGroup((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    tasks: event.tasks!,
+                    stats: {
+                      ...prev.stats,
+                      tasksDone,
+                      tasksTotal: event.tasks!.length,
+                    },
+                  }
+                : prev
+            );
+          } else if (event.type === "files:updated" && event.files) {
+            setGroup((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    files: event.files!,
+                    stats: { ...prev.stats, files: event.files!.length },
+                  }
+                : prev
+            );
+          } else if (event.type === "planner:updated" && event.plannerItems) {
+            setGroup((prev) =>
+              prev ? { ...prev, plannerItems: event.plannerItems! } : prev
+            );
+          } else if (event.type === "announcements:updated" && event.announcements) {
+            setGroup((prev) =>
+              prev ? { ...prev, announcements: event.announcements! } : prev
+            );
+          } else if (event.type === "challenge:created" && event.challenge) {
+            setGroup((prev) => {
+              if (!prev) return prev;
+              const filtered = prev.challenges.filter(
+                (c) => c.id !== event.challenge!.id
+              );
+              const nextChallenges = [event.challenge!, ...filtered];
+              return {
+                ...prev,
+                challenges: nextChallenges,
+                stats: {
+                  ...prev.stats,
+                  activeChallenges: nextChallenges.length,
+                },
+              };
+            });
+          } else if (
+            event.type === "challenge:submitted" &&
+            event.challengeId &&
+            event.submissions
+          ) {
+            setGroup((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                challenges: prev.challenges.map((c) =>
+                  c.id === event.challengeId
+                    ? { ...c, submissions: event.submissions! }
+                    : c
+                ),
+              };
+            });
+          } else if (event.type === "challenge:deleted" && event.challengeId) {
+            setGroup((prev) => {
+              if (!prev) return prev;
+              const nextChallenges = prev.challenges.filter(
+                (c) => c.id !== event.challengeId
+              );
+              return {
+                ...prev,
+                challenges: nextChallenges,
+                stats: {
+                  ...prev.stats,
+                  activeChallenges: nextChallenges.length,
+                },
+              };
+            });
+          }
+        } catch {
+          // Ignore malformed SSE frame
+        }
+      };
+      source.onerror = () => {
+        setStreamStatus("reconnecting");
+      };
+    } catch {
+      setStreamStatus("reconnecting");
+    }
+
+    const heartbeatTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void groupsApi
+          .heartbeatPresence(groupId, currentPresenceRef.current, "heartbeat")
+          .then(({ presence, serverNow }) => {
+            syncServerClock(serverNow);
+            setGroup((prev) => (prev ? { ...prev, presence } : prev));
+          })
+          .catch(() => {});
+      }
+    }, 25_000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void load().catch(() => {});
+      }
+    };
+    const onPageHide = () => {
+      void groupsApi
+        .heartbeatPresence(groupId, "online", "leave")
+        .catch(() => {});
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      window.clearInterval(heartbeatTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      if (source) source.close();
+      void groupsApi
+        .heartbeatPresence(groupId, "online", "leave")
+        .catch(() => {});
+    };
+  }, [groupId, load, syncServerClock]);
+
+  const isAdmin = Boolean(
+    group &&
+      user?.id &&
+      (group.createdBy === user.id ||
+        group.members.some((m) => m.userId === user.id && m.role === "admin"))
+  );
+
+  async function handleSessionAction(
+    action: GroupSessionAction,
+    opts?: { mode?: GroupLiveSessionMode; durationMinutes?: number }
+  ) {
+    setPendingSessionAction(action);
+    setError("");
+    try {
+      const { liveSession, presence, serverNow } = await groupsApi.updateLiveSession(
+        groupId,
+        {
+          action,
+          mode: opts?.mode,
+          durationMinutes: opts?.durationMinutes,
+        }
+      );
+      syncServerClock(serverNow);
+      if (user?.id) {
+        const activeInSprint =
+          liveSession.status === "running" &&
+          liveSession.participantIds.includes(user.id);
+        currentPresenceRef.current = activeInSprint
+          ? liveSession.mode === "break"
+            ? "break"
+            : "studying"
+          : "online";
+      }
+      setGroup((prev) => (prev ? { ...prev, liveSession, presence } : prev));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update room timer");
+    } finally {
+      setPendingSessionAction(null);
+    }
+  }
 
   async function sendChat() {
-    if (!chat.trim()) return;
-    const { messages } = await groupsApi.sendMessage(groupId, chat.trim());
-    setGroup((g) => (g ? { ...g, messages } : g));
-    setChat("");
+    if (!chat.trim() || sendingChat) return;
+    setSendingChat(true);
+    try {
+      const { messages } = await groupsApi.sendMessage(groupId, chat.trim());
+      setGroup((g) => (g ? { ...g, messages } : g));
+      setChat("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not send message");
+    } finally {
+      setSendingChat(false);
+    }
   }
 
   async function copyInvite() {
-    const url = inviteUrl || (group?.inviteCode ? buildInviteJoinUrl(group.inviteCode) : "");
+    const url =
+      inviteUrl || (group?.inviteCode ? buildInviteJoinUrl(group.inviteCode) : "");
     if (!url) {
       setError("Invite link is not ready yet. Refresh the page and try again.");
       return;
     }
-    const shareTitle = group?.name ? `Study group: ${group.name}` : "StudyWeb";
-    const shareText = group?.name
-      ? `Join my study group on StudyWeb: ${group.name}`
-      : "Join my study group on StudyWeb";
-
-    try {
-      const nav = navigator as Navigator & {
-        share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
-      };
-      if (typeof nav.share === "function") {
-        await nav.share({ title: shareTitle, text: shareText, url });
-        return;
-      }
-    } catch {}
-
     try {
       await navigator.clipboard.writeText(url);
       setInviteCopied(true);
@@ -200,582 +407,812 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     }
   }
 
-  if (error) {
+  async function handleShareNote() {
+    if (!noteTitle.trim() || !noteContent.trim() || sharingNote) return;
+    setSharingNote(true);
+    setError("");
+    try {
+      const { files } = await groupsApi.shareTextNote(groupId, {
+        name: noteTitle.trim(),
+        content: noteContent.trim(),
+      });
+      setGroup((prev) =>
+        prev
+          ? { ...prev, files, stats: { ...prev.stats, files: files.length } }
+          : prev
+      );
+      setNoteTitle("");
+      setNoteContent("");
+      setShowNoteComposer(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not share note");
+    } finally {
+      setSharingNote(false);
+    }
+  }
+
+  async function handleToggleTask(taskId: string, currentStatus: string) {
+    const nextStatus = currentStatus === "Done" ? "Pending" : "Done";
+    setGroup((prev) => {
+      if (!prev) return prev;
+      const nextTasks = prev.tasks.map((t) =>
+        t._id === taskId ? { ...t, status: nextStatus as "Pending" | "Done" } : t
+      );
+      const tasksDone = nextTasks.filter((t) => t.status === "Done").length;
+      return {
+        ...prev,
+        tasks: nextTasks,
+        stats: { ...prev.stats, tasksDone, tasksTotal: nextTasks.length },
+      };
+    });
+    try {
+      const { tasks } = await groupsApi.updateTask(groupId, taskId, {
+        status: nextStatus,
+      });
+      setGroup((prev) => {
+        if (!prev) return prev;
+        const tasksDone = tasks.filter((t) => t.status === "Done").length;
+        return {
+          ...prev,
+          tasks,
+          stats: { ...prev.stats, tasksDone, tasksTotal: tasks.length },
+        };
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update task");
+      void load();
+    }
+  }
+
+  async function handleConfirmDeleteChallenge() {
+    if (!deleteChallengeTarget) return;
+    setDeletingChallengeId(deleteChallengeTarget.id);
+    try {
+      const { challenges } = await groupsApi.deleteChallenge(
+        groupId,
+        deleteChallengeTarget.id
+      );
+      setGroup((prev) =>
+        prev
+          ? {
+              ...prev,
+              challenges,
+              stats: { ...prev.stats, activeChallenges: challenges.length },
+            }
+          : prev
+      );
+      setDeleteChallengeTarget(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove challenge");
+    } finally {
+      setDeletingChallengeId(null);
+    }
+  }
+
+  async function handleConfirmDeleteOrLeaveGroup() {
+    setDeletingGroup(true);
+    try {
+      await groupsApi.delete(groupId);
+      setConfirmGroupDeleteOpen(false);
+      router.push("/groups");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update group membership");
+      setDeletingGroup(false);
+    }
+  }
+
+  if (error && !group) {
     return (
       <p className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
         {error}
       </p>
     );
   }
-  if (!group) return <p className="px-0.5 text-sm text-muted">Loading group…</p>;
+  if (!group) return <RoomSkeleton />;
 
   const g = group;
-  const groupIsActive = isGroupDetailActive(g);
-  const sparkData = [
-    Math.max(0, g.stats.progress - 18),
-    Math.max(0, g.stats.progress - 12),
-    Math.max(0, g.stats.progress - 6),
-    g.stats.progress,
-    Math.min(100, g.stats.progress + 4),
-  ];
+  const openTasksCount = g.tasks.filter((t) => t.status !== "Done").length;
 
   return (
-    <div className="mx-auto w-full max-w-[1680px] space-y-5 px-0 pb-3 sm:px-1">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
-            <Settings2 className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-words text-xl font-semibold tracking-tight text-foreground sm:text-2xl md:text-[1.65rem]">
-                {g.name}
-              </h1>
-              {groupIsActive ? (
-                <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                  Active
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-1 max-w-3xl break-words text-sm leading-relaxed text-muted">
-              {g.description || "Shared workspace for notes, discussions, and exam prep."}
-            </p>
-          </div>
+    <div className="mx-auto w-full max-w-[1680px] space-y-4 px-0 pb-6 sm:px-1">
+      {error ? (
+        <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          {error}
         </div>
-        <div className="flex w-full shrink-0 flex-col gap-2 min-[380px]:flex-row sm:w-auto">
+      ) : null}
+
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+              {g.name}
+            </h1>
+            <span className="text-xs font-medium text-muted">
+              {g.isActive ? "Active" : "Quiet"} ·{" "}
+              <span className="font-mono tabular-nums">{g.presence.length}</span> online ·{" "}
+              <span className="font-mono tabular-nums">{g.stats.members}</span> member
+              {g.stats.members === 1 ? "" : "s"}
+            </span>
+          </div>
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
+            {g.description || "Shared study room for live focus sprints, quiz challenges, and notes."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <Button
+            type="button"
             variant="outline"
             size="sm"
-            className="h-10 flex-1 px-4 sm:h-9 sm:flex-initial"
+            data-testid="copy-invite-btn"
+            className="h-9 px-3.5"
             onClick={() => void copyInvite()}
           >
-            <Users className="h-4 w-4" />
-            {inviteCopied ? "Copied link" : "Invite members"}
+            <Users className="h-3.5 w-3.5" />
+            {inviteCopied ? "Copied link" : "Invite link"}
           </Button>
           <Button
+            type="button"
             size="sm"
-            className="h-10 flex-1 px-4 sm:h-9 sm:flex-initial"
-            onClick={() => {
-              setTaskTitle("");
-              setTaskDue("");
-              document.getElementById("group-task-panel")?.scrollIntoView({ behavior: "smooth" });
-            }}
+            data-testid="launch-challenge-btn"
+            className="h-9 px-4"
+            onClick={() => setLauncherOpen(true)}
           >
-            Create task
+            <Trophy className="h-3.5 w-3.5" />
+            Launch challenge
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="group-leave-delete-btn"
+            className="h-9 px-3 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400"
+            onClick={() => setConfirmGroupDeleteOpen(true)}
+            aria-label={isAdmin ? "Delete group" : "Leave group"}
+          >
+            {isAdmin ? <Trash2 className="h-3.5 w-3.5" /> : <LogOut className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{isAdmin ? "Delete" : "Leave"}</span>
           </Button>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-3.5 xl:grid-cols-12">
-        <div className="xl:col-span-2">
-          <StatCard label="Members" value={g.stats.members} icon={Users} />
-        </div>
-        <div className="xl:col-span-2">
-          <StatCard label="Files shared" value={g.stats.files} icon={FolderOpen} />
-        </div>
-        <div className="xl:col-span-2">
-          <StatCard label="Tasks done" value={g.stats.tasksDone} icon={CheckCircle2} />
-        </div>
-        <div className="xl:col-span-2">
-          <StatCard label="Quizzes" value={g.stats.quizzes} icon={ClipboardList} />
-        </div>
-        <GlassCard className="min-h-[92px] justify-center px-4 py-3 min-[360px]:col-span-2 xl:col-span-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
-                Group progress
-              </p>
-              <p className="font-mono text-2xl font-bold tabular-nums text-foreground">
-                {g.stats.progress}%
-              </p>
-            </div>
-            <MiniSparkline data={sparkData} />
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--panel-subtle)]">
-            <div
-              className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
-              style={{ width: `${Math.min(100, g.stats.progress)}%` }}
-            />
-          </div>
-        </GlassCard>
+      <div className="space-y-2.5">
+        <LiveRoomFocusBar
+          session={g.liveSession}
+          clockOffsetMs={clockOffsetMs}
+          streamStatus={streamStatus}
+          currentUserId={user?.id}
+          members={g.members}
+          pendingAction={pendingSessionAction}
+          onAction={(action, opts) => void handleSessionAction(action, opts)}
+        />
+        <RoomPresenceBar
+          presence={g.presence}
+          currentUserId={user?.id}
+          streamStatus={streamStatus}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-9">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <section className="glass-panel flex flex-col overflow-hidden rounded-3xl">
-              <PanelHeader title="Group chat" subtitle="Discussions & questions" />
-              <div className="max-h-[360px] flex-1 space-y-3 overflow-y-auto px-4 py-3 lg:max-h-[420px]">
-                {g.messages.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-muted">
-                    No messages yet. Start the discussion below.
-                  </p>
-                ) : (
-                  g.messages.map((m, i) => {
-                    const self = m.userId === user?.id;
-                    return (
-                      <div
-                        key={`${m.createdAt}-${i}`}
-                        className={cn("flex gap-2", self && "flex-row-reverse")}
-                      >
-                        <div
-                          className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[10px] font-semibold",
-                            self
-                              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
-                              : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground"
-                          )}
-                        >
-                          {memberInitials(m.userName || "?")}
-                        </div>
-                        <div className={cn("max-w-[85%] min-w-0", self && "text-right")}>
-                          <div
-                            className={cn(
-                              "flex flex-wrap items-center gap-1.5 text-[11px] text-muted",
-                              self && "justify-end"
-                            )}
-                          >
-                            <span className="font-semibold text-foreground/90">{m.userName}</span>
-                            {m.role === "admin" ? (
-                              <span className="rounded border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-1.5 py-0.5 text-[10px] text-muted">
-                                Admin
-                              </span>
-                            ) : null}
-                            <span className="font-mono">{timeAgo(m.createdAt)}</span>
-                          </div>
-                          <p
-                            className={cn(
-                              "mt-1 inline-block break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-sm leading-relaxed",
-                              self
-                                ? "bg-[var(--primary)] text-left text-[var(--primary-fg)]"
-                                : "border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
-                            )}
-                          >
-                            {m.text}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-              <div className="flex shrink-0 gap-2 border-t border-[var(--panel-divider)] p-3">
-                <Input
-                  className="h-11 text-base sm:h-10 sm:text-sm"
-                  placeholder="Write a message…"
-                  value={chat}
-                  onChange={(e) => setChat(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void sendChat()}
-                />
-                <Button
-                  size="icon"
-                  aria-label="Send message"
-                  className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
-                  onClick={() => void sendChat()}
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </div>
-            </section>
+        <div className="flex min-w-0 flex-col gap-4 xl:col-span-8">
+          <section className="glass-panel overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--panel-divider)] px-4 py-3">
+              <SlidingTabs<RoomTab>
+                layoutId="group-room-primary-tabs"
+                value={activeTab}
+                onChange={setActiveTab}
+                size="sm"
+                ariaLabel="Study room sections"
+                items={[
+                  {
+                    value: "challenges",
+                    label: "Challenges",
+                    count: g.challenges.length,
+                  },
+                  {
+                    value: "tasks",
+                    label: "Tasks & Schedule",
+                    count: openTasksCount + g.plannerItems.length,
+                  },
+                  {
+                    value: "notes",
+                    label: "Shared Notes",
+                    count: g.files.length,
+                  },
+                ]}
+              />
 
-            <section className="glass-panel flex flex-col overflow-hidden rounded-3xl">
-              <PanelHeader
-                title="Shared notes"
-                subtitle="PDF, DOCX, PPT, images"
-                action={
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-9 sm:h-8"
-                      onClick={() => fileRef.current?.click()}
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      Upload
-                    </Button>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      className="hidden"
-                      accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.webp"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        void groupsApi.uploadFile(groupId, f).then(({ files }) => {
+              {activeTab === "challenges" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setLauncherOpen(true)}
+                  className="h-8 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Challenge
+                </Button>
+              ) : activeTab === "notes" ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="toggle-share-note-btn"
+                    onClick={() => setShowNoteComposer((v) => !v)}
+                    className="h-8 text-xs"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    Write Note
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={uploadingFile}
+                    onClick={() => fileRef.current?.click()}
+                    className="h-8 text-xs"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingFile ? "Uploading…" : "Upload File"}
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    className="hidden"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.md,.txt,.png,.jpg,.jpeg,.webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      if (f.size > 1_500_000) {
+                        setError(
+                          "Group file uploads are limited to 1.5 MB. Paste key excerpts as a quick Markdown note."
+                        );
+                        return;
+                      }
+                      setUploadingFile(true);
+                      setError("");
+                      void groupsApi
+                        .uploadFile(groupId, f)
+                        .then(({ files }) => {
                           setGroup((prev) =>
                             prev
-                              ? { ...prev, files, stats: { ...prev.stats, files: files.length } }
+                              ? {
+                                  ...prev,
+                                  files,
+                                  stats: { ...prev.stats, files: files.length },
+                                }
                               : prev
                           );
-                        });
-                        e.target.value = "";
-                      }}
-                    />
-                  </>
-                }
-              />
-              <ul className="max-h-[360px] divide-y divide-[var(--panel-divider)] overflow-y-auto px-4 py-2 lg:max-h-[420px]">
-                {g.files.length === 0 ? (
-                  <li className="py-6 text-center text-xs text-muted">
-                    No files yet. Share notes with the group.
-                  </li>
-                ) : (
-                  g.files.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="flex items-center gap-3 py-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
-                        <FileText className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <a
-                          href={f.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline"
-                        >
-                          {f.name}
-                        </a>
-                        <p className="truncate text-[11px] text-muted">
-                          {f.uploaderName}
-                          {f.size ? ` · ${formatFileSize(f.size)}` : ""}
-                        </p>
-                      </div>
-                    </li>
-                  ))
-                )}
-              </ul>
-            </section>
+                        })
+                        .catch((err) =>
+                          setError(
+                            err instanceof Error ? err.message : "Could not upload file"
+                          )
+                        )
+                        .finally(() => setUploadingFile(false));
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
 
-            <section
-              id="group-task-panel"
-              className="glass-panel flex flex-col overflow-hidden rounded-3xl"
-            >
-              <PanelHeader title="Upcoming tasks" subtitle="Assignments & deadlines" />
-              <ul className="max-h-[300px] flex-1 divide-y divide-[var(--panel-divider)] overflow-y-auto px-4 py-2 lg:max-h-[340px]">
-                {g.tasks.length === 0 ? (
-                  <li className="py-6 text-center text-xs text-muted">
-                    No tasks yet. Create one below.
-                  </li>
-                ) : (
-                  g.tasks.map((t) => (
-                    <li key={t._id} className="flex items-start gap-2.5 py-2.5 sm:gap-3">
-                      <button
+            {activeTab === "challenges" ? (
+              <GroupChallengesPanel
+                groupId={groupId}
+                challenges={g.challenges}
+                currentUserId={user?.id}
+                isAdmin={isAdmin}
+                deletingChallengeId={deletingChallengeId}
+                onLaunchChallenge={() => setLauncherOpen(true)}
+                onRequestDeleteChallenge={(c) => setDeleteChallengeTarget(c)}
+              />
+            ) : null}
+
+            {activeTab === "tasks" ? (
+              <div className="grid divide-y divide-[var(--panel-divider)] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+                <div className="flex flex-col p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground">Shared Tasks</p>
+                    <span className="font-mono text-xs tabular-nums text-muted">
+                      {g.stats.tasksDone}/{g.stats.tasksTotal} done
+                    </span>
+                  </div>
+                  <ul className="mt-3 max-h-[320px] flex-1 divide-y divide-[var(--panel-divider)] overflow-y-auto">
+                    {g.tasks.length === 0 ? (
+                      <li className="py-6 text-center text-xs text-muted">
+                        No shared tasks yet. Add the next milestone below.
+                      </li>
+                    ) : (
+                      g.tasks.map((t) => (
+                        <li
+                          key={t._id}
+                          className="flex items-start gap-2.5 py-2.5 first:pt-0"
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Toggle ${t.title}`}
+                            data-testid={`group-task-toggle-${t._id}`}
+                            onClick={() => void handleToggleTask(t._id, t.status)}
+                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition hover:bg-[var(--panel-hover)]"
+                          >
+                            <span
+                              className={cn(
+                                "flex h-4 w-4 items-center justify-center rounded-full border-2 transition",
+                                t.status === "Done"
+                                  ? "border-emerald-500 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
+                                  : "border-[var(--input-border)]"
+                              )}
+                            >
+                              {t.status === "Done" ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : null}
+                            </span>
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={cn(
+                                "text-sm font-medium text-foreground",
+                                t.status === "Done" && "text-muted line-through"
+                              )}
+                            >
+                              {t.title}
+                            </p>
+                            {t.dueDate ? (
+                              <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-muted">
+                                <Clock className="h-3 w-3" />
+                                {t.dueDate}
+                              </p>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+
+                  <div className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                    <Input
+                      data-testid="group-task-title-input"
+                      placeholder="New shared task"
+                      value={taskTitle}
+                      onChange={(e) => setTaskTitle(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Due (optional, e.g. Fri 7 PM)"
+                        value={taskDue}
+                        onChange={(e) => setTaskDue(e.target.value)}
+                      />
+                      <Button
                         type="button"
-                        aria-label={`Toggle ${t.title}`}
-                        className="-ml-2 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition hover:bg-[var(--panel-hover)] sm:ml-0 sm:mt-0 sm:h-7 sm:w-7"
+                        size="sm"
+                        data-testid="group-add-task-btn"
+                        disabled={!taskTitle.trim()}
                         onClick={() =>
                           void groupsApi
-                            .updateTask(groupId, t._id, {
-                              status: t.status === "Done" ? "Pending" : "Done",
+                            .createTask(groupId, {
+                              title: taskTitle.trim(),
+                              dueDate: taskDue.trim(),
                             })
-                            .then(({ tasks }) => setGroup((prev) => (prev ? { ...prev, tasks } : prev)))
+                            .then(({ tasks }) => {
+                              setGroup((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      tasks,
+                                      stats: {
+                                        ...prev.stats,
+                                        tasksDone: tasks.filter(
+                                          (t) => t.status === "Done"
+                                        ).length,
+                                        tasksTotal: tasks.length,
+                                      },
+                                    }
+                                  : prev
+                              );
+                              setTaskTitle("");
+                              setTaskDue("");
+                            })
                         }
+                        className="shrink-0"
                       >
-                        <span
-                          className={cn(
-                            "flex h-5 w-5 items-center justify-center rounded-full border-2 transition",
-                            t.status === "Done"
-                              ? "border-emerald-500 bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"
-                              : "border-[var(--input-border)] bg-transparent"
-                          )}
-                        >
-                          {t.status === "Done" ? <CheckCircle2 className="h-3 w-3" /> : null}
-                        </span>
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <p
-                            className={cn(
-                              "break-words [overflow-wrap:anywhere] text-sm font-medium text-foreground",
-                              t.status === "Done" && "text-muted line-through"
-                            )}
-                          >
-                            {t.title}
-                          </p>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                              taskBadge(t.status)
-                            )}
-                          >
-                            {taskBadgeLabel(t.status)}
-                          </span>
-                        </div>
-                        {t.dueDate ? (
-                          <p className="mt-1 flex items-center gap-1 font-mono text-[11px] text-muted">
-                            <Clock className="h-3 w-3" />
-                            {t.dueDate}
-                          </p>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))
-                )}
-              </ul>
-              <div className="shrink-0 space-y-2 border-t border-[var(--panel-divider)] p-3">
-                <Input
-                  placeholder="Task title"
-                  value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Input
-                  placeholder="Due date (e.g. Fri 7 PM)"
-                  value={taskDue}
-                  onChange={(e) => setTaskDue(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Button
-                  size="sm"
-                  className="h-10 w-full sm:h-9"
-                  disabled={!taskTitle.trim()}
-                  onClick={() =>
-                    void groupsApi
-                      .createTask(groupId, { title: taskTitle, dueDate: taskDue })
-                      .then(({ tasks }) => {
-                        setGroup((prev) => (prev ? { ...prev, tasks } : prev));
-                        setTaskTitle("");
-                        setTaskDue("");
-                      })
-                  }
-                >
-                  Add task
-                </Button>
-              </div>
-            </section>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-3.5 xl:grid-cols-4">
-            {[
-              {
-                href: `/assistant?group=${groupId}`,
-                label: "AI chat on group notes",
-                icon: Bot,
-                btn: "Start chat",
-              },
-              {
-                href: `/quizzes?group=${groupId}`,
-                label: "Group quiz",
-                icon: ClipboardList,
-                btn: "Start quiz",
-              },
-              {
-                href: `/flashcards?group=${groupId}`,
-                label: "Flashcards",
-                icon: Layers,
-                btn: "Open decks",
-              },
-              {
-                href: `/mind-maps?group=${groupId}`,
-                label: "Mind maps",
-                icon: GitBranch,
-                btn: "View maps",
-              },
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={false}
-                className="glass-panel glass-interactive flex min-h-[136px] flex-col rounded-3xl p-4 sm:h-[156px]"
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground">
-                  <item.icon className="h-5 w-5" />
+                        Add
+                      </Button>
+                    </div>
+                  </div>
                 </div>
-                <p className="mt-3 line-clamp-2 text-sm font-semibold leading-snug text-foreground">
-                  {item.label}
-                </p>
-                <span className="mt-auto inline-flex items-center justify-between text-xs font-medium text-muted">
-                  <span>{item.btn}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </Link>
-            ))}
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <GlassCard className="p-4 sm:p-5 lg:col-span-7">
-              <p className="text-sm font-semibold text-foreground">Group study planner</p>
-              <p className="text-xs text-muted">Scheduled sessions &amp; review blocks</p>
-              <ul className="mt-4 divide-y divide-[var(--panel-divider)]">
-                {g.plannerItems.length === 0 ? (
-                  <li className="py-3 text-xs text-muted">Add upcoming study sessions below.</li>
+                <div className="flex flex-col p-4 sm:p-5">
+                  <p className="text-sm font-semibold text-foreground">Study Schedule</p>
+                  <p className="text-xs text-muted">Upcoming group sessions</p>
+                  <ul className="mt-3 max-h-[320px] flex-1 divide-y divide-[var(--panel-divider)] overflow-y-auto">
+                    {g.plannerItems.length === 0 ? (
+                      <li className="py-6 text-center text-xs text-muted">
+                        No sessions scheduled yet.
+                      </li>
+                    ) : (
+                      g.plannerItems.map((p, i) => (
+                        <li
+                          key={i}
+                          className="flex items-center gap-2.5 py-2.5 text-sm first:pt-0"
+                        >
+                          <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
+                          <span className="font-mono text-xs font-semibold text-foreground">
+                            {p.scheduledAt || "TBD"}
+                          </span>
+                          <span className="truncate text-muted">· {p.title}</span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+
+                  <div className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                    <Input
+                      placeholder="Session title (e.g. Mock Exam Review)"
+                      value={plannerTitle}
+                      onChange={(e) => setPlannerTitle(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="When (e.g. Sun 4 PM)"
+                        value={plannerWhen}
+                        onChange={(e) => setPlannerWhen(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!plannerTitle.trim()}
+                        onClick={() =>
+                          void groupsApi
+                            .addPlannerItem(groupId, {
+                              title: plannerTitle.trim(),
+                              scheduledAt: plannerWhen.trim(),
+                            })
+                            .then(({ plannerItems }) => {
+                              setGroup((prev) =>
+                                prev ? { ...prev, plannerItems } : prev
+                              );
+                              setPlannerTitle("");
+                              setPlannerWhen("");
+                            })
+                        }
+                        className="shrink-0"
+                      >
+                        Schedule
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {activeTab === "notes" ? (
+              <div className="space-y-4 p-4 sm:p-5">
+                {showNoteComposer ? (
+                  <div
+                    data-testid="quick-note-composer"
+                    className="space-y-2.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/55 p-3.5"
+                  >
+                    <p className="text-xs font-semibold text-foreground">
+                      Share Quick Markdown Note
+                    </p>
+                    <Input
+                      data-testid="share-note-title-input"
+                      placeholder="Note title (e.g. Glycolysis Formula Sheet)"
+                      value={noteTitle}
+                      onChange={(e) => setNoteTitle(e.target.value)}
+                    />
+                    <Textarea
+                      data-testid="share-note-content-input"
+                      placeholder="Paste key formulas, definitions, or lecture takeaways…"
+                      value={noteContent}
+                      onChange={(e) => setNoteContent(e.target.value)}
+                      className="min-h-[100px]"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setShowNoteComposer(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid="submit-share-note-btn"
+                        disabled={
+                          sharingNote || !noteTitle.trim() || !noteContent.trim()
+                        }
+                        onClick={() => void handleShareNote()}
+                      >
+                        {sharingNote ? "Sharing…" : "Share Note"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {g.files.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted">
+                    No shared files or notes yet. Write a quick note or upload a file (up to 1.5 MB).
+                  </p>
                 ) : (
-                  g.plannerItems.slice(0, 6).map((p, i) => (
-                    <li
-                      key={i}
-                      className="flex flex-wrap items-center gap-2 py-2.5 text-sm first:pt-0 last:pb-0"
-                    >
-                      <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
-                      <span className="font-mono text-xs font-semibold text-foreground">
-                        {p.scheduledAt || "TBD"}
-                      </span>
-                      <span className="break-words text-muted">— {p.title}</span>
-                    </li>
-                  ))
+                  <ul className="divide-y divide-[var(--panel-divider)]">
+                    {g.files.map((f, i) => {
+                      const downloadHref = groupsApi.fileDownloadUrl(
+                        groupId,
+                        f._id || f.name
+                      );
+                      return (
+                        <li key={`${f._id || f.name}-${i}`} className="py-3 first:pt-0 last:pb-0">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-start gap-3">
+                              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+                                <FileText className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <a
+                                  href={downloadHref}
+                                  download={f.name}
+                                  className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline"
+                                >
+                                  {f.name}
+                                </a>
+                                <p className="text-xs text-muted">
+                                  {f.uploaderName}
+                                  {f.size ? ` · ${formatFileSize(f.size)}` : ""}
+                                  {f.createdAt ? ` · ${timeAgo(f.createdAt)}` : ""}
+                                </p>
+                                {f.contentPreview ? (
+                                  <p className="mt-1.5 line-clamp-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/50 px-3 py-2 text-xs text-muted">
+                                    {f.contentPreview}
+                                  </p>
+                                ) : null}
+                              </div>
+                            </div>
+                            <Button asChild size="sm" variant="outline" className="h-8 shrink-0 text-xs">
+                              <a href={downloadHref} download={f.name}>
+                                Download
+                              </a>
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-              </ul>
-              <div className="mt-4 flex flex-col gap-2 border-t border-[var(--panel-divider)] pt-4 sm:flex-row">
-                <Input
-                  placeholder="Session title"
-                  value={plannerTitle}
-                  onChange={(e) => setPlannerTitle(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Input
-                  placeholder="When"
-                  value={plannerWhen}
-                  onChange={(e) => setPlannerWhen(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Button
-                  size="sm"
-                  className="h-10 w-full shrink-0 sm:h-9 sm:w-auto sm:px-6"
-                  disabled={!plannerTitle.trim()}
-                  onClick={() =>
-                    void groupsApi
-                      .addPlannerItem(groupId, { title: plannerTitle, scheduledAt: plannerWhen })
-                      .then(({ plannerItems }) => {
-                        setGroup((prev) => (prev ? { ...prev, plannerItems } : prev));
-                        setPlannerTitle("");
-                        setPlannerWhen("");
-                      })
-                  }
-                >
-                  Add
-                </Button>
-              </div>
-            </GlassCard>
 
-            <GlassCard className="p-4 sm:p-5 lg:col-span-5">
-              <p className="text-sm font-semibold text-foreground">Group progress overview</p>
-              <p className="text-xs text-muted">Tasks, quizzes, notes &amp; members</p>
-              <div className="mt-3">
-                <GroupProgressOverview
-                  progress={g.stats.progress}
-                  tasksDone={g.stats.tasksDone}
-                  tasksTotal={g.stats.tasksTotal}
-                  quizzes={g.stats.quizzes}
-                  files={g.stats.files}
-                  members={g.stats.members}
-                />
+                <div className="border-t border-[var(--panel-divider)] pt-4">
+                  <div className="flex items-center gap-2">
+                    <Megaphone className="h-4 w-4 text-muted" />
+                    <p className="text-sm font-semibold text-foreground">Announcements</p>
+                  </div>
+                  <ul className="mt-2.5 divide-y divide-[var(--panel-divider)]">
+                    {g.announcements.length === 0 ? (
+                      <li className="py-2 text-xs text-muted">No announcements yet.</li>
+                    ) : (
+                      g.announcements.slice(0, 4).map((a, i) => (
+                        <li key={i} className="py-2.5 first:pt-0 last:pb-0">
+                          <p className="text-sm font-semibold text-foreground">{a.title}</p>
+                          <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                            {a.body}
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] text-muted">
+                            {a.authorName} · {timeAgo(a.createdAt)}
+                          </p>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                  {isAdmin ? (
+                    <div className="mt-3 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                      <Input
+                        placeholder="Announcement title"
+                        value={announceTitle}
+                        onChange={(e) => setAnnounceTitle(e.target.value)}
+                      />
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="Short message for members"
+                          value={announceBody}
+                          onChange={(e) => setAnnounceBody(e.target.value)}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!announceTitle.trim()}
+                          onClick={() =>
+                            void groupsApi
+                              .addAnnouncement(groupId, {
+                                title: announceTitle.trim(),
+                                body: announceBody.trim(),
+                              })
+                              .then(({ announcements }) => {
+                                setGroup((prev) =>
+                                  prev ? { ...prev, announcements } : prev
+                                );
+                                setAnnounceTitle("");
+                                setAnnounceBody("");
+                              })
+                          }
+                          className="shrink-0"
+                        >
+                          Post
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            </GlassCard>
-          </div>
+            ) : null}
+          </section>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4 xl:col-span-3">
-          <GlassCard className="p-4 sm:p-5">
+        <aside className="flex min-w-0 flex-col gap-4 xl:col-span-4">
+          <section className="glass-panel flex flex-col overflow-hidden rounded-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Room Chat</p>
+                <p className="text-xs text-muted">Live discussion & check-ins</p>
+              </div>
+              <span className="font-mono text-xs tabular-nums text-muted">
+                {g.messages.length}
+              </span>
+            </div>
+
+            <div className="max-h-[340px] flex-1 space-y-3 overflow-y-auto px-4 py-3">
+              {g.messages.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted">
+                  Say hello or share what topic you are focusing on today.
+                </p>
+              ) : (
+                g.messages.map((m, i) => {
+                  const self = m.userId === user?.id;
+                  return (
+                    <div
+                      key={`${m.createdAt}-${i}`}
+                      className={cn("flex gap-2", self && "flex-row-reverse")}
+                    >
+                      <div
+                        className={cn(
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-[10px] font-semibold",
+                          self
+                            ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
+                            : "border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground"
+                        )}
+                      >
+                        {memberInitials(m.userName || "?")}
+                      </div>
+                      <div className={cn("max-w-[84%] min-w-0", self && "text-right")}>
+                        <div
+                          className={cn(
+                            "flex flex-wrap items-center gap-1.5 text-[11px] text-muted",
+                            self && "justify-end"
+                          )}
+                        >
+                          <span className="font-semibold text-foreground/90">
+                            {m.userName}
+                          </span>
+                          <span>·</span>
+                          <span className="font-mono">{timeAgo(m.createdAt)}</span>
+                        </div>
+                        <p
+                          className={cn(
+                            "mt-1 inline-block break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-sm leading-relaxed",
+                            self
+                              ? "bg-[var(--primary)] text-left text-[var(--primary-fg)]"
+                              : "border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
+                          )}
+                        >
+                          {m.text}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="flex shrink-0 gap-2 border-t border-[var(--panel-divider)] p-3">
+              <Input
+                data-testid="room-chat-input"
+                className="h-10 text-sm"
+                placeholder="Write a message…"
+                value={chat}
+                onChange={(e) => setChat(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void sendChat()}
+              />
+              <Button
+                type="button"
+                size="icon"
+                data-testid="room-chat-send-btn"
+                aria-label="Send message"
+                disabled={sendingChat || !chat.trim()}
+                className="h-10 w-10 shrink-0"
+                onClick={() => void sendChat()}
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
+          </section>
+
+          <GlassCard className="p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">
                 Members ({g.stats.members})
               </p>
-              {isAdmin ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 text-xs sm:h-7"
-                  onClick={() => void copyInvite()}
-                >
-                  Invite
-                </Button>
-              ) : null}
+              <Link
+                href={`/quizzes?group=${groupId}`}
+                prefetch={false}
+                className="text-xs font-medium text-muted underline-offset-4 hover:text-foreground hover:underline"
+              >
+                Practice solo
+              </Link>
             </div>
             <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
-              {g.members.map((m) => (
-                <li key={m.userId} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-xs font-semibold text-foreground">
-                    {memberInitials(m.name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{m.name}</p>
-                    <p className="text-[11px] capitalize text-muted">
-                      {m.role === "admin" ? "Group admin" : m.role}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </GlassCard>
-
-          <GlassCard className="p-4 sm:p-5">
-            <div className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4 text-muted" />
-              <p className="text-sm font-semibold text-foreground">Announcements</p>
-            </div>
-            <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
-              {g.announcements.length === 0 ? (
-                <li className="py-2 text-xs text-muted">No announcements yet.</li>
-              ) : (
-                g.announcements.slice(0, 3).map((a, i) => (
-                  <li key={i} className="py-3 first:pt-0 last:pb-0">
-                    <p className="break-words text-sm font-semibold text-foreground">{a.title}</p>
-                    <p className="mt-1 break-words text-xs leading-relaxed text-muted">{a.body}</p>
-                    <p className="mt-1.5 font-mono text-[10px] text-muted">
-                      {a.authorName} · {timeAgo(a.createdAt)}
-                    </p>
+              {g.members.map((m) => {
+                const liveEntry = g.presence.find((p) => p.userId === m.userId);
+                return (
+                  <li
+                    key={m.userId}
+                    className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-[11px] font-semibold text-foreground">
+                        {memberInitials(m.name)}
+                        {liveEntry ? (
+                          <span
+                            className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-solid)]"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {m.name}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          {m.role === "admin" ? "Admin" : "Member"}
+                          {liveEntry ? ` · ${liveEntry.status.replace("_", " ")}` : ""}
+                        </p>
+                      </div>
+                    </div>
                   </li>
-                ))
-              )}
+                );
+              })}
             </ul>
-            {isAdmin ? (
-              <div className="mt-3 space-y-2 border-t border-[var(--panel-divider)] pt-3">
-                <Input
-                  placeholder="Title"
-                  value={announceTitle}
-                  onChange={(e) => setAnnounceTitle(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Textarea
-                  placeholder="Message"
-                  value={announceBody}
-                  onChange={(e) => setAnnounceBody(e.target.value)}
-                  className="text-base sm:text-sm"
-                />
-                <Button
-                  size="sm"
-                  className="h-10 w-full sm:h-9"
-                  disabled={!announceTitle.trim()}
-                  onClick={() =>
-                    void groupsApi
-                      .addAnnouncement(groupId, { title: announceTitle, body: announceBody })
-                      .then(({ announcements }) => {
-                        setGroup((prev) => (prev ? { ...prev, announcements } : prev));
-                        setAnnounceTitle("");
-                        setAnnounceBody("");
-                      })
-                  }
-                >
-                  Post announcement
-                </Button>
-              </div>
-            ) : null}
           </GlassCard>
 
-          <GlassCard className="min-h-[220px] p-4 sm:p-5">
+          <GlassCard className="p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-foreground">Activity feed</p>
-              {g.activities.length > 5 ? (
+              <p className="text-sm font-semibold text-foreground">Recent Activity</p>
+              {g.activities.length > 4 ? (
                 <button
                   type="button"
                   onClick={() => setShowAllActivity((v) => !v)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
-                  aria-label={showAllActivity ? "Show less activity" : "View all activity"}
-                  title={showAllActivity ? "Show less" : "View all activity"}
+                  aria-label={showAllActivity ? "Show less activity" : "Show all activity"}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] text-muted transition hover:text-foreground"
                 >
-                  <ArrowUpRight className={cn("h-4 w-4 transition", showAllActivity && "rotate-90")} />
+                  <ArrowUpRight
+                    className={cn("h-4 w-4 transition", showAllActivity && "rotate-90")}
+                  />
                 </button>
               ) : null}
             </div>
             <ul className="mt-3 divide-y divide-[var(--panel-divider)]">
               {g.activities.length === 0 ? (
-                <li className="py-2 text-xs text-muted">No recent activity.</li>
+                <li className="py-2 text-xs text-muted">No recent activity yet.</li>
               ) : (
-                (showAllActivity ? g.activities : g.activities.slice(0, 5)).map((a, i) => (
-                  <li key={i} className="py-2.5 text-xs first:pt-0 last:pb-0">
-                    <p className="break-words">
+                (showAllActivity ? g.activities : g.activities.slice(0, 4)).map((a, i) => (
+                  <li key={i} className="py-2 text-xs first:pt-0 last:pb-0">
+                    <p>
                       <span className="font-semibold text-foreground">{a.userName}</span>{" "}
                       <span className="text-muted">{a.action}</span>
                     </p>
-                    <p className="mt-0.5 break-words text-foreground/80">{a.subject}</p>
+                    <p className="mt-0.5 truncate text-foreground/80">{a.subject}</p>
                     <p className="mt-0.5 font-mono text-[10px] text-muted">
                       {timeAgo(a.createdAt)}
                     </p>
@@ -786,6 +1223,52 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </GlassCard>
         </aside>
       </div>
+
+      <ChallengeLauncherModal
+        open={launcherOpen}
+        groupId={groupId}
+        onClose={() => setLauncherOpen(false)}
+        onCreated={(challenges) => {
+          setGroup((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  challenges,
+                  stats: { ...prev.stats, activeChallenges: challenges.length },
+                }
+              : prev
+          );
+          setActiveTab("challenges");
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteChallengeTarget)}
+        title="Delete shared challenge?"
+        description={
+          deleteChallengeTarget
+            ? `Remove "${deleteChallengeTarget.title}" and its leaderboard scores from this room?`
+            : ""
+        }
+        confirmLabel="Delete challenge"
+        confirming={Boolean(deletingChallengeId)}
+        onCancel={() => setDeleteChallengeTarget(null)}
+        onConfirm={handleConfirmDeleteChallenge}
+      />
+
+      <ConfirmDialog
+        open={confirmGroupDeleteOpen}
+        title={isAdmin ? `Delete "${g.name}"?` : `Leave "${g.name}"?`}
+        description={
+          isAdmin
+            ? "This permanently deletes the study group, shared notes, tasks, and challenge leaderboards for all members."
+            : "You will be removed from this study group and lose access to its chat and shared notes unless invited again."
+        }
+        confirmLabel={isAdmin ? "Delete group" : "Leave group"}
+        confirming={deletingGroup}
+        onCancel={() => setConfirmGroupDeleteOpen(false)}
+        onConfirm={handleConfirmDeleteOrLeaveGroup}
+      />
     </div>
   );
 }

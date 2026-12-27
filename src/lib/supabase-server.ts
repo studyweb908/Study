@@ -13,6 +13,13 @@ import type {
   PlannerTaskRecord,
   QuizRecord,
 } from "@/lib/api";
+import {
+  createDefaultLiveSession,
+  normalizeGroupLiveSession,
+  type GroupLiveSession,
+  type GroupQuizChallenge,
+  type GroupRoomPresenceEntry,
+} from "@/lib/group-room";
 
 export type DbUser = ApiUser & {
   password?: string;
@@ -49,6 +56,10 @@ export type DbActivity = {
   time: string;
 };
 
+export type DbGroupFile = GroupDetail["files"][number] & {
+  contentBase64?: string;
+};
+
 export type DbGroupRow = {
   _id: string;
   name: string;
@@ -58,11 +69,14 @@ export type DbGroupRow = {
   memberRoles: { userId: string; role: "admin" | "member"; joinedAt: string }[];
   messages: GroupDetail["messages"];
   announcements: GroupDetail["announcements"];
-  files: GroupDetail["files"];
+  files: DbGroupFile[];
   tasks: GroupDetail["tasks"];
   plannerItems: GroupDetail["plannerItems"];
   quizScores: { userId: string; userName: string; quizTitle: string; score: number; createdAt: string }[];
   activities: GroupDetail["activities"];
+  liveSession: GroupLiveSession;
+  presence: GroupRoomPresenceEntry[];
+  challenges: GroupQuizChallenge[];
   createdAt: string;
   updatedAt: string;
 };
@@ -382,7 +396,60 @@ function mapPlannerTask(row: Record<string, unknown>): DbPlannerTask {
   };
 }
 
+type GroupPlannerEnvelope = {
+  __studyweb_room_state_v1__?: boolean;
+  items?: GroupDetail["plannerItems"];
+  liveSession?: GroupLiveSession;
+  presence?: GroupRoomPresenceEntry[];
+  challenges?: GroupQuizChallenge[];
+};
+
+function unpackGroupRoomMeta(row: Record<string, unknown>): {
+  plannerItems: GroupDetail["plannerItems"];
+  liveSession: GroupLiveSession;
+  presence: GroupRoomPresenceEntry[];
+  challenges: GroupQuizChallenge[];
+} {
+  const rawPlanner = row.planner_items;
+  let plannerItems: GroupDetail["plannerItems"] = [];
+  let envelope: GroupPlannerEnvelope | null = null;
+
+  if (Array.isArray(rawPlanner)) {
+    const first = rawPlanner[0] as GroupPlannerEnvelope | undefined;
+    if (first && typeof first === "object" && first.__studyweb_room_state_v1__) {
+      envelope = first;
+      plannerItems = Array.isArray(first.items) ? first.items : [];
+    } else {
+      plannerItems = rawPlanner as GroupDetail["plannerItems"];
+    }
+  } else if (
+    rawPlanner &&
+    typeof rawPlanner === "object" &&
+    (rawPlanner as GroupPlannerEnvelope).__studyweb_room_state_v1__
+  ) {
+    envelope = rawPlanner as GroupPlannerEnvelope;
+    plannerItems = Array.isArray(envelope.items) ? envelope.items : [];
+  }
+
+  const liveSession = normalizeGroupLiveSession(
+    row.live_session !== undefined ? row.live_session : envelope?.liveSession
+  );
+  const presence = Array.isArray(row.presence)
+    ? (row.presence as GroupRoomPresenceEntry[])
+    : Array.isArray(envelope?.presence)
+      ? envelope.presence
+      : [];
+  const challenges = Array.isArray(row.challenges)
+    ? (row.challenges as GroupQuizChallenge[])
+    : Array.isArray(envelope?.challenges)
+      ? envelope.challenges
+      : [];
+
+  return { plannerItems, liveSession, presence, challenges };
+}
+
 function mapGroupRow(row: Record<string, unknown>): DbGroupRow {
+  const unpacked = unpackGroupRoomMeta(row);
   return {
     _id: String(row.id),
     name: String(row.name || ""),
@@ -396,17 +463,18 @@ function mapGroupRow(row: Record<string, unknown>): DbGroupRow {
     announcements: Array.isArray(row.announcements)
       ? (row.announcements as GroupDetail["announcements"])
       : [],
-    files: Array.isArray(row.files) ? (row.files as GroupDetail["files"]) : [],
+    files: Array.isArray(row.files) ? (row.files as DbGroupFile[]) : [],
     tasks: Array.isArray(row.tasks) ? (row.tasks as GroupDetail["tasks"]) : [],
-    plannerItems: Array.isArray(row.planner_items)
-      ? (row.planner_items as GroupDetail["plannerItems"])
-      : [],
+    plannerItems: unpacked.plannerItems,
     quizScores: Array.isArray(row.quiz_scores)
       ? (row.quiz_scores as DbGroupRow["quizScores"])
       : [],
     activities: Array.isArray(row.activities)
       ? (row.activities as GroupDetail["activities"])
       : [],
+    liveSession: unpacked.liveSession,
+    presence: unpacked.presence,
+    challenges: unpacked.challenges,
     createdAt: String(row.created_at || new Date().toISOString()),
     updatedAt: String(row.updated_at || new Date().toISOString()),
   };
@@ -1056,36 +1124,63 @@ export const supabaseDb = {
     creatorName: string;
   }): Promise<DbGroupRow> {
     const now = new Date().toISOString();
-    const { data, error } = await getSupabaseClient()
+    const baseInsert = {
+      name: input.name,
+      description: input.description,
+      invite_code: crypto.randomBytes(4).toString("hex").toUpperCase(),
+      created_by: input.createdBy,
+      member_roles: [{ userId: input.createdBy, role: "admin", joinedAt: now }],
+      messages: [],
+      announcements: [],
+      files: [],
+      tasks: [],
+      planner_items: [],
+      quiz_scores: [],
+      activities: [
+        {
+          action: "Created group",
+          subject: input.name,
+          userName: input.creatorName,
+          createdAt: now,
+        },
+      ],
+    };
+
+    const client = getSupabaseClient();
+    const fullAttempt = await client
       .from("study_groups")
       .insert({
-        name: input.name,
-        description: input.description,
-        invite_code: crypto.randomBytes(4).toString("hex").toUpperCase(),
-        created_by: input.createdBy,
-        member_roles: [{ userId: input.createdBy, role: "admin", joinedAt: now }],
-        messages: [],
-        announcements: [],
-        files: [],
-        tasks: [],
-        planner_items: [],
-        quiz_scores: [],
-        activities: [
-          {
-            action: "Created group",
-            subject: input.name,
-            userName: input.creatorName,
-            createdAt: now,
-          },
-        ],
+        ...baseInsert,
+        live_session: createDefaultLiveSession(),
+        presence: [],
+        challenges: [],
       })
       .select("*")
       .single();
-    if (error) throwSupabaseError(error);
-    return mapGroupRow(data as Record<string, unknown>);
+
+    if (!fullAttempt.error && fullAttempt.data) {
+      return mapGroupRow(fullAttempt.data as Record<string, unknown>);
+    }
+
+    if (
+      fullAttempt.error &&
+      (fullAttempt.error.code === "42703" || fullAttempt.error.code === "PGRST204")
+    ) {
+      const legacyAttempt = await client
+        .from("study_groups")
+        .insert(baseInsert)
+        .select("*")
+        .single();
+      if (legacyAttempt.error) throwSupabaseError(legacyAttempt.error);
+      return mapGroupRow(legacyAttempt.data as Record<string, unknown>);
+    }
+
+    if (fullAttempt.error) throwSupabaseError(fullAttempt.error);
+    throw new SupabaseAppError(500, "Failed to create study group.");
   },
 
   async updateGroup(id: string, patch: Partial<DbGroupRow>): Promise<DbGroupRow | null> {
+    const client = getSupabaseClient();
     const row: Record<string, unknown> = {};
     if (patch.memberRoles !== undefined) row.member_roles = patch.memberRoles;
     if (patch.messages !== undefined) row.messages = patch.messages;
@@ -1095,14 +1190,48 @@ export const supabaseDb = {
     if (patch.plannerItems !== undefined) row.planner_items = patch.plannerItems;
     if (patch.quizScores !== undefined) row.quiz_scores = patch.quizScores;
     if (patch.activities !== undefined) row.activities = patch.activities;
-    const { data, error } = await getSupabaseClient()
+    if (patch.liveSession !== undefined) row.live_session = patch.liveSession;
+    if (patch.presence !== undefined) row.presence = patch.presence;
+    if (patch.challenges !== undefined) row.challenges = patch.challenges;
+
+    const { data, error } = await client
       .from("study_groups")
       .update(row)
       .eq("id", id)
       .select("*")
       .maybeSingle();
-    if (error) throwSupabaseError(error);
-    return data ? mapGroupRow(data as Record<string, unknown>) : null;
+
+    if (!error) {
+      return data ? mapGroupRow(data as Record<string, unknown>) : null;
+    }
+
+    if (error.code === "42703" || error.code === "PGRST204") {
+      // Fall back to planner_items envelope when new JSONB columns haven't been migrated yet
+      const current = await this.getGroupById(id);
+      if (!current) return null;
+      const fallbackRow: Record<string, unknown> = { ...row };
+      delete fallbackRow.live_session;
+      delete fallbackRow.presence;
+      delete fallbackRow.challenges;
+      const envelope: GroupPlannerEnvelope = {
+        __studyweb_room_state_v1__: true,
+        items: patch.plannerItems ?? current.plannerItems,
+        liveSession: patch.liveSession ?? current.liveSession,
+        presence: patch.presence ?? current.presence,
+        challenges: patch.challenges ?? current.challenges,
+      };
+      fallbackRow.planner_items = [envelope];
+      const retry = await client
+        .from("study_groups")
+        .update(fallbackRow)
+        .eq("id", id)
+        .select("*")
+        .maybeSingle();
+      if (retry.error) throwSupabaseError(retry.error);
+      return retry.data ? mapGroupRow(retry.data as Record<string, unknown>) : null;
+    }
+
+    throwSupabaseError(error);
   },
 
   async deleteGroup(id: string): Promise<void> {
