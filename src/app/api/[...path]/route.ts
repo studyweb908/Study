@@ -36,6 +36,8 @@ import {
   handleWorkspaceRequest,
   mapFileType,
   prepareWorkspaceStudyContext,
+  removeFlashcardDeckFromWorkspaceEnvelope,
+  removeMindMapFromWorkspaceEnvelope,
   removeQuizFromWorkspaceEnvelope,
   serveWorkspaceNoteMedia,
   stripPrivatePreferences,
@@ -1582,6 +1584,14 @@ Rules:
         if (!set) return NextResponse.json({ message: "Flashcard set not found" }, { status: 404 });
         return NextResponse.json({ set });
       }
+      if (id && !sub && method === "DELETE") {
+        const set = await db.getFlashcardSet(id, user.id);
+        if (!set) return NextResponse.json({ message: "Flashcard set not found" }, { status: 404 });
+        await db.deleteFlashcardSet(id, user.id);
+        await removeFlashcardDeckFromWorkspaceEnvelope(db, user, id);
+        await safeAddActivity(db, user.id, "Deleted flashcards", set.name);
+        return NextResponse.json({ success: true });
+      }
     }
 
     // ------------------------------------------------------------------
@@ -1615,7 +1625,12 @@ Rules:
         return NextResponse.json({ map });
       }
       if (id && !sub && method === "DELETE") {
+        const existing = await db.getMindMap(id, user.id);
         await db.deleteMindMap(id, user.id);
+        await removeMindMapFromWorkspaceEnvelope(db, user, id);
+        if (existing) {
+          await safeAddActivity(db, user.id, "Deleted mind map", existing.title);
+        }
         return NextResponse.json({ success: true });
       }
     }

@@ -52,7 +52,7 @@ export function ConfirmDialog({
     <AnimatePresence>
       {open ? (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center"
+          className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto p-4 sm:items-center"
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-dialog-title"

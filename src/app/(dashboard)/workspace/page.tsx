@@ -26,6 +26,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
@@ -47,6 +48,7 @@ type SortMode = "modified" | "created" | "alpha";
 export default function WorkspacesPage() {
   const router = useRouter();
   const importInputRef = useRef<HTMLInputElement>(null);
+  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
 
   const [overview, setOverview] = useState<WorkspaceDashboardOverview | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
@@ -100,20 +102,6 @@ export default function WorkspacesPage() {
   useEffect(() => {
     void loadWorkspaces();
   }, [loadWorkspaces]);
-
-  useEffect(() => {
-    if (!openMenuId) return;
-    const handleWindowClick = () => setOpenMenuId(null);
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenMenuId(null);
-    };
-    window.addEventListener("click", handleWindowClick);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("click", handleWindowClick);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [openMenuId]);
 
   async function handleImportZip(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -383,65 +371,16 @@ export default function WorkspacesPage() {
                         type="button"
                         aria-label={`Workspace actions for ${ws.name}`}
                         aria-expanded={menuOpen}
-                        onClick={() => setOpenMenuId(menuOpen ? null : ws.id)}
+                        aria-haspopup="menu"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          menuAnchorRef.current = e.currentTarget;
+                          setOpenMenuId(menuOpen ? null : ws.id);
+                        }}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </button>
-
-                      {menuOpen ? (
-                        <div className="dropdown-panel absolute right-0 top-11 w-48 p-1.5 text-sm sm:top-9 sm:w-44 sm:text-xs">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuId(null);
-                              setModalMode("edit");
-                              setEditingWorkspace(ws);
-                              setModalOpen(true);
-                            }}
-                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" /> Edit details
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => void handleExport(e, ws)}
-                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
-                          >
-                            <Download className="h-3.5 w-3.5" /> Export ZIP
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => void handleDuplicate(e, ws)}
-                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
-                          >
-                            <Copy className="h-3.5 w-3.5" /> Duplicate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => void handleToggleArchive(e, ws)}
-                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-0"
-                          >
-                            {ws.archived ? (
-                              <>
-                                <ArchiveRestore className="h-3.5 w-3.5" /> Restore
-                              </>
-                            ) : (
-                              <>
-                                <Archive className="h-3.5 w-3.5" /> Archive
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleDelete(e, ws)}
-                            className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-red-600 dark:text-red-400 sm:min-h-0"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Delete
-                          </button>
-                        </div>
-                      ) : null}
                     </div>
                   </div>
 
@@ -486,6 +425,80 @@ export default function WorkspacesPage() {
           </div>
         )}
       </div>
+
+      {(() => {
+        const activeMenuWs = workspaces.find((w) => w.id === openMenuId) || null;
+        return (
+          <PortalPopover
+            open={Boolean(activeMenuWs)}
+            onClose={() => setOpenMenuId(null)}
+            anchorRef={menuAnchorRef}
+            align="end"
+            minWidth={184}
+            ariaLabel={activeMenuWs ? `Workspace actions for ${activeMenuWs.name}` : "Workspace actions"}
+            className="p-1.5 text-sm sm:text-xs"
+          >
+            {activeMenuWs ? (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenMenuId(null);
+                    setModalMode("edit");
+                    setEditingWorkspace(activeMenuWs);
+                    setModalOpen(true);
+                  }}
+                  className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-8"
+                >
+                  <Edit3 className="h-3.5 w-3.5" /> Edit details
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => void handleExport(e, activeMenuWs)}
+                  className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-8"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export ZIP
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => void handleDuplicate(e, activeMenuWs)}
+                  className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-8"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Duplicate
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => void handleToggleArchive(e, activeMenuWs)}
+                  className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-foreground sm:min-h-8"
+                >
+                  {activeMenuWs.archived ? (
+                    <>
+                      <ArchiveRestore className="h-3.5 w-3.5" /> Restore
+                    </>
+                  ) : (
+                    <>
+                      <Archive className="h-3.5 w-3.5" /> Archive
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => handleDelete(e, activeMenuWs)}
+                  className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-red-600 dark:text-red-400 sm:min-h-8"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </button>
+              </>
+            ) : null}
+          </PortalPopover>
+        );
+      })()}
 
       <WorkspaceCreateModal
         open={modalOpen}

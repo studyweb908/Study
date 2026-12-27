@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState } from "react";
 import { MoreVertical, Trash2 } from "lucide-react";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import { cn } from "@/lib/utils";
 
 type MindMapNodeMenuProps = {
@@ -22,26 +22,7 @@ export function MindMapNodeMenu({
   buttonClassName,
 }: MindMapNodeMenuProps) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (buttonRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !buttonRef.current) return;
-    const box = buttonRef.current.getBoundingClientRect();
-    setPos({ top: box.bottom + 4, left: box.right });
-  }, [open]);
 
   if (disabled) return null;
 
@@ -51,6 +32,8 @@ export function MindMapNodeMenu({
         ref={buttonRef}
         type="button"
         aria-label="Node options"
+        aria-expanded={open}
+        aria-haspopup="menu"
         data-node-menu
         onClick={(e) => {
           e.stopPropagation();
@@ -61,30 +44,29 @@ export function MindMapNodeMenu({
       >
         <MoreVertical className="h-4 w-4" strokeWidth={2.5} />
       </button>
-      {open && pos && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              ref={menuRef}
-              className="fixed z-[80] overflow-hidden rounded-lg border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] p-1 shadow-xl"
-              style={{ top: pos.top, left: pos.left, transform: "translateX(-100%)" }}
-              onClick={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                aria-label="Delete"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-red-400 transition hover:bg-red-500/10 sm:h-9 sm:w-9"
-                onClick={() => {
-                  setOpen(false);
-                  onDelete();
-                }}
-              >
-                <Trash2 className="h-4 w-4" strokeWidth={2.25} />
-              </button>
-            </div>,
-            document.body
-          )
-        : null}
+      <PortalPopover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchorRef={buttonRef}
+        align="end"
+        minWidth={132}
+        ariaLabel="Mind map node actions"
+        className="p-1"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          aria-label="Delete node"
+          className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-500/10 dark:text-red-400 sm:min-h-8"
+          onClick={() => {
+            setOpen(false);
+            onDelete();
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+          Delete node
+        </button>
+      </PortalPopover>
     </div>
   );
 }

@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, CalendarClock, Plus } from "lucide-react";
+import { ArrowRight, CalendarClock, MoreVertical, Plus, Trash2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import { HoldToCompleteButton } from "@/components/ui/hold-to-complete-button";
 import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
 import { resolveHoldCommitStatus } from "@/lib/phase1-motion";
 import type { PlannerTaskRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useRef } from "react";
 
 type TodaysPlanSectionProps = {
   tasks: PlannerTaskRecord[];
@@ -22,6 +24,7 @@ type TodaysPlanSectionProps = {
     next: PlannerTaskRecord["status"]
   ) => Promise<void>;
   onAddTask: (title: string, scheduledTime: string) => Promise<void>;
+  onDeleteTask?: (task: PlannerTaskRecord) => Promise<void>;
 };
 
 export function TodaysPlanSection({
@@ -29,12 +32,16 @@ export function TodaysPlanSection({
   onCycleStatus,
   onSetStatus,
   onAddTask,
+  onDeleteTask,
 }: TodaysPlanSectionProps) {
   const prefersReduced = useReducedMotion();
   const [title, setTitle] = useState("");
   const [scheduledTime, setScheduledTime] = useState("06:00 PM");
   const [submitting, setSubmitting] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [openMenuTask, setOpenMenuTask] = useState<PlannerTaskRecord | null>(null);
+  const [confirmDeleteMenu, setConfirmDeleteMenu] = useState(false);
+  const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState("");
 
   const doneCount = tasks.filter((t) => t.status === "Done").length;
@@ -75,6 +82,20 @@ export function TodaysPlanSection({
       } else {
         await onCycleStatus(task);
       }
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function handleDelete(task: PlannerTaskRecord) {
+    if (!onDeleteTask || busyTaskId) return;
+    setBusyTaskId(task._id);
+    setOpenMenuTask(null);
+    setConfirmDeleteMenu(false);
+    try {
+      await onDeleteTask(task);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete task.");
     } finally {
       setBusyTaskId(null);
     }
@@ -190,6 +211,7 @@ export function TodaysPlanSection({
             <ul className="divide-y divide-[var(--panel-divider)]">
               {tasks.map((task, idx) => {
                 const busy = busyTaskId === task._id;
+                const menuOpen = openMenuTask?._id === task._id;
                 return (
                   <motion.li
                     key={task._id}
@@ -229,7 +251,7 @@ export function TodaysPlanSection({
                       </button>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                       <button
                         type="button"
                         disabled={busy}
@@ -245,9 +267,26 @@ export function TodaysPlanSection({
                       >
                         {task.status}
                       </button>
-                      <span className="min-w-[4.25rem] text-right font-mono text-[11px] tabular-nums text-muted">
+                      <span className="min-w-[4rem] text-right font-mono text-[11px] tabular-nums text-muted">
                         {task.scheduledTime}
                       </span>
+                      {onDeleteTask ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Plan options for ${task.title}`}
+                          aria-expanded={menuOpen}
+                          aria-haspopup="menu"
+                          onClick={(e) => {
+                            menuAnchorRef.current = e.currentTarget;
+                            setConfirmDeleteMenu(false);
+                            setOpenMenuTask(menuOpen ? null : task);
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
+                        >
+                          <MoreVertical className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
                     </div>
                   </motion.li>
                 );
@@ -259,6 +298,42 @@ export function TodaysPlanSection({
           </>
         )}
       </GlassCard>
+
+      <PortalPopover
+        open={Boolean(openMenuTask)}
+        onClose={() => {
+          setOpenMenuTask(null);
+          setConfirmDeleteMenu(false);
+        }}
+        anchorRef={menuAnchorRef}
+        align="end"
+        minWidth={160}
+        ariaLabel="Study plan task actions"
+        className="p-1"
+      >
+        {openMenuTask ? (
+          <button
+            type="button"
+            role="menuitem"
+            className={cn(
+              "dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs sm:min-h-8",
+              confirmDeleteMenu
+                ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
+                : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            )}
+            onClick={() => {
+              if (!confirmDeleteMenu) {
+                setConfirmDeleteMenu(true);
+                return;
+              }
+              void handleDelete(openMenuTask);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {confirmDeleteMenu ? "Confirm delete" : "Delete task"}
+          </button>
+        ) : null}
+      </PortalPopover>
     </section>
   );
 }

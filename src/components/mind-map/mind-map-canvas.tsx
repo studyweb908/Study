@@ -242,7 +242,7 @@ export function MindMapCanvas({
         }}
       >
         {!compact && !hideToolbar ? (
-          <div className="glass-panel absolute right-2 top-2 z-30 flex flex-wrap items-center gap-0.5 rounded-lg p-0.5 sm:right-3 sm:top-3 sm:rounded-xl sm:p-1">
+          <div className="relative z-30 flex flex-wrap items-center justify-end gap-0.5 border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/90 px-2 py-1.5 sm:glass-panel sm:absolute sm:right-3 sm:top-3 sm:rounded-xl sm:border-0 sm:bg-transparent sm:p-1">
             {[
               {
                 icon: ZoomIn,

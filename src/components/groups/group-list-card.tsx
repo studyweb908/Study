@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { MoreVertical, Trash2, Users } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { GlassCard } from "@/components/ui/glass-card";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import type { StudyGroupRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -16,74 +17,78 @@ type GroupListCardProps = {
 export function GroupListCard({ group, onDelete, deleting }: GroupListCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const progress = group.progress ?? 0;
   const isAdmin = group.role === "admin";
 
-  useEffect(() => {
-    if (!menuOpen) {
-      setConfirming(false);
-      return;
-    }
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-        setConfirming(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menuOpen]);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setConfirming(false);
+  };
 
   return (
     <GlassCard interactive className="relative h-full p-5">
-      <div ref={menuRef} className="absolute right-2.5 top-2.5 z-20 sm:right-3 sm:top-3">
+      <div className="absolute right-2.5 top-2.5 z-20 sm:right-3 sm:top-3">
         <button
+          ref={buttonRef}
           type="button"
           aria-label="Group options"
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
           disabled={deleting}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setMenuOpen((o) => !o);
+            if (menuOpen) {
+              closeMenu();
+            } else {
+              setConfirming(false);
+              setMenuOpen(true);
+            }
           }}
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
-        {menuOpen ? (
-          <div className="absolute right-0 top-full mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
-            <button
-              type="button"
-              className={cn(
-                "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs transition sm:min-h-0",
-                confirming
-                  ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
-                  : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-              )}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!confirming) {
-                  setConfirming(true);
-                  return;
-                }
-                setMenuOpen(false);
-                setConfirming(false);
-                onDelete(group);
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {confirming
-                ? isAdmin
-                  ? "Confirm delete"
-                  : "Confirm leave"
-                : isAdmin
-                  ? "Delete group"
-                  : "Leave group"}
-            </button>
-          </div>
-        ) : null}
+        <PortalPopover
+          open={menuOpen}
+          onClose={closeMenu}
+          anchorRef={buttonRef}
+          align="end"
+          minWidth={168}
+          ariaLabel="Group actions"
+          className="p-1"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className={cn(
+              "dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs sm:min-h-8",
+              confirming
+                ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
+                : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            )}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!confirming) {
+                setConfirming(true);
+                return;
+              }
+              closeMenu();
+              onDelete(group);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {confirming
+              ? isAdmin
+                ? "Confirm delete"
+                : "Confirm leave"
+              : isAdmin
+                ? "Delete group"
+                : "Leave group"}
+          </button>
+        </PortalPopover>
       </div>
 
       <Link href={`/groups/${group._id}`} prefetch={false} className="block pr-8">

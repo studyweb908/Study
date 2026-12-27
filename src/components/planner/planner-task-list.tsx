@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoldToCompleteButton } from "@/components/ui/hold-to-complete-button";
 import { Input } from "@/components/ui/input";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import { resolveHoldCommitStatus } from "@/lib/phase1-motion";
 import type { PlannerTaskRecord } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -34,70 +35,78 @@ function TaskMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!open) {
-      setConfirming(false);
-      return;
-    }
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        setConfirming(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+  const closeMenu = () => {
+    setOpen(false);
+    setConfirming(false);
+  };
 
   return (
-    <div ref={menuRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         aria-label="Task options"
+        aria-expanded={open}
+        aria-haspopup="menu"
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) {
+            closeMenu();
+          } else {
+            setConfirming(false);
+            setOpen(true);
+          }
+        }}
         className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50 sm:h-8 sm:w-8"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
-      {open ? (
-        <div className="absolute right-0 top-full z-30 mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] py-1 shadow-xl backdrop-blur-xl">
-          <button
-            type="button"
-            className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground transition hover:bg-[var(--panel-hover)] sm:min-h-0"
-            onClick={() => {
-              setOpen(false);
-              onEdit();
-            }}
-          >
-            <Pencil className="h-3.5 w-3.5 text-muted" />
-            Rename
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs transition sm:min-h-0",
-              confirming
-                ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
-                : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-            )}
-            onClick={() => {
-              if (!confirming) {
-                setConfirming(true);
-                return;
-              }
-              setOpen(false);
-              setConfirming(false);
-              onDelete();
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {confirming ? "Confirm delete" : "Delete"}
-          </button>
-        </div>
-      ) : null}
+      <PortalPopover
+        open={open}
+        onClose={closeMenu}
+        anchorRef={buttonRef}
+        align="end"
+        minWidth={168}
+        ariaLabel="Task actions"
+        className="p-1"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          className="dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs text-foreground sm:min-h-8"
+          onClick={() => {
+            closeMenu();
+            onEdit();
+          }}
+        >
+          <Pencil className="h-3.5 w-3.5 text-muted" />
+          Rename
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className={cn(
+            "dropdown-item flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-xs sm:min-h-8",
+            confirming
+              ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
+              : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
+          )}
+          onClick={() => {
+            if (!confirming) {
+              setConfirming(true);
+              return;
+            }
+            closeMenu();
+            onDelete();
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          {confirming ? "Confirm delete" : "Delete"}
+        </button>
+      </PortalPopover>
     </div>
   );
 }

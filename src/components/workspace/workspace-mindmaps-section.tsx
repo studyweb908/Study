@@ -558,17 +558,17 @@ export function WorkspaceMindMapsSection({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           {/* Interactive Mind Map Canvas */}
           <GlassCard className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-3">
+            <div className="flex flex-col gap-2.5 border-b border-[var(--panel-divider)] pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <input
                 value={draftTitle}
                 onChange={(e) => {
                   setDraftTitle(e.target.value);
                   setDirty(true);
                 }}
-                className="min-w-0 flex-1 bg-transparent text-base font-bold text-foreground outline-none"
+                className="min-w-0 w-full flex-1 bg-transparent text-base font-bold text-foreground outline-none"
                 aria-label="Mind map title"
               />
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                 {saveMsg ? (
                   <span className="text-xs text-emerald-600 dark:text-emerald-400">{saveMsg}</span>
                 ) : (
@@ -576,25 +576,29 @@ export function WorkspaceMindMapsSection({
                     Updated {formatRelativeTime(activeMap.updatedAt)}
                   </span>
                 )}
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saving || !dirty}
-                  onClick={() => void handleSaveMap()}
-                >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                  {dirty ? "Save Changes" : "Saved"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setConfirmDelete(activeMap)}
-                  className="text-muted hover:text-red-600 dark:hover:text-red-400"
-                  title="Delete mind map"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={saving || !dirty}
+                    onClick={() => void handleSaveMap()}
+                    className="h-9 sm:h-8"
+                  >
+                    {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                    {dirty ? "Save Changes" : "Saved"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setConfirmDelete(activeMap)}
+                    className="h-9 w-9 p-0 text-muted hover:text-red-600 dark:hover:text-red-400 sm:h-8 sm:w-8"
+                    title="Delete mind map"
+                    aria-label="Delete mind map"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
             </div>
 

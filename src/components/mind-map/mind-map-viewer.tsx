@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BookOpen, GitBranch, Layers } from "lucide-react";
+import { ArrowLeft, BookOpen, GitBranch, Layers, Trash2 } from "lucide-react";
 import type { MindMapRecord } from "@/lib/api";
 import {
   MindMapCanvas,
@@ -14,7 +14,13 @@ import { cn } from "@/lib/utils";
 
 export { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 
-export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
+export function MindMapViewer({
+  map: initialMap,
+  onRequestDelete,
+}: {
+  map: MindMapRecord;
+  onRequestDelete?: () => void;
+}) {
   const [map, setMap] = useState(initialMap);
 
   useEffect(() => {
@@ -94,6 +100,17 @@ export function MindMapViewer({ map: initialMap }: { map: MindMapRecord }) {
             </span>
           </p>
         </div>
+        {onRequestDelete ? (
+          <button
+            type="button"
+            onClick={onRequestDelete}
+            aria-label="Delete mind map"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] px-2.5 text-xs font-medium text-red-600 transition hover:border-red-500/40 hover:bg-red-500/10 sm:min-h-8 dark:text-red-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </button>
+        ) : null}
       </header>
 
       <div

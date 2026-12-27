@@ -19,11 +19,13 @@ import {
   Shuffle,
   Sparkles,
   Target,
+  Trash2,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import {
   CircularMilestoneRing,
@@ -99,6 +101,8 @@ export default function FlashcardsPage() {
   const [showAnswer, setShowAnswer] = useState(false);
   const [shuffleKey, setShuffleKey] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<FlashcardSetRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const dueStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
@@ -401,6 +405,29 @@ export default function FlashcardsPage() {
     setShowAnswer(false);
     setShuffleKey((k) => k + 1);
     setError("");
+  }
+
+  async function confirmDeleteDeck() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleting(true);
+    setError("");
+    try {
+      await flashcardsApi.delete(target._id);
+      const remaining = sets.filter((s) => s._id !== target._id);
+      setSets(remaining);
+      if (activeSet?._id === target._id) {
+        setActiveSet(remaining[0] ?? null);
+        setIndex(0);
+        setShowAnswer(false);
+      }
+      setDeleteTarget(null);
+      await refreshQueue();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete flashcard deck");
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const weakTopics = queue?.weakTopics ?? [];
@@ -907,18 +934,32 @@ export default function FlashcardsPage() {
                 {/* Clean mobile Deck progress header + Desktop split-flap header */}
                 <div className="w-full space-y-2 md:rounded-2xl md:border md:border-[var(--panel-border)] md:bg-[var(--panel-subtle)] md:px-4 md:py-3">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-semibold text-foreground">
+                    <span className="min-w-0 truncate font-semibold text-foreground">
                       {activeSet?.name ?? "Study Deck"}
                     </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-foreground md:hidden">
-                      {index + 1} / {cards.length}
-                    </span>
-                    <div className="hidden items-center gap-1.5 text-foreground md:flex">
-                      <span className="text-[11px] font-medium text-muted">Card</span>
-                      <SplitFlapCounter value={index + 1} variant="flap" size="sm" />
-                      <span className="font-mono text-[11px] tabular-nums text-muted">
-                        of {cards.length}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="shrink-0 font-semibold tabular-nums text-foreground md:hidden">
+                        {index + 1} / {cards.length}
                       </span>
+                      <div className="hidden items-center gap-1.5 text-foreground md:flex">
+                        <span className="text-[11px] font-medium text-muted">Card</span>
+                        <SplitFlapCounter value={index + 1} variant="flap" size="sm" />
+                        <span className="font-mono text-[11px] tabular-nums text-muted">
+                          of {cards.length}
+                        </span>
+                      </div>
+                      {activeSet ? (
+                        <button
+                          type="button"
+                          data-testid="flashcard-active-deck-delete"
+                          aria-label={`Delete deck ${activeSet.name}`}
+                          title="Delete deck"
+                          onClick={() => setDeleteTarget(activeSet)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 sm:h-7 sm:w-7"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                   <StudyMomentumMeter
@@ -1152,34 +1193,45 @@ export default function FlashcardsPage() {
                   {sets.map((set) => {
                     const isActive = viewMode === "decks" && activeSet?._id === set._id;
                     return (
-                      <button
-                        key={set._id}
-                        type="button"
-                        onClick={() => selectSet(set)}
-                        className={cn(
-                          "relative flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
-                          isActive
-                            ? "font-medium text-[var(--primary-fg)]"
-                            : "bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
-                        )}
-                      >
-                        {isActive ? (
-                          <motion.span
-                            layoutId="flashcard-active-deck"
-                            transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
-                            className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
-                          />
-                        ) : null}
-                        <span className="relative z-10 min-w-0 truncate">{set.name}</span>
-                        <span
+                      <div key={set._id} className="flex min-w-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => selectSet(set)}
                           className={cn(
-                            "relative z-10 shrink-0 font-mono text-xs tabular-nums",
-                            isActive ? "opacity-80" : "text-muted"
+                            "relative flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
+                            isActive
+                              ? "font-medium text-[var(--primary-fg)]"
+                              : "bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
                           )}
                         >
-                          {set.cards.length}
-                        </span>
-                      </button>
+                          {isActive ? (
+                            <motion.span
+                              layoutId="flashcard-active-deck"
+                              transition={{ type: "spring", stiffness: 420, damping: 34, mass: 0.7 }}
+                              className="pointer-events-none absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
+                            />
+                          ) : null}
+                          <span className="relative z-10 min-w-0 truncate">{set.name}</span>
+                          <span
+                            className={cn(
+                              "relative z-10 shrink-0 font-mono text-xs tabular-nums",
+                              isActive ? "opacity-80" : "text-muted"
+                            )}
+                          >
+                            {set.cards.length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`delete-flashcard-deck-${set._id}`}
+                          aria-label={`Delete deck ${set.name}`}
+                          title="Delete deck"
+                          onClick={() => setDeleteTarget(set)}
+                          className="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 sm:h-10 sm:w-9"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1235,6 +1287,20 @@ export default function FlashcardsPage() {
         }
         continueLabel="Got it — back to cards"
         onClose={() => setExplainConcept(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete flashcard deck?"
+        description={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.name}" (${deleteTarget.cards.length} cards)? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete deck"
+        destructive
+        confirming={deleting}
+        onConfirm={() => void confirmDeleteDeck()}
+        onCancel={() => setDeleteTarget(null)}
       />
     </PageShell>
   );

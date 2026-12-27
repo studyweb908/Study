@@ -19,6 +19,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { PortalPopover } from "@/components/ui/portal-popover";
 import { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 import { aiApi, mindMapsApi, workspacesApi, type MindMapRecord } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
@@ -38,66 +39,70 @@ function MindMapListCard({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!menuOpen) {
-      setConfirming(false);
-      return;
-    }
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-        setConfirming(false);
-      }
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menuOpen]);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setConfirming(false);
+  };
 
   return (
     <GlassCard interactive className="relative p-4 sm:h-full">
-      <div ref={menuRef} className="absolute right-2.5 top-2.5 z-20">
+      <div className="absolute right-2.5 top-2.5 z-20">
         <button
+          ref={buttonRef}
           type="button"
           aria-label="Mind map options"
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
           disabled={deleting}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setMenuOpen((o) => !o);
+            if (menuOpen) {
+              closeMenu();
+            } else {
+              setConfirming(false);
+              setMenuOpen(true);
+            }
           }}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-xs backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/90 text-muted shadow-xs backdrop-blur-md transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8 sm:rounded-lg"
         >
           <MoreVertical className="h-4 w-4" />
         </button>
-        {menuOpen ? (
-          <div className="absolute right-0 top-full mt-1.5 min-w-[10.5rem] overflow-hidden rounded-xl border border-[var(--dropdown-border)] bg-[var(--dropdown-bg)] p-1 shadow-xl backdrop-blur-xl">
-            <button
-              type="button"
-              className={cn(
-                "flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition sm:min-h-8",
-                confirming
-                  ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
-                  : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
-              )}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!confirming) {
-                  setConfirming(true);
-                  return;
-                }
-                setMenuOpen(false);
-                setConfirming(false);
-                onDelete(map);
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {confirming ? "Confirm delete" : "Delete"}
-            </button>
-          </div>
-        ) : null}
+        <PortalPopover
+          open={menuOpen}
+          onClose={closeMenu}
+          anchorRef={buttonRef}
+          align="end"
+          minWidth={168}
+          ariaLabel="Mind map actions"
+          className="p-1"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className={cn(
+              "dropdown-item flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition sm:min-h-8",
+              confirming
+                ? "bg-red-500/15 font-medium text-red-600 dark:text-red-400"
+                : "text-red-600 hover:bg-red-500/10 dark:text-red-400"
+            )}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!confirming) {
+                setConfirming(true);
+                return;
+              }
+              closeMenu();
+              onDelete(map);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {confirming ? "Confirm delete" : "Delete"}
+          </button>
+        </PortalPopover>
       </div>
 
       <Link href={`/mind-maps/${map._id}`} prefetch={false} className="block">

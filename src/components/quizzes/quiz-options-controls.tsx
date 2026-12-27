@@ -247,18 +247,18 @@ export function QuizOptionsControls({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               aria-label="Decrease question count"
               onClick={() => stepCount(-1)}
               disabled={questionCount <= 3}
-              className="flex h-11 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/45 text-foreground transition hover:border-foreground/25 disabled:opacity-40 sm:h-10 sm:w-9"
+              className="flex h-10 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/45 text-foreground transition hover:border-foreground/25 disabled:opacity-40 sm:h-10 sm:w-9"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
 
-            <div className="grid flex-1 grid-cols-5 gap-1">
+            <div className="grid min-w-0 flex-1 grid-cols-5 gap-1">
               {QUICK_COUNTS.map((count) => {
                 const active = questionCount === count;
                 return (
@@ -269,7 +269,7 @@ export function QuizOptionsControls({
                     aria-pressed={active}
                     onClick={() => onQuestionCountChange(count)}
                     className={cn(
-                      "flex h-11 items-center justify-center rounded-xl border font-mono text-xs font-semibold tabular-nums transition sm:h-10",
+                      "flex h-10 min-w-0 items-center justify-center rounded-xl border font-mono text-xs font-semibold tabular-nums transition",
                       active
                         ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                         : "border-[var(--panel-border)] bg-[var(--panel-subtle)]/45 text-muted hover:border-foreground/25 hover:text-foreground"
@@ -286,7 +286,7 @@ export function QuizOptionsControls({
               aria-label="Increase question count"
               onClick={() => stepCount(1)}
               disabled={questionCount >= 20}
-              className="flex h-11 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/45 text-foreground transition hover:border-foreground/25 disabled:opacity-40 sm:h-10 sm:w-9"
+              className="flex h-10 w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/45 text-foreground transition hover:border-foreground/25 disabled:opacity-40 sm:h-10 sm:w-9"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>

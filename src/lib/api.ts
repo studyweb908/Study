@@ -726,6 +726,8 @@ export const quizzesApi = {
 export const flashcardsApi = {
   list: () => api<{ sets: FlashcardSetRecord[] }>("/flashcards"),
   get: (id: string) => api<{ set: FlashcardSetRecord }>(`/flashcards/${id}`),
+  delete: (id: string) =>
+    api<{ success: boolean }>(`/flashcards/${id}`, { method: "DELETE" }),
 };
 
 export const studyQueueApi = {

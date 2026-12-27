@@ -5332,6 +5332,40 @@ export async function removeQuizFromWorkspaceEnvelope(
   await saveEnvelope(db, user, envelope);
 }
 
+export async function removeFlashcardDeckFromWorkspaceEnvelope(
+  db: DbAdapter,
+  user: DbUser,
+  deckId: string
+): Promise<void> {
+  const fresh = (await db.findUserById(user.id)) || user;
+  const envelope = readEnvelopeFromUser(fresh);
+  const meta = envelope.deckMeta[deckId];
+  if (!meta) return;
+  const ws = envelope.workspaces.find((w) => w.id === meta.workspaceId);
+  delete envelope.deckMeta[deckId];
+  if (ws) {
+    ws.updatedAt = new Date().toISOString();
+  }
+  await saveEnvelope(db, user, envelope);
+}
+
+export async function removeMindMapFromWorkspaceEnvelope(
+  db: DbAdapter,
+  user: DbUser,
+  mapId: string
+): Promise<void> {
+  const fresh = (await db.findUserById(user.id)) || user;
+  const envelope = readEnvelopeFromUser(fresh);
+  const meta = envelope.mindMapMeta[mapId];
+  if (!meta) return;
+  const ws = envelope.workspaces.find((w) => w.id === meta.workspaceId);
+  delete envelope.mindMapMeta[mapId];
+  if (ws) {
+    ws.updatedAt = new Date().toISOString();
+  }
+  await saveEnvelope(db, user, envelope);
+}
+
 export async function findWorkspaceIdForQuiz(
   db: DbAdapter,
   user: DbUser,

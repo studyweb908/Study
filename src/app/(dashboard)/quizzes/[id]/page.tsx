@@ -573,9 +573,9 @@ function QuizAttemptContent() {
             return (
               <div
                 key={pair.left}
-                className="grid items-center gap-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3 sm:grid-cols-2"
+                className="grid min-w-0 items-center gap-2 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/70 p-3 sm:grid-cols-2"
               >
-                <span className="break-words text-xs font-semibold text-foreground sm:text-sm">
+                <span className="min-w-0 break-words text-xs font-semibold text-foreground sm:text-sm">
                   {pair.left}
                 </span>
                 <select
@@ -585,7 +585,7 @@ function QuizAttemptContent() {
                   onChange={(e) =>
                     handleMatchSelect(index, pair.left, e.target.value, q.matchPairs!)
                   }
-                  className="h-11 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground disabled:opacity-75 sm:h-10"
+                  className="h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-sm font-medium text-foreground disabled:opacity-75 sm:h-10 sm:text-xs"
                 >
                   <option value="">Choose match…</option>
                   {rightOptions.map((r) => (

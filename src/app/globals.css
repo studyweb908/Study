@@ -29,7 +29,7 @@ html[data-theme="light"] {
   --panel-subtle: rgba(15, 23, 42, 0.032);
   --input-bg: rgba(255, 255, 255, 0.94);
   --input-border: rgba(15, 23, 42, 0.14);
-  --dropdown-bg: rgba(255, 255, 255, 0.96);
+  --dropdown-bg: #ffffff;
   --dropdown-border: rgba(15, 23, 42, 0.11);
   --accent-text: #1e40af;
   --accent-text-strong: #1e3a8a;
@@ -91,7 +91,7 @@ html[data-theme="dark"] {
   --panel-subtle: rgba(255, 255, 255, 0.045);
   --input-bg: rgba(14, 19, 32, 0.92);
   --input-border: rgba(255, 255, 255, 0.14);
-  --dropdown-bg: rgba(17, 23, 38, 0.94);
+  --dropdown-bg: #121826;
   --dropdown-border: rgba(255, 255, 255, 0.12);
   --accent-text: #93c5fd;
   --accent-text-strong: #dbeafe;

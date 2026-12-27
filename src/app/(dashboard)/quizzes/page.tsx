@@ -363,7 +363,7 @@ export default function QuizzesPage() {
                   </div>
 
                   {chatOptions.length > 0 ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <select
                         id="quiz-chat-context-select"
                         data-testid="quiz-chat-context-select"
@@ -373,7 +373,7 @@ export default function QuizzesPage() {
                           setSelectedChatId(e.target.value);
                           setError("");
                         }}
-                        className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-xs font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:h-10 sm:text-sm"
+                        className="h-11 w-full min-w-0 max-w-full flex-1 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-sm font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:h-10 sm:text-sm"
                       >
                         <option value="">None (workspace notes only)</option>
                         {chatOptions.map((item) => (
@@ -516,7 +516,7 @@ export default function QuizzesPage() {
             </GlassCard>
 
             <GlassCard id="saved-quizzes-list" className="p-3.5 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+              <div className="flex flex-col gap-2.5 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <h2 className="text-sm font-bold text-foreground">Your Quizzes</h2>
                 <SlidingTabs<QuizFilter>
                   layoutId="quiz-filter-pill"
@@ -524,6 +524,7 @@ export default function QuizzesPage() {
                   onChange={setFilter}
                   size="sm"
                   ariaLabel="Filter quizzes"
+                  className="w-full sm:w-auto"
                   items={[
                     { value: "all", label: "All", count: quizzes.length },
                     {
@@ -606,7 +607,12 @@ export default function QuizzesPage() {
                             </div>
                           </div>
 
-                          <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 sm:w-auto sm:flex-nowrap">
+                          <div
+                            className={cn(
+                              "w-full shrink-0 gap-1.5 sm:flex sm:w-auto sm:flex-nowrap sm:items-center",
+                              hasScore ? "grid grid-cols-2" : "flex items-center"
+                            )}
+                          >
                             {hasScore ? (
                               <>
                                 <Button
@@ -615,7 +621,7 @@ export default function QuizzesPage() {
                                   variant="outline"
                                   data-testid={`quiz-share-button-${quiz._id}`}
                                   onClick={() => setShareTarget(quiz)}
-                                  className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
+                                  className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
                                 >
                                   <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
                                   Share
@@ -632,7 +638,7 @@ export default function QuizzesPage() {
                                       [quiz._id]: !prev[quiz._id],
                                     }))
                                   }
-                                  className="min-h-11 gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9"
+                                  className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
                                 >
                                   <History className="h-3.5 w-3.5" />
                                   History
@@ -645,28 +651,35 @@ export default function QuizzesPage() {
                                 </Button>
                               </>
                             ) : null}
-                            <Button
-                              size="sm"
-                              className="min-h-11 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
-                              asChild
+                            <div
+                              className={cn(
+                                "flex items-center gap-1.5",
+                                hasScore ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"
+                              )}
                             >
-                              <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
-                                {hasScore ? "Retake" : "Start"}
-                                <ArrowRight className="h-3.5 w-3.5" />
-                              </Link>
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              data-testid="delete-quiz-button"
-                              aria-label={`Delete ${quiz.title}`}
-                              title="Delete quiz"
-                              onClick={() => setDeleteTarget(quiz)}
-                              className="min-h-11 min-w-11 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                              <Button
+                                size="sm"
+                                className="min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
+                                asChild
+                              >
+                                <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
+                                  {hasScore ? "Retake" : "Start"}
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                data-testid="delete-quiz-button"
+                                aria-label={`Delete ${quiz.title}`}
+                                title="Delete quiz"
+                                onClick={() => setDeleteTarget(quiz)}
+                                className="min-h-10 min-w-10 shrink-0 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
                         </div>
 

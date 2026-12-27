@@ -1050,7 +1050,7 @@ export function WorkspaceQuizzesSection({
                           if (found) setReviewAttempt(found);
                         }}
                         aria-label="Select attempt to review"
-                        className="h-8 rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 text-xs text-foreground"
+                        className="h-9 w-full min-w-0 max-w-full rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)] px-2.5 text-sm text-foreground sm:h-8 sm:w-auto sm:text-xs"
                       >
                         {activeQuiz.attempts.map((a, idx) => (
                           <option key={a.id} value={a.id}>
@@ -1136,9 +1136,9 @@ export function WorkspaceQuizzesSection({
                               return (
                                 <div
                                   key={pair.left}
-                                  className="grid items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2.5 sm:grid-cols-2"
+                                  className="grid min-w-0 items-center gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-2.5 sm:grid-cols-2"
                                 >
-                                  <span className="break-words text-xs font-medium text-foreground">
+                                  <span className="min-w-0 break-words text-xs font-medium text-foreground">
                                     {pair.left}
                                   </span>
                                   <select
@@ -1147,7 +1147,7 @@ export function WorkspaceQuizzesSection({
                                     onChange={(e) =>
                                       handleMatchChange(idx, pair.left, e.target.value, q.matchPairs!)
                                     }
-                                    className="h-10 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-base text-foreground sm:h-8 sm:px-2 sm:text-xs"
+                                    className="h-10 w-full min-w-0 max-w-full rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-sm text-foreground sm:h-8 sm:px-2 sm:text-xs"
                                   >
                                     <option value="">Choose match...</option>
                                     {rightOptions.map((r) => (

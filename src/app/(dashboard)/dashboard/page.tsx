@@ -227,6 +227,13 @@ export default function DashboardPage() {
     await loadDashboardData();
   }
 
+  async function handleDeleteTodayTask(task: PlannerTaskRecord) {
+    setTodayTasks((prev) => prev.filter((item) => item._id !== task._id));
+    setWeekTasks((prev) => prev.filter((item) => item._id !== task._id));
+    await plannerApi.delete(task._id);
+    await loadDashboardData();
+  }
+
   async function handleResetRecent() {
     await progressApi.clearActivities();
     await loadDashboardData();
@@ -307,6 +314,7 @@ export default function DashboardPage() {
               onCycleStatus={handleCycleTaskStatus}
               onSetStatus={handleSetTaskStatus}
               onAddTask={handleAddTodayTask}
+              onDeleteTask={handleDeleteTodayTask}
             />
           </div>
 
