@@ -73,7 +73,7 @@ export function LiveRoomFocusBar({
       ? "Live sync"
       : streamStatus === "connecting"
         ? "Connecting"
-        : "Reconnecting";
+        : "Auto-sync";
 
   return (
     <GlassCard
@@ -150,8 +150,8 @@ export function LiveRoomFocusBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end sm:gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div
               data-testid="live-sprint-clock"
               className="font-mono text-2xl font-bold tracking-tight tabular-nums text-foreground sm:text-[1.75rem]"
@@ -163,7 +163,7 @@ export function LiveRoomFocusBar({
               <div
                 role="group"
                 aria-label="Sprint preset"
-                className="inline-flex items-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 text-xs"
+                className="inline-flex flex-wrap items-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 text-xs"
               >
                 {[
                   { label: "25m Focus", mode: "focus" as const, mins: 25 },

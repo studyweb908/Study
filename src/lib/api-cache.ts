@@ -80,12 +80,15 @@ export function resolveAffectedCacheDomains(path: string): Set<ApiCacheDomain> |
     return new Set<ApiCacheDomain>([
       "workspaces",
       "notes",
+      "summaries",
       "quizzes",
       "flashcards",
       "mind-maps",
       "planner",
       "progress",
       "study-queue",
+      "billing",
+      "auth",
     ]);
   }
 

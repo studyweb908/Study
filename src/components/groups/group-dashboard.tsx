@@ -311,10 +311,23 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       }
     }, 25_000);
 
+    // Fallback full-room resync when single-node SSE disconnects (e.g. multi-worker or edge timeout)
+    const fallbackSyncTimer = window.setInterval(() => {
+      const sseOpen =
+        typeof EventSource !== "undefined" &&
+        source?.readyState === EventSource.OPEN;
+      if (document.visibilityState === "visible" && !sseOpen) {
+        void load().catch(() => {});
+      }
+    }, 8_000);
+
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void load().catch(() => {});
       }
+    };
+    const onFocus = () => {
+      void load().catch(() => {});
     };
     const onPageHide = () => {
       void groupsApi
@@ -323,11 +336,14 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     };
 
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
       window.clearInterval(heartbeatTimer);
+      window.clearInterval(fallbackSyncTimer);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
       if (source) source.close();
       void groupsApi
@@ -508,6 +524,40 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
       </p>
     );
   }
+  if (!group && error) {
+    return (
+      <div className="mx-auto w-full max-w-[1680px] space-y-4 px-0 pb-6 sm:px-1">
+        <GlassCard className="p-6 text-center">
+          <p className="text-sm font-medium text-red-600 dark:text-red-400">
+            {error}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setError("");
+                void load().catch((e) =>
+                  setError(
+                    e instanceof Error
+                      ? e.message
+                      : "Could not load study group",
+                  ),
+                );
+              }}
+            >
+              Retry
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/groups" prefetch={false}>
+                Back to Study Groups
+              </Link>
+            </Button>
+          </div>
+        </GlassCard>
+      </div>
+    );
+  }
   if (!group) return <RoomSkeleton />;
 
   const g = group;
@@ -516,8 +566,23 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   return (
     <div className="mx-auto w-full max-w-[1680px] space-y-4 px-0 pb-6 sm:px-1">
       {error ? (
-        <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+          <span>{error}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setError("");
+              void load().catch((e) =>
+                setError(
+                  e instanceof Error ? e.message : "Could not refresh group",
+                ),
+              );
+            }}
+          >
+            Retry
+          </Button>
         </div>
       ) : null}
 

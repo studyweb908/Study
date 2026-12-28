@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import {
+  ApiError,
   groupsApi,
   quizzesApi,
   type GroupQuizChallenge,
@@ -69,21 +71,24 @@ export function ChallengeLauncherModal({
     setMounted(true);
   }, []);
 
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     setError("");
+    setQuotaBlocked(false);
     setLoadingQuizzes(true);
     quizzesApi
       .list()
       .then(({ quizzes: list }) => {
         setQuizzes(list);
-        if (list.length > 0 && !selectedQuizId) {
-          setSelectedQuizId(list[0]._id);
+        if (list.length > 0) {
+          setSelectedQuizId((prev) => prev || list[0]._id);
         }
       })
       .catch(() => setQuizzes([]))
       .finally(() => setLoadingQuizzes(false));
-  }, [open, selectedQuizId]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -168,6 +173,9 @@ export function ChallengeLauncherModal({
       setCustomQuestions([makeEmptyQuestion()]);
       onClose();
     } catch (e) {
+      const hitQuota =
+        e instanceof ApiError && (e.status === 429 || Boolean(e.quotaExceeded));
+      setQuotaBlocked(hitQuota);
       setError(e instanceof Error ? e.message : "Could not launch challenge");
     } finally {
       setSubmitting(false);
@@ -238,8 +246,10 @@ export function ChallengeLauncherModal({
                 onChange={(m) => {
                   setMode(m);
                   setError("");
+                  setQuotaBlocked(false);
                 }}
                 size="sm"
+                className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"
                 ariaLabel="Challenge creation mode"
                 items={[
                   { value: "template", label: "Starter Drill" },
@@ -573,9 +583,33 @@ export function ChallengeLauncherModal({
               ) : null}
 
               {error ? (
-                <p className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
-                  {error}
-                </p>
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2.5 text-xs text-red-600 dark:text-red-400"
+                >
+                  <p>{error}</p>
+                  {quotaBlocked ? (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <Button asChild size="sm">
+                        <Link href="/settings#plan-usage" onClick={onClose}>
+                          Upgrade or Test Pro
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setMode("template");
+                          setError("");
+                          setQuotaBlocked(false);
+                        }}
+                      >
+                        Use Starter Drill Instead
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
 

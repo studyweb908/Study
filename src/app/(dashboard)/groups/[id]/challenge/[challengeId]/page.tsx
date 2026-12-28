@@ -334,11 +334,20 @@ export default function GroupChallengeRunnerPage() {
         ) : error && !challenge ? (
           <GlassCard className="p-6 text-center">
             <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-            <Button asChild size="sm" variant="outline" className="mt-4">
-              <Link href={`/groups/${groupId}`} prefetch={false}>
-                Return to Study Room
-              </Link>
-            </Button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => window.location.reload()}
+              >
+                Retry
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/groups/${groupId}`} prefetch={false}>
+                  Return to Study Room
+                </Link>
+              </Button>
+            </div>
           </GlassCard>
         ) : reviewData && challenge ? (
           <div data-testid="challenge-review-screen" className="space-y-4">

@@ -43,3 +43,29 @@ test("getCachePathDomain classifies query-stringed workspace paths", () => {
   assert.equal(getCachePathDomain("/groups/group-123"), "groups");
   assert.equal(getCachePathDomain("/study-queue"), "study-queue");
 });
+
+test("workspace AI and lecture mutations invalidate billing, auth, and summaries caches", () => {
+  for (const path of [
+    "/workspaces/ws-1/lectures/process",
+    "/workspaces/ws-1/study-pack",
+  ]) {
+    const domains = resolveAffectedCacheDomains(path);
+    assert.ok(domains instanceof Set);
+    assert.equal(domains.has("billing"), true);
+    assert.equal(domains.has("auth"), true);
+    assert.equal(domains.has("summaries"), true);
+    assert.equal(domains.has("workspaces"), true);
+    assert.equal(domains.has("quizzes"), true);
+    assert.equal(shouldInvalidateCacheKey("tok::/billing/status", path), true);
+    assert.equal(shouldInvalidateCacheKey("tok::/auth/me", path), true);
+    assert.equal(shouldInvalidateCacheKey("tok::/summaries", path), true);
+    assert.equal(shouldInvalidateCacheKey("tok::/groups", path), false);
+  }
+});
+
+test("billing mutations invalidate billing and auth caches without clearing study content", () => {
+  assert.equal(shouldInvalidateCacheKey("tok::/billing/status", "/billing/demo-tier"), true);
+  assert.equal(shouldInvalidateCacheKey("tok::/auth/me", "/billing/demo-tier"), true);
+  assert.equal(shouldInvalidateCacheKey("tok::/workspaces", "/billing/demo-tier"), false);
+});
+

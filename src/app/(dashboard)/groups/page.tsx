@@ -143,8 +143,26 @@ export default function GroupsPage() {
     >
       <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-3 sm:pb-2">
         {error ? (
-          <div className="rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
-            {error}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-500/25 bg-red-500/8 px-4 py-2.5 text-sm text-red-600 dark:text-red-400">
+            <span>{error}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setError("");
+                setLoadingList(true);
+                void load().catch((e) =>
+                  setError(
+                    e instanceof Error
+                      ? e.message
+                      : "Could not load study groups",
+                  ),
+                );
+              }}
+            >
+              Retry
+            </Button>
           </div>
         ) : null}
 
