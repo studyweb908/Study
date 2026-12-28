@@ -1,6 +1,6 @@
-/* eslint-disable react-hooks/refs, react-hooks/purity, react-hooks/set-state-in-effect */
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -27,7 +27,7 @@ import {
   formatRelativeTime,
   isSafeExternalUrl,
 } from "@/components/workspace/workspace-theme";
-import { workspacesApi } from "@/lib/api";
+import { ApiError, workspacesApi } from "@/lib/api";
 import {
   SUMMARY_FORMATS,
   type SummaryFormat,
@@ -73,6 +73,7 @@ export function WorkspaceSummariesSection({
   const [customTitle, setCustomTitle] = useState("");
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState("");
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
   const [generatorOpen, setGeneratorOpen] = useState(
     Boolean(prefillNoteId) || summaries.length === 0
   );
@@ -148,6 +149,7 @@ export function WorkspaceSummariesSection({
 
   const handleGenerate = async () => {
     setGenError("");
+    setQuotaBlocked(false);
     if (!useCustomText && notes.length === 0) {
       setGenError("Upload a workspace material first or switch to pasted text.");
       return;
@@ -172,6 +174,9 @@ export function WorkspaceSummariesSection({
       setCustomTitle("");
       setGeneratorOpen(false);
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaBlocked(true);
+      }
       setGenError(
         err instanceof Error
           ? err.message
@@ -383,20 +388,34 @@ export function WorkspaceSummariesSection({
             </div>
 
             {genError ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-400">
+              <div
+                role="alert"
+                data-testid={quotaBlocked ? "summaries-quota-alert" : undefined}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-600 dark:text-red-400"
+              >
                 <div className="flex items-center gap-2">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{genError}</span>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleGenerate()}
-                  disabled={generating}
-                >
-                  <RefreshCw className="h-3 w-3" /> Retry
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {quotaBlocked ? (
+                    <Link
+                      href="/settings#plan-usage"
+                      className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Upgrade or Test Pro
+                    </Link>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleGenerate()}
+                    disabled={generating}
+                  >
+                    <RefreshCw className="h-3 w-3" /> Retry
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>

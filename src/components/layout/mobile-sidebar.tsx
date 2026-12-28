@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { LogOut, X } from "lucide-react";
+import { LogOut, Shield, X } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -122,6 +122,29 @@ export function MobileSidebar({ isOpen, onClose }: MobileSidebarProps) {
                   </Fragment>
                 );
               })}
+              {user?.isAdmin ? (
+                <Link
+                  href="/admin"
+                  prefetch={false}
+                  onClick={onClose}
+                  data-testid="mobile-sidebar-admin-link"
+                  className={cn(
+                    "mt-1 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                    pathname === "/admin" || pathname.startsWith("/admin/")
+                      ? "bg-[var(--primary)] font-semibold text-[var(--primary-fg)] shadow-sm"
+                      : "text-foreground/85 hover:bg-[var(--panel-hover)] hover:text-foreground"
+                  )}
+                >
+                  <Shield
+                    className={cn(
+                      "h-5 w-5 shrink-0",
+                      !(pathname === "/admin" || pathname.startsWith("/admin/")) &&
+                        "text-indigo-600 dark:text-indigo-400"
+                    )}
+                  />
+                  <span>Admin Panel</span>
+                </Link>
+              ) : null}
             </nav>
 
             <div className="space-y-2 border-t border-[var(--panel-divider)] pb-[env(safe-area-inset-bottom)] pt-3">

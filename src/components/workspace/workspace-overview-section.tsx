@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertCircle,
   BookOpen,
   Bot,
   CalendarClock,
@@ -40,7 +41,7 @@ import {
   getWorkspaceColor,
 } from "@/components/workspace/workspace-theme";
 import { useWorkspaceUploads } from "@/components/providers/workspace-upload-provider";
-import { workspacesApi, type WorkspaceStudyPackResult } from "@/lib/api";
+import { ApiError, workspacesApi, type WorkspaceStudyPackResult } from "@/lib/api";
 import { classifyMaterialPreview } from "@/lib/media-preview";
 import type {
   QuizQuestionType,
@@ -85,6 +86,8 @@ export function WorkspaceOverviewSection({
   const [analyzing, setAnalyzing] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
+  const alertRef = useRef<HTMLDivElement>(null);
 
   const activeFileUploads = backgroundUploadJobs.filter(
     (job) =>
@@ -148,6 +151,7 @@ export function WorkspaceOverviewSection({
     }
 
     setError("");
+    setQuotaBlocked(false);
     setNotice(
       `Uploading "${file.name}" in the background — feel free to browse other tabs.`
     );
@@ -168,6 +172,9 @@ export function WorkspaceOverviewSection({
       result.errorMessage &&
       result.errorMessage !== "Cancelled"
     ) {
+      if (/limit reached|quota/i.test(result.errorMessage)) {
+        setQuotaBlocked(true);
+      }
       setError(result.errorMessage);
     }
   }
@@ -181,6 +188,7 @@ export function WorkspaceOverviewSection({
     }
 
     setError("");
+    setQuotaBlocked(false);
     setUrlInput("");
     setNotice(
       "Analyzing link in the background — you can switch tabs anytime."
@@ -202,6 +210,9 @@ export function WorkspaceOverviewSection({
       result.errorMessage &&
       result.errorMessage !== "Cancelled"
     ) {
+      if (/limit reached|quota/i.test(result.errorMessage)) {
+        setQuotaBlocked(true);
+      }
       setError(result.errorMessage);
     }
   }
@@ -215,6 +226,7 @@ export function WorkspaceOverviewSection({
     }
     setSavingPaste(true);
     setError("");
+    setQuotaBlocked(false);
     try {
       await workspacesApi.createNote(workspace.id, {
         title: pasteTitle.trim() || `${workspace.name} — Study Notes`,
@@ -238,11 +250,15 @@ export function WorkspaceOverviewSection({
     }
     setAnalyzing(true);
     setError("");
+    setQuotaBlocked(false);
     try {
       await workspacesApi.analyze(workspace.id);
       setNotice("Material analysis complete! Core topics are ready for summaries, quizzes, flashcards, and mind maps.");
       await onWorkspaceMutated();
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaBlocked(true);
+      }
       setError(err instanceof Error ? err.message : "Material analysis failed. Please retry.");
     } finally {
       setAnalyzing(false);
@@ -319,6 +335,7 @@ export function WorkspaceOverviewSection({
     }
     setGeneratingType(type);
     setError("");
+    setQuotaBlocked(false);
     try {
       if (type === "summary") {
         await workspacesApi.generateSummary(workspace.id, {
@@ -353,6 +370,12 @@ export function WorkspaceOverviewSection({
       }
       await onWorkspaceMutated();
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaBlocked(true);
+        requestAnimationFrame(() =>
+          alertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+        );
+      }
       setError(err instanceof Error ? err.message : "Generation failed.");
     } finally {
       setGeneratingType(null);
@@ -363,6 +386,7 @@ export function WorkspaceOverviewSection({
     if (generatingPackNoteId || generatingType) return;
     setGeneratingPackNoteId(noteId);
     setError("");
+    setQuotaBlocked(false);
     setNotice("");
     try {
       const result = await workspacesApi.generateStudyPack(workspace.id, {
@@ -385,6 +409,12 @@ export function WorkspaceOverviewSection({
       );
       await onWorkspaceMutated();
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaBlocked(true);
+        requestAnimationFrame(() =>
+          alertRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+        );
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -505,10 +535,23 @@ export function WorkspaceOverviewSection({
 
       {error ? (
         <div
+          ref={alertRef}
           role="alert"
-          className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300"
+          data-testid={quotaBlocked ? "workspace-overview-quota-alert" : undefined}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300"
         >
-          {error}
+          <span className="inline-flex min-w-0 flex-1 items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="break-words">{error}</span>
+          </span>
+          {quotaBlocked ? (
+            <Link
+              href="/settings#plan-usage"
+              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Upgrade or Test Pro
+            </Link>
+          ) : null}
         </div>
       ) : null}
 

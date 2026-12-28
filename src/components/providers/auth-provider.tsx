@@ -76,9 +76,9 @@ type AuthContextValue = {
   user: ApiUser | null;
   loading: boolean;
   justLoggedOut: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<{ user: ApiUser }>;
   register: (name: string, email: string, password: string) => Promise<void>;
-  googleLogin: (credential: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<{ user: ApiUser }>;
   refreshUser: () => Promise<void>;
   setUser: (user: ApiUser | null) => void;
   logout: () => void;
@@ -95,6 +95,8 @@ function toAuthUser(profile: ApiUser): ApiUser {
     email: profile.email,
     avatar: profile.avatar,
     bio: profile.bio,
+    isAdmin: Boolean(profile.isAdmin),
+    suspended: Boolean(profile.suspended),
     authProvider:
       profile.authProvider ||
       (profile.avatar?.includes("googleusercontent") ? "google" : "local"),
@@ -191,7 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string): Promise<{ user: ApiUser }> => {
       setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.login({ email, password });
       clearWelcomeBackFlags(nextUser.id);
@@ -203,6 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         title: "Signed in",
         message: `Welcome back, ${normalized.name}.`,
       });
+      return { user: normalized };
     },
     [setUser]
   );
@@ -229,18 +232,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const googleLogin = useCallback(
-    async (credential: string) => {
+    async (credential: string): Promise<{ user: ApiUser }> => {
       setJustLoggedOut(false);
       const { token, user: nextUser } = await authApi.google(credential);
       clearWelcomeBackFlags(nextUser.id);
       setToken(token);
-      setUser(toAuthUser({ ...nextUser, authProvider: "google" }));
+      const normalized = toAuthUser({ ...nextUser, authProvider: "google" });
+      setUser(normalized);
       void refreshUser();
       emitAuthToast({
         type: "success",
         title: "Signed in with Google",
         message: `Welcome back, ${nextUser.name}.`,
       });
+      return { user: normalized };
     },
     [refreshUser, setUser]
   );

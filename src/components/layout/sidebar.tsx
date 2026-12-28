@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { LogOut, Settings } from "lucide-react";
+import { LogOut, Settings, Shield } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -26,6 +26,8 @@ export function Sidebar() {
   const prefersReduced = useReducedMotion();
   const settingsActive =
     pathname === "/settings" || pathname.startsWith("/settings/");
+  const adminActive =
+    pathname === "/admin" || pathname.startsWith("/admin/");
 
   const anchorRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
@@ -327,6 +329,62 @@ export function Sidebar() {
         </nav>
 
         <div className="shrink-0 space-y-1 border-t border-slate-900/12 pt-2.5 transition-colors duration-200 dark:border-white/15">
+          {user?.isAdmin ? (
+            <Link
+              href="/admin"
+              prefetch={false}
+              data-testid="sidebar-admin-link"
+              aria-label="Admin Panel"
+              title={isExpanded ? undefined : "Admin Panel"}
+              aria-current={adminActive ? "page" : undefined}
+              className={cn(
+                "group/item flex h-10 w-full items-center rounded-2xl transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/35 dark:focus-visible:ring-white/60",
+                adminActive
+                  ? "text-slate-950 dark:text-white"
+                  : "text-slate-700 hover:bg-slate-900/8 hover:text-slate-950 dark:text-white/80 dark:hover:bg-white/10 dark:hover:text-white"
+              )}
+            >
+              <span className="flex h-10 w-12 shrink-0 items-center justify-center">
+                <span
+                  className={cn(
+                    "relative z-10 flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-150",
+                    adminActive
+                      ? "text-[var(--primary-fg)]"
+                      : "text-indigo-700 dark:text-indigo-400 group-hover/item:scale-105"
+                  )}
+                >
+                  {adminActive ? (
+                    <motion.span
+                      layoutId="sidebar-active-indicator"
+                      transition={indicatorTransition}
+                      className="absolute inset-0 -z-10 rounded-xl bg-[var(--primary)] shadow-sm"
+                    />
+                  ) : null}
+                  <Shield
+                    className="h-[19px] w-[19px] transition-transform duration-150"
+                    strokeWidth={adminActive ? 2.25 : 1.9}
+                    fill={adminActive ? "currentColor" : "none"}
+                    fillOpacity={adminActive ? 0.16 : 0}
+                  />
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "whitespace-nowrap pr-3.5 text-[13.5px] leading-none",
+                  "transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+                  adminActive
+                    ? "font-semibold text-slate-950 dark:text-white"
+                    : "font-medium text-slate-700 group-hover/item:text-slate-950 dark:text-white/85 dark:group-hover/item:text-white",
+                  isExpanded
+                    ? "translate-x-0 opacity-100"
+                    : "pointer-events-none -translate-x-2 opacity-0"
+                )}
+              >
+                Admin Panel
+              </span>
+            </Link>
+          ) : null}
+
           <Link
             href="/settings"
             prefetch={false}

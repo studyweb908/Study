@@ -110,6 +110,8 @@ export type ApiUser = {
   email: string;
   avatar?: string;
   bio?: string;
+  isAdmin?: boolean;
+  suspended?: boolean;
   authProvider?: "google" | "local";
   preferences?: {
     language?: string;
@@ -1635,3 +1637,88 @@ export const workspacesApi = {
       method: "DELETE",
     }),
 };
+
+export type AdminOverviewMetrics = {
+  totalUsers: number;
+  proUsers: number;
+  freeUsers: number;
+  pendingUpiCount: number;
+  aiUsedToday: number;
+  voiceUsedToday: number;
+  suspendedUsers: number;
+};
+
+export type AdminOverviewUser = {
+  id: string;
+  name: string;
+  email: string;
+  avatar?: string;
+  authProvider?: "google" | "local";
+  isAdmin: boolean;
+  suspended: boolean;
+  planTier: PlanTier;
+  effectiveTier: PlanTier;
+  streak: number;
+  longestStreak: number;
+  workspacesCount: number;
+  quizzesCount: number;
+  usage: PlanUsageSummary;
+  upiRequests: UpiUpgradeRequest[];
+  lastActiveAt: string | null;
+  createdAt?: string;
+};
+
+export type AdminUpiRequestRecord = UpiUpgradeRequest & {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPlanTier: PlanTier;
+};
+
+export type AdminOverviewResponse = {
+  metrics: AdminOverviewMetrics;
+  users: AdminOverviewUser[];
+  upiRequests: AdminUpiRequestRecord[];
+};
+
+export type AdminUpdateUserPayload = {
+  planTier?: PlanTier;
+  addAiCredits?: number;
+  addVoiceCredits?: number;
+  bonusAiCredits?: number;
+  bonusVoiceCredits?: number;
+  resetDailyQuota?: boolean;
+  suspended?: boolean;
+};
+
+export const adminApi = {
+  getOverview: () => api<AdminOverviewResponse>("/admin/overview"),
+  updateUser: (userId: string, payload: AdminUpdateUserPayload) =>
+    api<{ success: boolean; user: ApiUser; usage: PlanUsageSummary }>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
+  deleteUser: (userId: string) =>
+    api<{ success: true; deletedUserId: string }>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
+    ),
+  reviewUpiRequest: (
+    requestId: string,
+    userId: string,
+    action: "approve" | "reject"
+  ) =>
+    api<{
+      success: boolean;
+      request: UpiUpgradeRequest;
+      usage: PlanUsageSummary;
+      user: ApiUser;
+    }>(`/admin/upi-requests/${encodeURIComponent(requestId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ userId, action }),
+    }),
+};
+

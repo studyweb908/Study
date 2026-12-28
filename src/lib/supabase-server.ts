@@ -24,6 +24,7 @@ import {
 export type DbUser = ApiUser & {
   password?: string;
   googleId?: string;
+  createdAt?: string;
 };
 
 export type DbQuiz = QuizRecord & {
@@ -330,6 +331,7 @@ function mapUser(row: Record<string, unknown> | null): DbUser | null {
       theme: "dark",
       aiResponseLength: "balanced",
     },
+    ...(row.created_at ? { createdAt: String(row.created_at) } : {}),
   };
 }
 
@@ -587,6 +589,54 @@ export const supabaseDb = {
       .filter((u): u is DbUser => Boolean(u));
   },
 
+  async listAllUsers(): Promise<DbUser[]> {
+    const { data, error } = await getSupabaseClient()
+      .from("users")
+      .select("*")
+      .limit(1000);
+    if (error) throwSupabaseError(error);
+    return (data || [])
+      .map((r) => {
+        const mapped = mapUser(r as Record<string, unknown>);
+        if (mapped) delete mapped.password;
+        return mapped;
+      })
+      .filter((u): u is DbUser => Boolean(u));
+  },
+
+  async listQuizCountsByUser(): Promise<Record<string, number>> {
+    const { data, error } = await getSupabaseClient()
+      .from("quizzes")
+      .select("user_id");
+    if (error) throwSupabaseError(error);
+    const counts: Record<string, number> = {};
+    for (const raw of data || []) {
+      const uid = String((raw as Record<string, unknown>).user_id || "");
+      if (uid) counts[uid] = (counts[uid] || 0) + 1;
+    }
+    return counts;
+  },
+
+  async listActivityDatesByUser(): Promise<Record<string, string[]>> {
+    const { data, error } = await getSupabaseClient()
+      .from("activities")
+      .select("user_id, created_at")
+      .order("created_at", { ascending: false })
+      .limit(5000);
+    if (error) throwSupabaseError(error);
+    const map: Record<string, string[]> = {};
+    for (const raw of data || []) {
+      const r = raw as Record<string, unknown>;
+      const uid = String(r.user_id || "");
+      const ts = r.created_at ? String(r.created_at) : "";
+      if (uid && ts) {
+        if (!map[uid]) map[uid] = [];
+        map[uid].push(ts);
+      }
+    }
+    return map;
+  },
+
   async listUsersWithPushSubscriptions(): Promise<DbUser[]> {
     const { data, error } = await getSupabaseClient()
       .from("users")
@@ -673,7 +723,15 @@ export const supabaseDb = {
       const g = rawGroup as Record<string, unknown>;
       const groupId = String(g.id || "");
       const createdBy = String(g.created_by || "");
-      if (!groupId || createdBy === id) continue;
+      if (!groupId) continue;
+      if (createdBy === id) {
+        const { error: delGroupErr } = await client
+          .from("study_groups")
+          .delete()
+          .eq("id", groupId);
+        if (delGroupErr) throwSupabaseError(delGroupErr);
+        continue;
+      }
 
       const memberRoles = Array.isArray(g.member_roles)
         ? (g.member_roles as { userId: string; role: string; joinedAt: string }[])
@@ -694,6 +752,18 @@ export const supabaseDb = {
           .eq("id", groupId);
         if (patchErr) throwSupabaseError(patchErr);
       }
+    }
+
+    for (const table of [
+      "activities",
+      "planner_tasks",
+      "mind_maps",
+      "flashcard_sets",
+      "quizzes",
+      "notes",
+    ]) {
+      const { error: childErr } = await client.from(table).delete().eq("user_id", id);
+      if (childErr) throwSupabaseError(childErr);
     }
 
     const { error: deleteErr } = await client.from("users").delete().eq("id", id);

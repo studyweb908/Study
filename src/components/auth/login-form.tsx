@@ -23,6 +23,9 @@ export function LoginForm() {
   const { user, loading, login } = useAuth();
 
   const nextParam = searchParams.get("next");
+  const hasExplicitNext = Boolean(
+    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+  );
   const redirectTarget = safeAuthRedirect(nextParam);
 
   const [email, setEmail] = useState("");
@@ -36,9 +39,11 @@ export function LoginForm() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace(redirectTarget);
+      const target =
+        user.isAdmin && !hasExplicitNext ? "/admin" : redirectTarget;
+      router.replace(target);
     }
-  }, [loading, user, redirectTarget, router]);
+  }, [loading, user, hasExplicitNext, redirectTarget, router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,8 +58,10 @@ export function LoginForm() {
     setFieldErrors({});
     setPending(true);
     try {
-      await login(email.trim(), password);
-      router.replace(redirectTarget);
+      const result = await login(email.trim(), password);
+      const target =
+        result.user.isAdmin && !hasExplicitNext ? "/admin" : redirectTarget;
+      router.replace(target);
     } catch (err) {
       setServerError(
         err instanceof Error
@@ -71,7 +78,8 @@ export function LoginForm() {
       <div className="glass-panel rounded-2xl p-8 text-center">
         <Loader2 className="mx-auto h-6 w-6 animate-spin text-foreground" />
         <p className="mt-3 text-sm text-muted">
-          You are already signed in. Opening your StudyWeb dashboard...
+          You are already signed in. Opening your StudyWeb{" "}
+          {user.isAdmin && !hasExplicitNext ? "admin panel" : "dashboard"}...
         </p>
       </div>
     );

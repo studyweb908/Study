@@ -15,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  WifiOff,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,11 @@ import {
   workspacesApi,
   type PlanUsageSummary,
 } from "@/lib/api";
+import {
+  isOfflineOrNetworkError,
+  loadOfflineSummariesSnapshot,
+  saveOfflineSummariesSnapshot,
+} from "@/lib/offline-flashcards";
 import {
   computeArcLayoutState,
   computeCompressionStats,
@@ -113,39 +119,82 @@ export default function SummariserPage() {
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
   const [usage, setUsage] = useState<PlanUsageSummary | null>(null);
   const [quotaBlocked, setQuotaBlocked] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const localItems = readLocalAiSummaries(user?.id);
-    setSavedSummaries(localItems);
+    const offlineSnapshot = loadOfflineSummariesSnapshot(user?.id);
+    const localHistory = readLocalAiSummaries(user?.id);
+    const cachedItems =
+      offlineSnapshot && offlineSnapshot.summaries.length > 0
+        ? offlineSnapshot.summaries
+        : localHistory;
+    setSavedSummaries(cachedItems);
 
-    summariesApi
-      .list()
-      .then(({ summaries: remote }) => {
-        if (!active) return;
-        const remoteIds = new Set(remote.map((r) => r.id));
-        const localOnly = localItems.filter((item) => !remoteIds.has(item.id));
-        const merged = [...remote];
-        for (const item of localOnly) {
-          merged.push(item);
-          void summariesApi.save(item).catch(() => {});
-        }
-        merged.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-        const capped = merged.slice(0, 50);
-        setSavedSummaries(capped);
-        writeLocalAiSummaries(user?.id, capped);
-      })
-      .catch(() => {});
+    const syncFromServer = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOnline(false);
+        setUsingOfflineCache(true);
+        return;
+      }
 
-    billingApi
-      .getUsage()
-      .then((res) => {
-        if (active) setUsage(res.usage);
-      })
-      .catch(() => {});
+      summariesApi
+        .list()
+        .then(({ summaries: remote }) => {
+          if (!active) return;
+          setUsingOfflineCache(false);
+          const remoteIds = new Set(remote.map((r) => r.id));
+          const localOnly = cachedItems.filter((item) => !remoteIds.has(item.id));
+          const merged = [...remote];
+          for (const item of localOnly) {
+            merged.push(item);
+            void summariesApi.save(item).catch(() => {});
+          }
+          merged.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+          const capped = merged.slice(0, 50);
+          setSavedSummaries(capped);
+          writeLocalAiSummaries(user?.id, capped);
+          saveOfflineSummariesSnapshot(user?.id, capped);
+        })
+        .catch((err) => {
+          if (!active) return;
+          if (isOfflineOrNetworkError(err)) {
+            setUsingOfflineCache(true);
+            if (typeof navigator !== "undefined" && !navigator.onLine) {
+              setIsOnline(false);
+            }
+          }
+        });
+
+      billingApi
+        .getUsage()
+        .then((res) => {
+          if (active) setUsage(res.usage);
+        })
+        .catch(() => {});
+    };
+
+    syncFromServer();
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      setUsingOfflineCache(false);
+      syncFromServer();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
 
     return () => {
       active = false;
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
   }, [user?.id]);
 
@@ -261,6 +310,7 @@ export default function SummariserPage() {
     setSavedSummaries((prev) => {
       const next = removeSavedAiSummary(prev, id);
       writeLocalAiSummaries(user?.id, next);
+      saveOfflineSummariesSnapshot(user?.id, next);
       return next;
     });
     if (activeSavedId === id) {
@@ -272,6 +322,10 @@ export default function SummariserPage() {
   async function generate() {
     if (!text.trim() && !upload && !workspaceId) {
       setError("Upload a file, select a workspace, or paste text to summarise.");
+      return;
+    }
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setError("You're offline — reconnect to generate a new AI brief. Your saved briefs are still available.");
       return;
     }
     setPending(true);
@@ -316,6 +370,7 @@ export default function SummariserPage() {
       setSavedSummaries((prev) => {
         const next = upsertSavedAiSummary(prev, item);
         writeLocalAiSummaries(user?.id, next);
+        saveOfflineSummariesSnapshot(user?.id, next);
         return next;
       });
       void summariesApi.save(item).catch(() => {});
@@ -330,6 +385,8 @@ export default function SummariserPage() {
       setPending(false);
     }
   }
+
+  const showOfflineBadge = !isOnline || usingOfflineCache;
 
   return (
     <PageShell
@@ -364,6 +421,18 @@ export default function SummariserPage() {
       }
     >
       <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto pb-2 pt-0.5 lg:overflow-hidden mx-auto w-full max-w-[1600px]">
+        {showOfflineBadge ? (
+          <div className="mb-2 flex shrink-0 items-center">
+            <span
+              data-testid="summariser-offline-pill"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+            >
+              <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+              Offline Mode · Saved Briefs Cached
+            </span>
+          </div>
+        ) : null}
+
         {error ? (
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
             <span>{error}</span>

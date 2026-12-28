@@ -11,15 +11,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CloudUpload,
   FolderKanban,
   Layers,
   Lightbulb,
   Loader2,
+  RefreshCw,
   RotateCw,
   Shuffle,
   Sparkles,
   Target,
   Trash2,
+  WifiOff,
 } from "lucide-react";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
@@ -36,6 +39,7 @@ import {
   SwipeableFlashcardStack,
   type SwipeableFlashcardStackHandle,
 } from "@/components/flashcards/swipeable-flashcard-stack";
+import { useAuth } from "@/components/providers/auth-provider";
 import {
   aiApi,
   flashcardsApi,
@@ -44,6 +48,19 @@ import {
   type FlashcardSetRecord,
   type UnifiedStudyQueue,
 } from "@/lib/api";
+import {
+  applyOptimisticReviewToQueue,
+  applyQueuedReviewsToSnapshot,
+  enqueueOfflineFlashcardReview,
+  flushOfflineFlashcardQueue,
+  getOfflineFlashcardQueue,
+  isOfflineOrNetworkError,
+  loadOfflineDecksSnapshot,
+  saveOfflineDecksSnapshot,
+  toApiFlashcardRating,
+  type FlashcardReviewRating,
+  type OfflineFlashcardReviewItem,
+} from "@/lib/offline-flashcards";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
 import type { WeakTopicItem } from "@/lib/weak-topics";
 import { buildWeakTopicTutorHref } from "@/lib/weak-topics";
@@ -72,6 +89,7 @@ function formatNextDueLabel(iso: string | null): string {
 
 export default function FlashcardsPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
   const [sets, setSets] = useState<FlashcardSetRecord[]>([]);
   const [queue, setQueue] = useState<UnifiedStudyQueue | null>(null);
@@ -105,8 +123,58 @@ export default function FlashcardsPage() {
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [pendingReviews, setPendingReviews] = useState<OfflineFlashcardReviewItem[]>(() =>
+    getOfflineFlashcardQueue(user?.id)
+  );
+  const [syncingQueue, setSyncingQueue] = useState(false);
+  const [syncNotice, setSyncNotice] = useState("");
   const dueStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
   const deckStackRef = useRef<SwipeableFlashcardStackHandle | null>(null);
+  const isFlushingRef = useRef(false);
+
+  const applyLoadedState = useCallback(
+    (
+      nextWorkspaces: WorkspaceCardSummary[],
+      nextSets: FlashcardSetRecord[],
+      nextQueue: UnifiedStudyQueue | null,
+      requestedDueMode: boolean
+    ) => {
+      setWorkspaces(nextWorkspaces);
+      setSets(nextSets);
+      if (nextQueue) {
+        setQueue(nextQueue);
+        if (requestedDueMode || nextQueue.dueCount > 0 || nextSets.length === 0) {
+          setViewMode("due");
+        } else {
+          setViewMode("decks");
+        }
+      } else if (nextSets.length > 0 && !requestedDueMode) {
+        setViewMode("decks");
+      }
+      if (nextSets.length > 0) {
+        setActiveSet((prev) => {
+          if (prev && nextSets.some((s) => s._id === prev._id)) {
+            return nextSets.find((s) => s._id === prev._id) ?? nextSets[0];
+          }
+          return nextSets[0];
+        });
+      } else {
+        setActiveSet(null);
+      }
+      if (nextWorkspaces.length > 0) {
+        const preferred =
+          nextWorkspaces.find(
+            (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
+          ) ?? nextWorkspaces[0];
+        setWorkspaceId((prev) => prev || preferred.id);
+      }
+    },
+    []
+  );
 
   const refreshQueue = useCallback(async () => {
     try {
@@ -115,58 +183,200 @@ export default function FlashcardsPage() {
       setDueIndex((prev) =>
         nextQueue.dueCards.length > 0 ? Math.min(prev, nextQueue.dueCards.length - 1) : 0
       );
+      return nextQueue;
     } catch {
       // Keep page functional even if queue endpoint fails transiently
+      return null;
     }
   }, []);
 
+  const loadFlashcardsData = useCallback(
+    async (options?: { background?: boolean }) => {
+      const requestedDueMode =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("mode") === "due";
+      const queuedItems = getOfflineFlashcardQueue(user?.id);
+      setPendingReviews(queuedItems);
+
+      const loadFromCache = (): boolean => {
+        const cached = loadOfflineDecksSnapshot(user?.id);
+        if (!cached) return false;
+        const hydrated = applyQueuedReviewsToSnapshot(cached, queuedItems);
+        applyLoadedState(
+          hydrated.workspaces,
+          hydrated.sets,
+          hydrated.queue,
+          requestedDueMode
+        );
+        setUsingOfflineCache(true);
+        setError("");
+        return true;
+      };
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setIsOnline(false);
+        loadFromCache();
+        if (!options?.background) setLoading(false);
+        return;
+      }
+
+      const [wsRes, setsRes, queueRes] = await Promise.allSettled([
+        workspacesApi.list({ archived: "active" }),
+        flashcardsApi.list(),
+        studyQueueApi.get(),
+      ]);
+
+      const wsFailed = wsRes.status === "rejected";
+      const setsFailed = setsRes.status === "rejected";
+      const queueFailed = queueRes.status === "rejected";
+
+      const networkError =
+        (wsFailed && isOfflineOrNetworkError(wsRes.reason)) ||
+        (setsFailed && isOfflineOrNetworkError(setsRes.reason)) ||
+        (queueFailed && isOfflineOrNetworkError(queueRes.reason));
+
+      if (networkError && (wsFailed || setsFailed)) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          setIsOnline(false);
+        }
+        const restored = loadFromCache();
+        if (!restored && !options?.background) {
+          setError("You're offline and no cached flashcard decks were saved yet.");
+        }
+        if (!options?.background) setLoading(false);
+        return;
+      }
+
+      if (wsFailed && setsFailed && queueFailed) {
+        const restored = loadFromCache();
+        if (!restored && !options?.background) {
+          const reason = setsRes.reason || wsRes.reason;
+          setError(reason instanceof Error ? reason.message : "Failed to load flashcards");
+        }
+        if (!options?.background) setLoading(false);
+        return;
+      }
+
+      const nextWorkspaces =
+        wsRes.status === "fulfilled" ? wsRes.value.workspaces : [];
+      const nextSets = setsRes.status === "fulfilled" ? setsRes.value.sets : [];
+      const nextQueue = queueRes.status === "fulfilled" ? queueRes.value : null;
+
+      setUsingOfflineCache(false);
+      saveOfflineDecksSnapshot(user?.id, {
+        sets: nextSets,
+        queue: nextQueue,
+        workspaces: nextWorkspaces,
+      });
+
+      const hydratedQueue =
+        queuedItems.length > 0 && nextQueue
+          ? applyQueuedReviewsToSnapshot(
+              {
+                sets: nextSets,
+                queue: nextQueue,
+                workspaces: nextWorkspaces,
+                savedAt: new Date().toISOString(),
+              },
+              queuedItems
+            ).queue
+          : nextQueue;
+
+      applyLoadedState(nextWorkspaces, nextSets, hydratedQueue, requestedDueMode);
+      if (!options?.background) setLoading(false);
+    },
+    [user?.id, applyLoadedState]
+  );
+
+  const flushPendingReviews = useCallback(async () => {
+    if (isFlushingRef.current) return;
+    const queued = getOfflineFlashcardQueue(user?.id);
+    setPendingReviews(queued);
+    if (queued.length === 0) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOnline(false);
+      return;
+    }
+
+    isFlushingRef.current = true;
+    setSyncingQueue(true);
+    try {
+      const result = await flushOfflineFlashcardQueue(user?.id, (item) =>
+        workspacesApi.reviewFlashcard(
+          item.workspaceId,
+          item.deckId,
+          item.cardId,
+          item.apiRating
+        )
+      );
+      setPendingReviews(result.remaining);
+      if (result.syncedCount > 0) {
+        setSyncNotice(
+          `Synced ${result.syncedCount} offline ${
+            result.syncedCount === 1 ? "review" : "reviews"
+          }`
+        );
+        setUsingOfflineCache(false);
+        setError("");
+        await loadFlashcardsData({ background: true });
+      } else if (result.failedCount > 0 && result.errors[0]) {
+        if (
+          isOfflineOrNetworkError(new Error(result.errors[0])) &&
+          typeof navigator !== "undefined" &&
+          !navigator.onLine
+        ) {
+          setIsOnline(false);
+        }
+      }
+    } finally {
+      isFlushingRef.current = false;
+      setSyncingQueue(false);
+    }
+  }, [user?.id, loadFlashcardsData]);
+
+  useEffect(() => {
+    if (!syncNotice) return;
+    const timer = window.setTimeout(() => setSyncNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [syncNotice]);
+
   useEffect(() => {
     let active = true;
-    const requestedDueMode =
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("mode") === "due";
-
-    Promise.all([
-      workspacesApi.list({ archived: "active" }),
-      flashcardsApi.list().catch(() => ({ sets: [] as FlashcardSetRecord[] })),
-      studyQueueApi.get().catch(() => null),
-    ])
-      .then(([wsRes, setsRes, queueRes]) => {
-        if (!active) return;
-        setWorkspaces(wsRes.workspaces);
-        setSets(setsRes.sets);
-        if (queueRes) {
-          setQueue(queueRes);
-          if (requestedDueMode || queueRes.dueCount > 0 || setsRes.sets.length === 0) {
-            setViewMode("due");
-          } else {
-            setViewMode("decks");
-          }
-        } else if (setsRes.sets.length > 0 && !requestedDueMode) {
-          setViewMode("decks");
-        }
-        if (setsRes.sets.length > 0) {
-          setActiveSet((prev) => prev ?? setsRes.sets[0]);
-        }
-        if (wsRes.workspaces.length > 0) {
-          const preferred =
-            wsRes.workspaces.find(
-              (w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0
-            ) ?? wsRes.workspaces[0];
-          setWorkspaceId((prev) => prev || preferred.id);
-        }
-      })
-      .catch((e) => {
-        if (!active) return;
-        setError(e instanceof Error ? e.message : "Failed to load flashcards");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void (async () => {
+      await loadFlashcardsData();
+      if (!active) return;
+      if (
+        (typeof navigator === "undefined" || navigator.onLine) &&
+        getOfflineFlashcardQueue(user?.id).length > 0
+      ) {
+        await flushPendingReviews();
+      }
+    })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadFlashcardsData, flushPendingReviews, user?.id]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setError("");
+      void (async () => {
+        await flushPendingReviews();
+        await loadFlashcardsData({ background: true });
+      })();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [flushPendingReviews, loadFlashcardsData]);
 
   const dueCards = queue?.dueCards || [];
   const safeDueIndex = dueCards.length > 0 ? Math.min(dueIndex, dueCards.length - 1) : 0;
@@ -277,9 +487,10 @@ export default function FlashcardsPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [card, activeDueCard, goNextAnimated, goPrevAnimated, toggleFlip]);
 
-  async function handleRateDueCard(rating: "known" | "difficult") {
+  async function handleRateDueCard(rating: FlashcardReviewRating) {
     if (!activeDueCard || ratingLoading) return;
     const ratedCard = activeDueCard;
+    const apiRating = toApiFlashcardRating(rating);
     const previousQueue = queue;
     const previousIndex = dueIndex;
     const previousStreak = knownStreak;
@@ -290,25 +501,27 @@ export default function FlashcardsPage() {
     setDueFlipped(false);
     setSessionReviewed((c) => c + 1);
 
-    if (rating === "known") {
+    const optimisticQueue = applyOptimisticReviewToQueue(queue, {
+      workspaceId: ratedCard.workspaceId,
+      deckId: ratedCard.deckId,
+      cardId: ratedCard.id,
+      rating,
+    });
+    if (optimisticQueue) {
+      setQueue(optimisticQueue);
+      setDueIndex(
+        optimisticQueue.dueCards.length > 0
+          ? Math.min(safeDueIndex, optimisticQueue.dueCards.length - 1)
+          : 0
+      );
+    }
+
+    if (apiRating === "known") {
       setLastDifficultCard(null);
       setSessionKnown((c) => c + 1);
       const nextStreak = knownStreak + 1;
       setKnownStreak(nextStreak);
       setBestKnownStreak((prev) => Math.max(prev, nextStreak));
-      setQueue((prev) => {
-        if (!prev) return prev;
-        const remaining = prev.dueCards.filter(
-          (c) => !(c.deckId === ratedCard.deckId && c.id === ratedCard.id)
-        );
-        return {
-          ...prev,
-          dueCount: Math.max(0, prev.dueCount - 1),
-          upcomingCount: prev.upcomingCount + 1,
-          dueCards: remaining,
-        };
-      });
-      setDueIndex((prev) => Math.max(0, Math.min(prev, dueCards.length - 2)));
     } else {
       setKnownStreak(0);
       setLastDifficultCard({
@@ -317,9 +530,29 @@ export default function FlashcardsPage() {
         workspaceId: ratedCard.workspaceId,
         deckName: ratedCard.deckName,
       });
-      if (dueCards.length > 1) {
-        setDueIndex((prev) => (prev + 1) % dueCards.length);
-      }
+    }
+
+    const queueLocally = () => {
+      const nextQueued = enqueueOfflineFlashcardReview(user?.id, {
+        workspaceId: ratedCard.workspaceId,
+        deckId: ratedCard.deckId,
+        cardId: ratedCard.id,
+        rating,
+      });
+      setPendingReviews(nextQueued);
+      saveOfflineDecksSnapshot(user?.id, {
+        sets,
+        queue: optimisticQueue ?? queue,
+        workspaces,
+      });
+    };
+
+    const browserOffline =
+      !isOnline || (typeof navigator !== "undefined" && !navigator.onLine);
+    if (browserOffline) {
+      queueLocally();
+      setRatingLoading(false);
+      return;
     }
 
     try {
@@ -327,19 +560,32 @@ export default function FlashcardsPage() {
         ratedCard.workspaceId,
         ratedCard.deckId,
         ratedCard.id,
-        rating
+        apiRating
       );
-      await refreshQueue();
+      const updatedQueue = await refreshQueue();
+      saveOfflineDecksSnapshot(user?.id, {
+        sets,
+        queue: updatedQueue ?? optimisticQueue ?? queue,
+        workspaces,
+      });
     } catch (e) {
-      setQueue(previousQueue);
-      setDueIndex(previousIndex);
-      setSessionReviewed((c) => Math.max(0, c - 1));
-      setKnownStreak(previousStreak);
-      setBestKnownStreak(previousBestStreak);
-      if (rating === "known") {
-        setSessionKnown((c) => Math.max(0, c - 1));
+      if (isOfflineOrNetworkError(e)) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          setIsOnline(false);
+        }
+        setUsingOfflineCache(true);
+        queueLocally();
+      } else {
+        setQueue(previousQueue);
+        setDueIndex(previousIndex);
+        setSessionReviewed((c) => Math.max(0, c - 1));
+        setKnownStreak(previousStreak);
+        setBestKnownStreak(previousBestStreak);
+        if (apiRating === "known") {
+          setSessionKnown((c) => Math.max(0, c - 1));
+        }
+        setError(e instanceof Error ? e.message : "Could not record review rating.");
       }
-      setError(e instanceof Error ? e.message : "Could not record review rating.");
     } finally {
       setRatingLoading(false);
     }
@@ -347,6 +593,10 @@ export default function FlashcardsPage() {
 
   async function handlePracticeWeakTopic(topic: WeakTopicItem) {
     if (drillingQuizId) return;
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setError("You're offline — reconnect to generate a focused practice drill.");
+      return;
+    }
     setDrillingQuizId(topic.quizId);
     setError("");
     try {
@@ -371,17 +621,27 @@ export default function FlashcardsPage() {
       setError("Select a workspace first.");
       return;
     }
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setError("You're offline — reconnect to generate new AI flashcards.");
+      return;
+    }
     setGenerating(true);
     setError("");
     try {
       const { set } = await aiApi.generateFlashcards({ workspaceId });
+      const nextSets = [set, ...sets.filter((s) => s._id !== set._id)];
       setActiveSet(set);
-      setSets((prev) => [set, ...prev.filter((s) => s._id !== set._id)]);
+      setSets(nextSets);
       setViewMode("decks");
       setIndex(0);
       setShowAnswer(false);
       setShuffleKey((k) => k + 1);
-      await refreshQueue();
+      const updatedQueue = await refreshQueue();
+      saveOfflineDecksSnapshot(user?.id, {
+        sets: nextSets,
+        queue: updatedQueue ?? queue,
+        workspaces,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generation failed");
     } finally {
@@ -409,6 +669,11 @@ export default function FlashcardsPage() {
 
   async function confirmDeleteDeck() {
     if (!deleteTarget) return;
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setDeleteTarget(null);
+      setError("You're offline — reconnect to delete flashcard decks.");
+      return;
+    }
     const target = deleteTarget;
     setDeleting(true);
     setError("");
@@ -422,7 +687,12 @@ export default function FlashcardsPage() {
         setShowAnswer(false);
       }
       setDeleteTarget(null);
-      await refreshQueue();
+      const updatedQueue = await refreshQueue();
+      saveOfflineDecksSnapshot(user?.id, {
+        sets: remaining,
+        queue: updatedQueue ?? queue,
+        workspaces,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete flashcard deck");
     } finally {
@@ -431,6 +701,7 @@ export default function FlashcardsPage() {
   }
 
   const weakTopics = queue?.weakTopics ?? [];
+  const showOfflineBadge = !isOnline || usingOfflineCache;
 
   return (
     <PageShell
@@ -540,6 +811,55 @@ export default function FlashcardsPage() {
               </Button>
             </div>
           </div>
+
+          {showOfflineBadge || pendingReviews.length > 0 || syncNotice ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--panel-divider)] pt-2.5">
+              {showOfflineBadge ? (
+                <span
+                  data-testid="flashcards-offline-badge"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+                >
+                  <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  Offline Mode · Cached Decks Ready
+                </span>
+              ) : null}
+              {pendingReviews.length > 0 ? (
+                <>
+                  <span
+                    data-testid="flashcards-pending-sync-badge"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/12 px-2.5 py-1 text-[11px] font-semibold text-sky-800 dark:text-sky-300"
+                  >
+                    <CloudUpload className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    Pending Sync ({pendingReviews.length})
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="flashcards-sync-now"
+                    disabled={syncingQueue}
+                    onClick={() => void flushPendingReviews()}
+                    className="h-7 rounded-full px-2.5 text-[11px] font-semibold"
+                  >
+                    <RefreshCw
+                      className={cn("h-3 w-3", syncingQueue && "animate-spin")}
+                      aria-hidden="true"
+                    />
+                    {syncingQueue ? "Syncing…" : "Sync Now"}
+                  </Button>
+                </>
+              ) : null}
+              {syncNotice ? (
+                <span
+                  data-testid="flashcards-sync-notice"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+                >
+                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  {syncNotice}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </GlassCard>
 
         {error ? (
@@ -728,6 +1048,66 @@ export default function FlashcardsPage() {
                       </div>
                     </div>
                   </GlassCard>
+
+                  <div
+                    className="flex flex-wrap items-center justify-center gap-1.5"
+                    role="group"
+                    aria-label="SM-2 Recall Rating"
+                  >
+                    {(
+                      [
+                        {
+                          id: "again",
+                          label: "Again",
+                          hint: "12h",
+                          tone: "border-rose-500/35 bg-rose-500/10 text-rose-700 hover:bg-rose-500/18 dark:text-rose-300",
+                        },
+                        {
+                          id: "hard",
+                          label: "Hard",
+                          hint: "12h",
+                          tone: "border-amber-500/35 bg-amber-500/10 text-amber-800 hover:bg-amber-500/18 dark:text-amber-300",
+                        },
+                        {
+                          id: "good",
+                          label: "Good",
+                          hint: "1-3d",
+                          tone: "border-sky-500/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/18 dark:text-sky-300",
+                        },
+                        {
+                          id: "easy",
+                          label: "Easy",
+                          hint: "3-6d",
+                          tone: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/18 dark:text-emerald-300",
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`due-queue-rate-${opt.id}`}
+                        disabled={ratingLoading}
+                        onClick={() => {
+                          const dir =
+                            opt.id === "again" || opt.id === "hard" ? "left" : "right";
+                          if (dueStackRef.current) {
+                            dueStackRef.current.swipeOut(dir, () =>
+                              void handleRateDueCard(opt.id)
+                            );
+                          } else {
+                            void handleRateDueCard(opt.id);
+                          }
+                        }}
+                        className={cn(
+                          "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition disabled:opacity-50",
+                          opt.tone
+                        )}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="font-mono text-[10px] opacity-75">{opt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2 text-center">
                     <p className="text-[11px] text-muted">

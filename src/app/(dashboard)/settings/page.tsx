@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -303,7 +304,7 @@ export default function SettingsPage() {
   const prefersReduced = useReducedMotion();
   const { user, setUser, refreshUser, requestLogout } = useAuth();
   const { theme: themeMode, setTheme } = useTheme();
-  const { todayKey, todaySeconds, goalMinutes, openStreakPreview } =
+  const { todayKey, goalMinutes, goalCompletedToday, openStreakPreview } =
     useStudyTime();
   const {
     pushSupported,
@@ -470,6 +471,21 @@ export default function SettingsPage() {
     };
   }, [user?.id]);
 
+  const rawStudyTimeByDate = user?.preferences?.studyTimeByDate;
+  const completedStudyDatesKey = useMemo(() => {
+    if (!rawStudyTimeByDate) return "";
+    const goalSeconds = goalMinutes * 60;
+    return Object.entries(rawStudyTimeByDate)
+      .filter(([key, secs]) => key !== todayKey && Number(secs) >= goalSeconds)
+      .map(([key]) => key)
+      .sort()
+      .join(",");
+  }, [rawStudyTimeByDate, goalMinutes, todayKey]);
+
+  const streakCompletedDatesKey = (
+    user?.preferences?.streakCompletedDates ?? []
+  ).join(",");
+
   const streakSummary: StreakSummary = useMemo(() => {
     if (!streakNow) {
       return {
@@ -481,23 +497,24 @@ export default function SettingsPage() {
         weekDays: [],
       };
     }
-    const mergedStudyTimeByDate = {
-      ...(user?.preferences?.studyTimeByDate || {}),
-      ...(todayKey
-        ? {
-            [todayKey]: Math.max(
-              user?.preferences?.studyTimeByDate?.[todayKey] ?? 0,
-              todaySeconds
-            ),
-          }
-        : {}),
-    };
+    const goalSeconds = goalMinutes * 60;
+    const mergedStudyTimeByDate: Record<string, number> = {};
+    if (completedStudyDatesKey) {
+      for (const key of completedStudyDatesKey.split(",")) {
+        if (key) mergedStudyTimeByDate[key] = goalSeconds;
+      }
+    }
+    if (todayKey && goalCompletedToday) {
+      mergedStudyTimeByDate[todayKey] = goalSeconds;
+    }
     const activityMap = buildDayActivityMap({
       activities: streakProgress?.recentActivity,
       activityDates: streakProgress?.activityDates,
       tasks: streakWeekTasks.length > 0 ? streakWeekTasks : streakTodayTasks,
       studyTimeByDate: mergedStudyTimeByDate,
-      streakCompletedDates: user?.preferences?.streakCompletedDates,
+      streakCompletedDates: streakCompletedDatesKey
+        ? streakCompletedDatesKey.split(",")
+        : undefined,
       dailyGoalMinutes: goalMinutes,
       todayKey,
       strictDailyGoalForToday: true,
@@ -508,17 +525,21 @@ export default function SettingsPage() {
     streakWeekTasks,
     streakTodayTasks,
     streakNow,
-    user?.preferences?.studyTimeByDate,
-    user?.preferences?.streakCompletedDates,
+    completedStudyDatesKey,
+    streakCompletedDatesKey,
     goalMinutes,
     todayKey,
-    todaySeconds,
+    goalCompletedToday,
   ]);
 
-  const userMobileNavRoutes = user?.preferences?.mobileNavRoutes;
-  const userNotifPrefs = user?.preferences?.notificationPrefs;
+  const userMobileNavRoutesKey =
+    user?.preferences?.mobileNavRoutes?.join("|") ?? "";
+  const userNotifPrefsKey = user?.preferences?.notificationPrefs
+    ? JSON.stringify(user.preferences.notificationPrefs)
+    : "";
 
   useEffect(() => {
+    let nextRoutes: string[] = [...DEFAULT_MOBILE_NAV_ROUTES];
     const hasLocal = Boolean(
       typeof window !== "undefined" &&
         localStorage.getItem(MOBILE_NAV_STORAGE_KEY)
@@ -526,38 +547,52 @@ export default function SettingsPage() {
     if (hasLocal) {
       const stored = readStoredMobileNavRoutes(ALLOWED_NAV_ROUTES);
       if (stored) {
-        setMobileNavRoutes(stored);
-        setSavedMobileNavRoutes(stored);
+        nextRoutes = stored;
       }
-      return;
-    }
-    if (userMobileNavRoutes?.length) {
-      const norm = normalizeMobileNavRoutes(
-        userMobileNavRoutes,
+    } else if (userMobileNavRoutesKey) {
+      nextRoutes = normalizeMobileNavRoutes(
+        userMobileNavRoutesKey.split("|"),
         ALLOWED_NAV_ROUTES
       );
-      setMobileNavRoutes(norm);
-      setSavedMobileNavRoutes(norm);
-      return;
     }
-    setMobileNavRoutes([...DEFAULT_MOBILE_NAV_ROUTES]);
-    setSavedMobileNavRoutes([...DEFAULT_MOBILE_NAV_ROUTES]);
-  }, [userMobileNavRoutes]);
+    const nextKey = nextRoutes.join("|");
+    setMobileNavRoutes((prev) =>
+      prev.join("|") === nextKey ? prev : nextRoutes
+    );
+    setSavedMobileNavRoutes((prev) =>
+      prev.join("|") === nextKey ? prev : nextRoutes
+    );
+  }, [userMobileNavRoutesKey]);
 
   useEffect(() => {
+    let nextPrefs: NotificationPreferences | null = null;
     try {
       const raw = localStorage.getItem("studymind_notification_prefs");
       if (raw) {
-        setNotifPrefs(normalizeNotificationPrefs(JSON.parse(raw)));
-        return;
+        nextPrefs = normalizeNotificationPrefs(JSON.parse(raw));
       }
     } catch {
       /* ignore */
     }
-    if (userNotifPrefs) {
-      setNotifPrefs(normalizeNotificationPrefs(userNotifPrefs));
+    if (!nextPrefs && userNotifPrefsKey) {
+      try {
+        nextPrefs = normalizeNotificationPrefs(JSON.parse(userNotifPrefsKey));
+      } catch {
+        /* ignore */
+      }
     }
-  }, [userNotifPrefs]);
+    if (!nextPrefs) return;
+    const resolved = nextPrefs;
+    setNotifPrefs((prev) =>
+      prev.studyReminders === resolved.studyReminders &&
+      prev.quizResults === resolved.quizResults &&
+      prev.groupMessages === resolved.groupMessages &&
+      prev.weeklyReport === resolved.weeklyReport &&
+      prev.browserPushEnabled === resolved.browserPushEnabled
+        ? prev
+        : resolved
+    );
+  }, [userNotifPrefsKey]);
 
   const previewTabs = useMemo(
     () => getCustomizableMobileNavItems(mainNav, mobileNavRoutes),
@@ -750,25 +785,26 @@ export default function SettingsPage() {
     }
   }
 
-  function toggleNotif(
-    key: Exclude<keyof NotificationPreferences, "browserPushEnabled">
-  ) {
-    setNotifPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem(
-          "studymind_notification_prefs",
-          JSON.stringify(next)
-        );
-      } catch {
-        /* ignore */
-      }
-      void authApi
-        .updateProfile({ preferences: { notificationPrefs: next } })
-        .catch(() => {});
-      return next;
-    });
-  }
+  const toggleNotif = useCallback(
+    (key: Exclude<keyof NotificationPreferences, "browserPushEnabled">) => {
+      setNotifPrefs((prev) => {
+        const next = { ...prev, [key]: !prev[key] };
+        try {
+          localStorage.setItem(
+            "studymind_notification_prefs",
+            JSON.stringify(next)
+          );
+        } catch {
+          /* ignore */
+        }
+        void authApi
+          .updateProfile({ preferences: { notificationPrefs: next } })
+          .catch(() => {});
+        return next;
+      });
+    },
+    []
+  );
 
   async function handleEnablePush() {
     setError("");
@@ -913,9 +949,12 @@ export default function SettingsPage() {
       <div className="relative">
         <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--primary)] text-xl font-semibold text-[var(--primary-fg)] shadow-sm">
           {avatarUrl ? (
-            <img
+            <Image
               src={avatarUrl}
               alt=""
+              width={80}
+              height={80}
+              unoptimized
               className="h-full w-full object-cover"
               referrerPolicy="no-referrer"
             />

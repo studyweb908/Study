@@ -236,7 +236,13 @@ function VoiceTutorContent() {
       .then((res) => {
         if (!active) return;
         setUsage(res.usage);
-        if (res.usage.tier === "free" && (res.usage.remaining.voice ?? 1) === 0) {
+        const bonusVoice =
+          (res.usage as PlanUsageSummary & { bonusVoiceCredits?: number }).bonusVoiceCredits ?? 0;
+        if (
+          res.usage.tier === "free" &&
+          (res.usage.remaining.voice ?? 1) === 0 &&
+          bonusVoice <= 0
+        ) {
           setQuotaBlocked(true);
         }
       })
@@ -396,7 +402,9 @@ function VoiceTutorContent() {
 
   const claimVoiceSessionIfNeeded = useCallback(async (): Promise<boolean> => {
     if (voiceSessionClaimedRef.current) return true;
-    if (usage && usage.tier === "free" && (usage.remaining.voice ?? 1) === 0) {
+    const bonusVoice =
+      (usage as (PlanUsageSummary & { bonusVoiceCredits?: number }) | null)?.bonusVoiceCredits ?? 0;
+    if (usage && usage.tier === "free" && (usage.remaining.voice ?? 1) === 0 && bonusVoice <= 0) {
       setQuotaBlocked(true);
       setError(
         `Free daily limit reached (${usage.limits.voiceDaily} Voice Tutor sessions/day). Upgrade to Pro or enable Demo Pro Preview in Settings > Plan & Usage.`
@@ -438,6 +446,7 @@ function VoiceTutorContent() {
       setPending(true);
       setPhase("thinking");
       setError("");
+      setQuotaBlocked(false);
       setSources([]);
       setStatus("Preparing a clear explanation…");
       try {
@@ -493,9 +502,19 @@ function VoiceTutorContent() {
         });
       } catch (e) {
         if (!mountedRef.current) return;
-        setError(e instanceof Error ? e.message : "Voice tutor failed");
-        setPhase("error");
-        setStatus("Could not get a reply. Try again.");
+        if (e instanceof ApiError && (e.status === 429 || e.quotaExceeded)) {
+          setQuotaBlocked(true);
+          if (e.usage) setUsage(e.usage);
+          continuousModeRef.current = false;
+          setContinuousMode(false);
+          setError(e.message);
+          setPhase("error");
+          setStatus("Free daily AI limit reached.");
+        } else {
+          setError(e instanceof Error ? e.message : "Voice tutor failed");
+          setPhase("error");
+          setStatus("Could not get a reply. Try again.");
+        }
       } finally {
         askingRef.current = false;
         if (mountedRef.current) setPending(false);
@@ -512,6 +531,7 @@ function VoiceTutorContent() {
       resumeTimerRef.current = null;
     }
     setError("");
+    setQuotaBlocked(false);
     setReply("");
     setSources([]);
     setTranscript("");
@@ -692,6 +712,17 @@ function VoiceTutorContent() {
       await askAi(best);
     } catch (e) {
       if (!mountedRef.current) return;
+      if (e instanceof ApiError && (e.status === 429 || e.quotaExceeded)) {
+        setQuotaBlocked(true);
+        if (e.usage) setUsage(e.usage);
+        continuousModeRef.current = false;
+        setContinuousMode(false);
+        setError(e.message);
+        setPhase("error");
+        setStatus("Daily AI transcription limit reached.");
+        setPending(false);
+        return;
+      }
       if (liveText && !isWeakTranscript(liveText)) {
         setTranscript(liveText);
         setPending(false);
@@ -935,7 +966,11 @@ function VoiceTutorContent() {
           </GlassCard>
 
           {error ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400">
+            <div
+              role="alert"
+              data-testid={quotaBlocked ? "voice-tutor-quota-alert" : undefined}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/25 bg-red-500/8 px-3.5 py-2 text-xs text-red-600 sm:text-sm dark:text-red-400"
+            >
               <span>{error}</span>
               {quotaBlocked ? (
                 <Link

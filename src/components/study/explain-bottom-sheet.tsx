@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowRight,
   Bot,
   Lightbulb,
@@ -10,7 +12,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { aiApi } from "@/lib/api";
+import { ApiError, aiApi } from "@/lib/api";
 import {
   buildLocalConceptScaffolding,
   type ExplainConceptInput,
@@ -98,6 +100,7 @@ function ExplainSheetSession({
   ]);
   const [typing, setTyping] = useState(false);
   const [questionInput, setQuestionInput] = useState("");
+  const [quotaError, setQuotaError] = useState("");
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
 
@@ -126,6 +129,7 @@ function ExplainSheetSession({
       { id: userMsgId, role: "user", text: trimmed },
     ]);
     setQuestionInput("");
+    setQuotaError("");
     setTyping(true);
 
     const contextualPrompt = [
@@ -147,7 +151,13 @@ function ExplainSheetSession({
         history: nextHistory.slice(-6),
       });
       replyText = (res.reply || "").trim();
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 429 || err.quotaExceeded)) {
+        setQuotaError(
+          err.message ||
+            "Free daily AI limit reached. Upgrade to Pro or enable Demo Pro Preview in Settings > Plan & Usage."
+        );
+      }
       replyText = "";
     }
 
@@ -276,6 +286,26 @@ function ExplainSheetSession({
 
       {/* Quick Depth Chips + Follow-up Ask + Continuation Bar */}
       <div className="space-y-2.5 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)] px-4 py-3 sm:px-5">
+        {quotaError ? (
+          <div
+            role="alert"
+            data-testid="explain-quota-alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+          >
+            <span className="inline-flex min-w-0 flex-1 items-start gap-1.5">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="break-words">{quotaError}</span>
+            </span>
+            <Link
+              href="/settings#plan-usage"
+              onClick={onClose}
+              className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Upgrade or Test Pro
+            </Link>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_FOLLOWUPS.map((chip) => (
             <button

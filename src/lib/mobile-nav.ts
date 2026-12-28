@@ -33,6 +33,7 @@ export const MOBILE_PRIMARY_LABELS: Record<string, string> = {
   "/groups": "Groups",
   "/voice-tutor": "Voice",
   "/settings": "Profile",
+  "/admin": "Admin",
 };
 
 export function isRouteActive(pathname: string, href: string): boolean {
@@ -767,6 +768,7 @@ const ROUTE_PREFERRED_BLUE_TONE: Record<string, MobileDockBlueToneId> = {
   "/activity": "royal",
   "/mind-maps": "sapphire",
   "/groups": "sky",
+  "/admin": "cobalt",
 };
 
 const ORDERED_BLUE_TONE_IDS: readonly MobileDockBlueToneId[] = [

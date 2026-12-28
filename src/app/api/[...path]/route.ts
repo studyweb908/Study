@@ -49,13 +49,17 @@ import {
 } from "@/lib/workspace-server";
 import {
   getPlanAmountInr,
+  getUsageDateKey,
   resolveEffectivePlanState,
+  sanitizeBonusCredits,
   sanitizeUpiRequests,
   validateUpiUtr,
   type BillingCadence,
   type PlanTier,
+  type PlanUsageSummary,
   type UpiUpgradeRequest,
 } from "@/lib/plan-usage";
+import { isAdminEmail, verifyAdminPassword } from "@/lib/admin-auth";
 import {
   MAX_SAVED_AI_SUMMARIES,
   sanitizeSavedAiSummaryItem,
@@ -78,6 +82,8 @@ import { buildMistakeExplanationSummary } from "@/lib/quiz-retest";
 import { normalizeAiMindMapNodes } from "@/lib/mind-map-layout";
 import { DEMO_USER_PROFILE, isDemoEmail } from "@/lib/demo-seed";
 import {
+  buildDayActivityMap,
+  computeStreakSummary,
   normalizeDailyStudyGoalMinutes,
   pruneStudyTimeByDate,
   toLocalDateKey,
@@ -188,6 +194,30 @@ const memoryDb: DbAdapter = {
     const store = getMemStore();
     return ids.map((id) => store.users.get(id)).filter((u): u is DbUser => Boolean(u));
   },
+  async listAllUsers(): Promise<DbUser[]> {
+    return Array.from(getMemStore().users.values()).map((u) => {
+      const cloned = { ...u };
+      delete cloned.password;
+      return cloned;
+    });
+  },
+  async listQuizCountsByUser(): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const q of getMemStore().quizzes.values()) {
+      if (q.userId) counts[q.userId] = (counts[q.userId] || 0) + 1;
+    }
+    return counts;
+  },
+  async listActivityDatesByUser(): Promise<Record<string, string[]>> {
+    const map: Record<string, string[]> = {};
+    for (const a of getMemStore().activities) {
+      if (a.userId && a.time) {
+        if (!map[a.userId]) map[a.userId] = [];
+        map[a.userId].push(a.time);
+      }
+    }
+    return map;
+  },
   async listUsersWithPushSubscriptions(): Promise<DbUser[]> {
     const results: DbUser[] = [];
     for (const u of getMemStore().users.values()) {
@@ -212,6 +242,7 @@ const memoryDb: DbAdapter = {
       avatar: "",
       bio: "",
       authProvider: "local",
+      createdAt: new Date().toISOString(),
       preferences: input.preferences || {
         language: "en",
         theme: "light",
@@ -562,7 +593,18 @@ function getDb(): DbAdapter {
   return isSupabaseConfigured() ? supabaseDb : memoryDb;
 }
 
-function toPublicUser(user: DbUser): ApiUser {
+function toPublicUser(
+  user: DbUser
+): ApiUser & { isAdmin: boolean; suspended: boolean } {
+  const rawPrefs = (user.preferences || {}) as Record<string, unknown>;
+  const cleanPrefs = stripPrivatePreferences(user.preferences) as Record<
+    string,
+    unknown
+  >;
+  delete cleanPrefs._bonusAiCredits;
+  delete cleanPrefs._bonusVoiceCredits;
+  delete cleanPrefs.suspended;
+  const admin = isAdminEmail(user.email);
   return {
     id: user.id,
     name: user.name,
@@ -570,7 +612,116 @@ function toPublicUser(user: DbUser): ApiUser {
     avatar: user.avatar,
     bio: user.bio,
     authProvider: user.authProvider,
-    preferences: stripPrivatePreferences(user.preferences),
+    isAdmin: admin,
+    suspended: !admin && Boolean(rawPrefs.suspended),
+    preferences: cleanPrefs as ApiUser["preferences"],
+  };
+}
+
+type AdminUserRecord = {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  authProvider?: "google" | "local";
+  isAdmin: boolean;
+  suspended: boolean;
+  planTier: PlanTier;
+  effectiveTier: PlanTier;
+  streak: number;
+  longestStreak: number;
+  workspacesCount: number;
+  quizzesCount: number;
+  usage: PlanUsageSummary;
+  upiRequests: UpiUpgradeRequest[];
+  lastActiveAt: string | null;
+  createdAt?: string;
+};
+
+type AdminUpiRequestRecord = UpiUpgradeRequest & {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPlanTier: PlanTier;
+};
+
+function buildAdminUserRecord(
+  u: DbUser,
+  quizCount: number,
+  activityDates: string[]
+): AdminUserRecord {
+  const prefs = (u.preferences || {}) as Record<string, unknown>;
+  const usage = getUserQuotaUsage(u);
+  const wsStore = prefs._workspaceStore as
+    | { workspaces?: unknown[]; quizMeta?: Record<string, unknown> }
+    | undefined;
+  const workspacesCount = Array.isArray(wsStore?.workspaces)
+    ? wsStore.workspaces.length
+    : 0;
+  const envelopeQuizCount =
+    wsStore?.quizMeta && typeof wsStore.quizMeta === "object"
+      ? Object.keys(wsStore.quizMeta).length
+      : 0;
+  const quizzesCount = Math.max(quizCount, envelopeQuizCount);
+
+  const streakCompletedDates = Array.isArray(prefs.streakCompletedDates)
+    ? (prefs.streakCompletedDates as unknown[]).filter(
+        (d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)
+      )
+    : [];
+  const activityMap = buildDayActivityMap({
+    activityDates,
+    studyTimeByDate: pruneStudyTimeByDate(prefs.studyTimeByDate),
+    streakCompletedDates,
+    dailyGoalMinutes: normalizeDailyStudyGoalMinutes(prefs.dailyStudyGoalMinutes),
+  });
+  const streakSummary = computeStreakSummary(activityMap);
+
+  const candidateDates: string[] = [];
+  if (typeof prefs._lastLoginAt === "string" && prefs._lastLoginAt.trim()) {
+    candidateDates.push(prefs._lastLoginAt.trim());
+  }
+  if (activityDates[0]) {
+    candidateDates.push(activityDates[0]);
+  }
+  if (
+    typeof prefs._lastActivityDateKey === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(prefs._lastActivityDateKey)
+  ) {
+    candidateDates.push(`${prefs._lastActivityDateKey}T00:00:00.000Z`);
+  }
+  if (u.createdAt) {
+    candidateDates.push(u.createdAt);
+  }
+  let lastActiveAt: string | null = null;
+  let bestTs = -1;
+  for (const iso of candidateDates) {
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms > bestTs) {
+      bestTs = ms;
+      lastActiveAt = new Date(ms).toISOString();
+    }
+  }
+
+  const admin = isAdminEmail(u.email);
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    avatar: u.avatar || "",
+    authProvider: u.authProvider,
+    isAdmin: admin,
+    suspended: !admin && Boolean(prefs.suspended),
+    planTier: usage.baseTier,
+    effectiveTier: usage.tier,
+    streak: streakSummary.currentStreak,
+    longestStreak: streakSummary.longestStreak,
+    workspacesCount,
+    quizzesCount,
+    usage,
+    upiRequests: usage.upiRequests,
+    lastActiveAt,
+    ...(u.createdAt ? { createdAt: u.createdAt } : {}),
   };
 }
 
@@ -620,7 +771,7 @@ async function safeAddActivity(
   }
 }
 
-async function resolveUser(req: NextRequest, db: DbAdapter): Promise<DbUser | null> {
+async function getAuthUser(req: NextRequest, db: DbAdapter): Promise<DbUser | null> {
   const auth = req.headers.get("authorization") || "";
   const match = auth.match(/^Bearer\s+(.+)$/i);
   const queryToken =
@@ -629,7 +780,17 @@ async function resolveUser(req: NextRequest, db: DbAdapter): Promise<DbUser | nu
   if (!token) return null;
   const payload = verifyJwt(token);
   if (!payload?.id) return null;
-  return db.findUserById(payload.id);
+  const user = await db.findUserById(payload.id);
+  if (!user) return null;
+  const prefs = (user.preferences || {}) as Record<string, unknown>;
+  if (prefs.suspended && !isAdminEmail(user.email)) {
+    throw new SupabaseAppError(
+      403,
+      "Your account has been suspended. Please contact support.",
+      "ACCOUNT_SUSPENDED"
+    );
+  }
+  return user;
 }
 
 const globalForRateLimits = globalThis as unknown as {
@@ -783,7 +944,7 @@ async function handleRequest(
         return NextResponse.json({ token, user: toPublicUser(user), demo: true });
       }
 
-      if (id === "register" && method === "POST") {
+      if ((id === "register" || id === "signup") && method === "POST") {
         const body = (await req.json().catch(() => ({}))) as {
           name?: string;
           email?: string;
@@ -796,6 +957,12 @@ async function handleRequest(
           return NextResponse.json(
             { message: "Please provide name, email, and a password of at least 6 characters." },
             { status: 400 }
+          );
+        }
+        if (isAdminEmail(email)) {
+          return NextResponse.json(
+            { message: "This email address is reserved and cannot be registered." },
+            { status: 403 }
           );
         }
         const existing = await db.findUserByEmail(email);
@@ -829,9 +996,53 @@ async function handleRequest(
         };
         const email = (body.email || "").trim().toLowerCase();
         const password = body.password || "";
+
+        if (isAdminEmail(email)) {
+          if (!verifyAdminPassword(password)) {
+            return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
+          }
+          const hashedPassword = hashPasswordScrypt(password);
+          let adminUser = await db.findUserByEmail(email);
+          if (!adminUser) {
+            adminUser = await db.createUser({
+              name: "StudyWeb Admin",
+              email,
+              password: hashedPassword,
+              preferences: {
+                language: "en",
+                theme: "dark",
+                aiResponseLength: "balanced",
+                plan: "pro",
+                onboardingCompleted: true,
+                dailyStudyGoalMinutes: 15,
+              },
+            });
+          } else {
+            const currentPrefs = {
+              ...((adminUser.preferences || {}) as Record<string, unknown>),
+            };
+            delete currentPrefs.suspended;
+            adminUser =
+              (await db.updateUser(adminUser.id, {
+                password: hashedPassword,
+                preferences: currentPrefs as ApiUser["preferences"],
+              })) || adminUser;
+          }
+          await recordUserPresence(db, adminUser, { login: true });
+          const token = signJwt({ id: adminUser.id, email: adminUser.email });
+          return NextResponse.json({ token, user: toPublicUser(adminUser) });
+        }
+
         const user = await db.findUserByEmail(email);
         if (!user || !user.password || !verifyPasswordScrypt(password, user.password)) {
           return NextResponse.json({ message: "Invalid email or password." }, { status: 401 });
+        }
+        const prefs = (user.preferences || {}) as Record<string, unknown>;
+        if (prefs.suspended) {
+          return NextResponse.json(
+            { message: "Your account has been suspended. Please contact support." },
+            { status: 403 }
+          );
         }
         await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
@@ -854,6 +1065,12 @@ async function handleRequest(
           return NextResponse.json(
             { message: "Please enter a valid email address." },
             { status: 400 }
+          );
+        }
+        if (isAdminEmail(email)) {
+          return NextResponse.json(
+            { message: "Administrator passwords cannot be reset via this endpoint." },
+            { status: 403 }
           );
         }
 
@@ -930,6 +1147,12 @@ async function handleRequest(
             { status: 400 }
           );
         }
+        if (isAdminEmail(payload.email)) {
+          return NextResponse.json(
+            { message: "Administrator passwords cannot be reset via this endpoint." },
+            { status: 403 }
+          );
+        }
         const user = await db.findUserById(payload.id);
         if (!user || user.email.toLowerCase() !== payload.email.toLowerCase()) {
           return NextResponse.json(
@@ -1000,6 +1223,14 @@ async function handleRequest(
             user =
               (await db.updateUser(user.id, { avatar: info.picture })) || user;
           }
+        } else {
+          const prefs = (user.preferences || {}) as Record<string, unknown>;
+          if (prefs.suspended && !isAdminEmail(user.email)) {
+            return NextResponse.json(
+              { message: "Your account has been suspended. Please contact support." },
+              { status: 403 }
+            );
+          }
         }
         await recordUserPresence(db, user, { login: true });
         const token = signJwt({ id: user.id, email: user.email });
@@ -1007,7 +1238,7 @@ async function handleRequest(
       }
 
       if (id === "onboarding" && method === "POST") {
-        const user = await resolveUser(req, db);
+        const user = await getAuthUser(req, db);
         if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
         const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -1043,7 +1274,7 @@ async function handleRequest(
       }
 
       if (id === "me") {
-        const user = await resolveUser(req, db);
+        const user = await getAuthUser(req, db);
         if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
         if (!sub && method === "GET") {
@@ -1063,10 +1294,20 @@ async function handleRequest(
           if (incomingPrefs) {
             delete incomingPrefs.plan;
             delete incomingPrefs.demoTestTier;
+            delete incomingPrefs.suspended;
+            delete incomingPrefs._bonusAiCredits;
+            delete incomingPrefs._bonusVoiceCredits;
             delete incomingPrefs._workspaceStore;
             delete incomingPrefs._usageCounters;
             delete incomingPrefs._upiRequests;
             delete incomingPrefs._savedSummaries;
+            delete incomingPrefs._pushSubscriptions;
+            delete incomingPrefs._notifications;
+            delete incomingPrefs._streakReminderDates;
+            delete incomingPrefs._dailyNotificationDates;
+            delete incomingPrefs._lastLoginAt;
+            delete incomingPrefs._lastLoginDateKey;
+            delete incomingPrefs._lastActivityDateKey;
           }
 
           if (incomingPrefs && "studyProfile" in incomingPrefs) {
@@ -1451,7 +1692,7 @@ async function handleRequest(
       if (qUserId && qSig && verifyMediaAccess(qUserId, noteId, qSig)) {
         mediaUserId = qUserId;
       } else {
-        const authUser = await resolveUser(req, db);
+        const authUser = await getAuthUser(req, db);
         if (authUser) mediaUserId = authUser.id;
       }
       if (!mediaUserId) {
@@ -1461,9 +1702,282 @@ async function handleRequest(
     }
 
     // All remaining routes require a resolved user
-    const user = await resolveUser(req, db);
+    const user = await getAuthUser(req, db);
     if (!user) {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    }
+
+    // ------------------------------------------------------------------
+    // ADMIN CONTROL ROUTES (strictly protected by isAdminEmail)
+    // ------------------------------------------------------------------
+    if (resource === "admin") {
+      if (!isAdminEmail(user.email)) {
+        return NextResponse.json(
+          { message: "Forbidden: administrator access required." },
+          { status: 403 }
+        );
+      }
+
+      if (id === "overview" && !sub && method === "GET") {
+        const [allUsers, quizCountsByUser, activityDatesByUser] = await Promise.all([
+          db.listAllUsers(),
+          db.listQuizCountsByUser(),
+          db.listActivityDatesByUser(),
+        ]);
+
+        const adminUsers = allUsers
+          .map((u) =>
+            buildAdminUserRecord(
+              u,
+              quizCountsByUser[u.id] || 0,
+              activityDatesByUser[u.id] || []
+            )
+          )
+          .sort((a, b) => {
+            const ta = a.lastActiveAt ? Date.parse(a.lastActiveAt) : 0;
+            const tb = b.lastActiveAt ? Date.parse(b.lastActiveAt) : 0;
+            return tb - ta;
+          });
+
+        const flatUpiRequests: AdminUpiRequestRecord[] = [];
+        for (const u of adminUsers) {
+          for (const r of u.upiRequests) {
+            flatUpiRequests.push({
+              ...r,
+              userId: u.id,
+              userName: u.name,
+              userEmail: u.email,
+              userPlanTier: u.planTier,
+            });
+          }
+        }
+        flatUpiRequests.sort((a, b) => {
+          const ap = a.status === "pending_verification" ? 0 : 1;
+          const bp = b.status === "pending_verification" ? 0 : 1;
+          if (ap !== bp) return ap - bp;
+          return (
+            (Date.parse(b.submittedAt) || 0) - (Date.parse(a.submittedAt) || 0)
+          );
+        });
+
+        const proUsers = adminUsers.filter((u) => u.planTier === "pro").length;
+        const metrics = {
+          totalUsers: adminUsers.length,
+          proUsers,
+          freeUsers: adminUsers.length - proUsers,
+          pendingUpiCount: flatUpiRequests.filter(
+            (r) => r.status === "pending_verification"
+          ).length,
+          aiUsedToday: adminUsers.reduce((sum, u) => sum + u.usage.used.ai, 0),
+          voiceUsedToday: adminUsers.reduce((sum, u) => sum + u.usage.used.voice, 0),
+          suspendedUsers: adminUsers.filter((u) => u.suspended).length,
+        };
+
+        return NextResponse.json({
+          metrics,
+          users: adminUsers,
+          upiRequests: flatUpiRequests,
+        });
+      }
+
+      if (id === "users" && sub && !subId && method === "PATCH") {
+        const target = await db.findUserById(sub);
+        if (!target) {
+          return NextResponse.json({ message: "User not found." }, { status: 404 });
+        }
+
+        const body = (await req.json().catch(() => ({}))) as {
+          planTier?: unknown;
+          addAiCredits?: unknown;
+          addVoiceCredits?: unknown;
+          bonusAiCredits?: unknown;
+          bonusVoiceCredits?: unknown;
+          resetDailyQuota?: unknown;
+          suspended?: unknown;
+        };
+
+        const currentPrefs = (target.preferences || {}) as Record<string, unknown>;
+        const nextPrefs: Record<string, unknown> = { ...currentPrefs };
+
+        if (typeof body.suspended === "boolean") {
+          if (target.id === user.id || isAdminEmail(target.email)) {
+            return NextResponse.json(
+              { message: "Cannot suspend an administrator account." },
+              { status: 403 }
+            );
+          }
+          nextPrefs.suspended = body.suspended;
+        }
+
+        if (body.planTier === "free" || body.planTier === "pro") {
+          nextPrefs.plan = body.planTier;
+          delete nextPrefs.demoTestTier;
+        }
+
+        let nextBonusAi = sanitizeBonusCredits(currentPrefs._bonusAiCredits);
+        if (
+          typeof body.bonusAiCredits === "number" &&
+          Number.isFinite(body.bonusAiCredits)
+        ) {
+          nextBonusAi = Math.max(0, Math.floor(body.bonusAiCredits));
+        }
+        if (
+          typeof body.addAiCredits === "number" &&
+          Number.isFinite(body.addAiCredits)
+        ) {
+          nextBonusAi = Math.max(0, nextBonusAi + Math.floor(body.addAiCredits));
+        }
+        nextPrefs._bonusAiCredits = nextBonusAi;
+
+        let nextBonusVoice = sanitizeBonusCredits(currentPrefs._bonusVoiceCredits);
+        if (
+          typeof body.bonusVoiceCredits === "number" &&
+          Number.isFinite(body.bonusVoiceCredits)
+        ) {
+          nextBonusVoice = Math.max(0, Math.floor(body.bonusVoiceCredits));
+        }
+        if (
+          typeof body.addVoiceCredits === "number" &&
+          Number.isFinite(body.addVoiceCredits)
+        ) {
+          nextBonusVoice = Math.max(
+            0,
+            nextBonusVoice + Math.floor(body.addVoiceCredits)
+          );
+        }
+        nextPrefs._bonusVoiceCredits = nextBonusVoice;
+
+        if (body.resetDailyQuota === true) {
+          const offset =
+            typeof nextPrefs._clientTimezoneOffsetMinutes === "number"
+              ? nextPrefs._clientTimezoneOffsetMinutes
+              : undefined;
+          const dateKey = getUsageDateKey(offset);
+          nextPrefs._usageCounters = { dateKey, aiUsed: 0, voiceUsed: 0 };
+        }
+
+        const updated =
+          (await db.updateUser(target.id, {
+            preferences: nextPrefs as DbUser["preferences"],
+          })) || { ...target, preferences: nextPrefs as DbUser["preferences"] };
+
+        const [quizzes, activities] = await Promise.all([
+          db.listQuizzes(updated.id),
+          db.listActivities(updated.id, 100),
+        ]);
+        const adminUser = buildAdminUserRecord(
+          updated,
+          quizzes.length,
+          activities.map((a) => a.time)
+        );
+        return NextResponse.json({
+          success: true,
+          user: adminUser,
+          usage: adminUser.usage,
+        });
+      }
+
+      if (id === "users" && sub && !subId && method === "DELETE") {
+        const target = await db.findUserById(sub);
+        if (!target) {
+          return NextResponse.json({ message: "User not found." }, { status: 404 });
+        }
+        if (target.id === user.id || isAdminEmail(target.email)) {
+          return NextResponse.json(
+            { message: "Cannot delete an administrator account." },
+            { status: 403 }
+          );
+        }
+        const deleted = await db.deleteUser(sub);
+        if (!deleted) {
+          return NextResponse.json({ message: "User not found." }, { status: 404 });
+        }
+        return NextResponse.json({ success: true, deletedUserId: sub });
+      }
+
+      if (id === "upi-requests" && sub && !subId && method === "PATCH") {
+        const body = (await req.json().catch(() => ({}))) as {
+          userId?: unknown;
+          action?: unknown;
+        };
+        const action =
+          body.action === "approve" || body.action === "reject"
+            ? body.action
+            : null;
+        if (!action) {
+          return NextResponse.json(
+            { message: 'Invalid action. Expected "approve" or "reject".' },
+            { status: 400 }
+          );
+        }
+
+        let target: DbUser | null = null;
+        const requestedUserId =
+          typeof body.userId === "string" ? body.userId.trim() : "";
+        if (requestedUserId) {
+          target = await db.findUserById(requestedUserId);
+        } else {
+          const allUsers = await db.listAllUsers();
+          target =
+            allUsers.find((u) => {
+              const p = (u.preferences || {}) as Record<string, unknown>;
+              return sanitizeUpiRequests(p._upiRequests).some((r) => r.id === sub);
+            }) || null;
+        }
+
+        if (!target) {
+          return NextResponse.json({ message: "User not found." }, { status: 404 });
+        }
+
+        const currentPrefs = (target.preferences || {}) as Record<string, unknown>;
+        const existingRequests = sanitizeUpiRequests(currentPrefs._upiRequests);
+        const matchIdx = existingRequests.findIndex((r) => r.id === sub);
+        if (matchIdx === -1) {
+          return NextResponse.json(
+            { message: "UPI upgrade request not found." },
+            { status: 404 }
+          );
+        }
+
+        const nextStatus = action === "approve" ? "verified" : "rejected";
+        const updatedRequests = existingRequests.map((r) =>
+          r.id === sub ? { ...r, status: nextStatus as typeof r.status } : r
+        );
+        const nextPrefs: Record<string, unknown> = {
+          ...currentPrefs,
+          _upiRequests: updatedRequests,
+        };
+        if (action === "approve") {
+          nextPrefs.plan = "pro";
+          delete nextPrefs.demoTestTier;
+        }
+
+        const updatedUser =
+          (await db.updateUser(target.id, {
+            preferences: nextPrefs as DbUser["preferences"],
+          })) || { ...target, preferences: nextPrefs as DbUser["preferences"] };
+        const updatedRequest = updatedRequests[matchIdx];
+        await safeAddActivity(
+          db,
+          target.id,
+          action === "approve" ? "Pro plan activated via UPI" : "UPI verification rejected",
+          `${updatedRequest.planLabel} (${updatedRequest.utr})`
+        );
+
+        return NextResponse.json({
+          success: true,
+          request: {
+            ...updatedRequest,
+            userId: updatedUser.id,
+            userName: updatedUser.name,
+            userEmail: updatedUser.email,
+          },
+          usage: getUserQuotaUsage(updatedUser),
+          user: toPublicUser(updatedUser),
+        });
+      }
+
+      return NextResponse.json({ message: "Admin endpoint not found." }, { status: 404 });
     }
 
     // ------------------------------------------------------------------
@@ -2390,6 +2904,8 @@ Rules:
         if (!rawMessage) {
           return NextResponse.json({ reply: "", mode: "local" as const });
         }
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
         if (!isStudyAiConfigured()) {
           return NextResponse.json({ reply: "", mode: "local" as const });
         }
@@ -2427,10 +2943,12 @@ Rules:
         if (!result?.reply) {
           return NextResponse.json({ reply: "", mode: "local" as const });
         }
+        const usage = await recordQuotaUsage(db, user, "ai");
         return NextResponse.json({
           reply: result.reply,
           mode: "ai" as const,
           model: result.model,
+          usage,
         });
       }
 
@@ -3050,13 +3568,18 @@ Strict Quality & Grounding Rules:
             { status: 400 }
           );
         }
+        const quotaBlocked = enforceQuotaCheck(user, "ai");
+        if (quotaBlocked) return quotaBlocked;
         const buffer = Buffer.from(await audio.arrayBuffer());
         const text = await transcribeAudioWithAi({
           buffer,
           mimeType: audio.type || "audio/webm",
           fileName: audio.name || "speech.webm",
         });
-        return NextResponse.json({ text });
+        const usage = text
+          ? await recordQuotaUsage(db, user, "ai")
+          : getUserQuotaUsage(user);
+        return NextResponse.json({ text, usage });
       }
 
       if (id === "practice-weak-topic" && method === "POST") {

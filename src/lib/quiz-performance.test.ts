@@ -103,6 +103,7 @@ test("buildScopedQuizShareData enforces privacy options and encodes/decodes toke
   const shareUrl = buildQuizSharePageUrl("https://studyweb.app", scoped);
   assert.ok(shareUrl.startsWith("https://studyweb.app/share?d="));
   const token = decodeURIComponent(shareUrl.split("?d=")[1]);
+  assert.equal(token, encodeQuizShareToken(scoped));
   const decoded = decodeQuizShareToken(token);
   assert.deepEqual(decoded, scoped);
 

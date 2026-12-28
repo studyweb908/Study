@@ -46,9 +46,17 @@ export type PlanUsageSummary = {
     ai: number | null;
     voice: number | null;
   };
+  bonusAiCredits: number;
+  bonusVoiceCredits: number;
   upiRequests: UpiUpgradeRequest[];
   pendingUpgrade: boolean;
 };
+
+export function sanitizeBonusCredits(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
 
 export function getUsageDateKey(offsetMinutes?: number, now = new Date()): string {
   if (typeof offsetMinutes === "number" && Number.isFinite(offsetMinutes)) {
@@ -78,9 +86,11 @@ export function sanitizeUpiRequests(raw: unknown): UpiUpgradeRequest[] {
     const utr = typeof obj.utr === "string" && obj.utr.trim() ? obj.utr.trim() : "";
     if (!id || !utr) continue;
     const status: UpiRequestStatus =
-      obj.status === "verified" || obj.status === "rejected"
-        ? obj.status
-        : "pending_verification";
+      obj.status === "verified" || obj.status === "approved"
+        ? "verified"
+        : obj.status === "rejected"
+          ? "rejected"
+          : "pending_verification";
     const billingCycle: BillingCadence =
       obj.billingCycle === "annual" ? "annual" : "monthly";
     const planId: "pro" | "squad" = obj.planId === "squad" ? "squad" : "pro";
@@ -140,10 +150,14 @@ export function resolveEffectivePlanState(
       ? Math.max(0, Math.floor(rawCounters.voiceUsed))
       : 0;
 
+  const bonusAiCredits = sanitizeBonusCredits(prefs._bonusAiCredits);
+  const bonusVoiceCredits = sanitizeBonusCredits(prefs._bonusVoiceCredits);
+
   const upiRequests = sanitizeUpiRequests(prefs._upiRequests);
-  const pendingUpgrade = upiRequests.some(
-    (item) => item.status === "pending_verification"
-  );
+  const pendingUpgrade =
+    baseTier === "pro"
+      ? false
+      : upiRequests.some((item) => item.status === "pending_verification");
 
   return {
     tier,
@@ -159,9 +173,17 @@ export function resolveEffectivePlanState(
       voice: voiceUsed,
     },
     remaining: {
-      ai: tier === "pro" ? null : Math.max(0, FREE_AI_DAILY_LIMIT - aiUsed),
-      voice: tier === "pro" ? null : Math.max(0, FREE_VOICE_DAILY_LIMIT - voiceUsed),
+      ai:
+        tier === "pro"
+          ? null
+          : Math.max(0, FREE_AI_DAILY_LIMIT - aiUsed) + bonusAiCredits,
+      voice:
+        tier === "pro"
+          ? null
+          : Math.max(0, FREE_VOICE_DAILY_LIMIT - voiceUsed) + bonusVoiceCredits,
     },
+    bonusAiCredits,
+    bonusVoiceCredits,
     upiRequests,
     pendingUpgrade,
   };
@@ -187,7 +209,9 @@ export function checkQuotaAllowance(
     };
   }
   const limit = kind === "voice" ? FREE_VOICE_DAILY_LIMIT : FREE_AI_DAILY_LIMIT;
-  const remaining = Math.max(0, limit - used);
+  const bonus =
+    kind === "voice" ? summary.bonusVoiceCredits : summary.bonusAiCredits;
+  const remaining = Math.max(0, limit - used) + Math.max(0, bonus);
   if (remaining > 0) {
     return { allowed: true, used, limit, remaining };
   }
@@ -215,14 +239,36 @@ export function consumeQuotaCounter(
   const currentPrefs =
     preferences && typeof preferences === "object" ? { ...preferences } : {};
   const before = resolveEffectivePlanState(currentPrefs, dateKey);
+
+  let nextAiUsed = before.used.ai;
+  let nextVoiceUsed = before.used.voice;
+  let nextBonusAi = before.bonusAiCredits;
+  let nextBonusVoice = before.bonusVoiceCredits;
+
+  if (kind === "ai") {
+    if (before.tier === "pro" || before.used.ai < FREE_AI_DAILY_LIMIT) {
+      nextAiUsed = before.used.ai + 1;
+    } else if (nextBonusAi > 0) {
+      nextBonusAi = Math.max(0, nextBonusAi - 1);
+    }
+  } else {
+    if (before.tier === "pro" || before.used.voice < FREE_VOICE_DAILY_LIMIT) {
+      nextVoiceUsed = before.used.voice + 1;
+    } else if (nextBonusVoice > 0) {
+      nextBonusVoice = Math.max(0, nextBonusVoice - 1);
+    }
+  }
+
   const nextCounters: DailyUsageCounters = {
     dateKey,
-    aiUsed: kind === "ai" ? before.used.ai + 1 : before.used.ai,
-    voiceUsed: kind === "voice" ? before.used.voice + 1 : before.used.voice,
+    aiUsed: nextAiUsed,
+    voiceUsed: nextVoiceUsed,
   };
-  const nextPreferences = {
+  const nextPreferences: Record<string, unknown> = {
     ...currentPrefs,
     _usageCounters: nextCounters,
+    _bonusAiCredits: nextBonusAi,
+    _bonusVoiceCredits: nextBonusVoice,
   };
   return {
     nextPreferences,

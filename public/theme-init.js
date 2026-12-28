@@ -3,5 +3,5 @@
     var stored = localStorage.getItem("studymind_theme");
     var theme = stored === "dark" || stored === "light" ? stored : "light";
     document.documentElement.setAttribute("data-theme", theme);
-  } catch (e) {}
+  } catch {}
 })();
