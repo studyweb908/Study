@@ -113,10 +113,10 @@ export function QuickLaunchReset({
   return (
     <section
       aria-label="Quick launch and recent activity reset"
-      className="grid gap-4 lg:grid-cols-12"
+      className="grid grid-cols-1 gap-4"
       data-testid="quick-launch-reset-section"
     >
-      <GlassCard className="p-4 sm:p-6 lg:col-span-7">
+      <GlassCard className="p-4 sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--section-border)] bg-[var(--section-tint)] text-[var(--primary)]">
@@ -140,7 +140,7 @@ export function QuickLaunchReset({
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 min-[340px]:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
           {QUICK_LAUNCH_ITEMS.map((item) => {
             const Icon = item.icon;
             const theme = SECTION_THEMES[item.sectionId];
@@ -149,7 +149,7 @@ export function QuickLaunchReset({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className="group flex min-h-[104px] flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3.5 transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[var(--section-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="group flex min-h-[100px] min-w-0 flex-col justify-between rounded-xl border border-[var(--panel-border)] bg-[var(--background)] p-3 transition-[transform,border-color] duration-150 hover:-translate-y-0.5 hover:border-[var(--section-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--surface-solid)]">
@@ -157,8 +157,8 @@ export function QuickLaunchReset({
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-muted opacity-65 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground group-hover:opacity-100" />
                 </div>
-                <div className="mt-3">
-                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                <div className="mt-2.5 min-w-0">
+                  <p className="truncate text-sm font-semibold text-foreground">{item.title}</p>
                   <p className="mt-0.5 line-clamp-1 text-xs text-muted">
                     {item.description}
                   </p>
@@ -169,9 +169,9 @@ export function QuickLaunchReset({
         </div>
       </GlassCard>
 
-      <GlassCard className="flex flex-col justify-between p-4 sm:p-6 lg:col-span-5">
+      <GlassCard className="flex flex-col justify-between p-4 sm:p-5">
         <div>
-          <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-500/25 bg-slate-500/12 text-slate-700 dark:border-slate-400/25 dark:bg-slate-400/15 dark:text-slate-300">
                 <History className="h-4 w-4" />

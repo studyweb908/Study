@@ -1274,7 +1274,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="hidden h-10 w-full sm:inline-flex sm:h-9 sm:w-auto"
+                className="inline-flex h-10 w-full sm:h-9 sm:w-auto"
                 variant="outline"
                 onClick={() => setShowPerformanceOverlay(true)}
               >

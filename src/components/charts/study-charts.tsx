@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -17,6 +18,42 @@ import {
   YAxis,
 } from "recharts";
 
+export function SafeChartBox({
+  className,
+  style,
+  children,
+}: {
+  className?: string;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const ok = el.clientWidth > 0 && el.clientHeight > 0;
+      setReady((prev) => (prev === ok ? prev : ok));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      setReady(true);
+      return;
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className={className} style={style}>
+      {ready ? children : null}
+    </div>
+  );
+}
+
 const tooltipStyle = {
   background: "var(--dropdown-bg)",
   border: "1px solid var(--dropdown-border)",
@@ -29,7 +66,7 @@ const tooltipStyle = {
 export function MiniSparkline({ data }: { data: number[] }) {
   const chartData = data.map((v, i) => ({ i, v }));
   return (
-    <div className="h-10 w-20">
+    <SafeChartBox className="h-10 w-20">
       <ResponsiveContainer width="100%" minWidth={0} height="100%">
         <LineChart data={chartData}>
           <Line
@@ -41,7 +78,7 @@ export function MiniSparkline({ data }: { data: number[] }) {
           />
         </LineChart>
       </ResponsiveContainer>
-    </div>
+    </SafeChartBox>
   );
 }
 
@@ -55,27 +92,29 @@ export function WeeklyActivityChart({
     value: item.value,
   }));
   return (
-    <ResponsiveContainer width="100%" minWidth={0} height={220}>
-      <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-        <defs>
-          <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--chart-fill-start)" stopOpacity={0.28} />
-            <stop offset="100%" stopColor="var(--chart-fill-end)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
-        <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
-        <Tooltip contentStyle={tooltipStyle} />
-        <Area
-          type="monotone"
-          dataKey="value"
-          stroke="var(--chart-stroke)"
-          fill="url(#activityFill)"
-          strokeWidth={2.2}
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <SafeChartBox className="h-[220px] w-full min-w-0">
+      <ResponsiveContainer width="100%" minWidth={0} height="100%">
+        <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <defs>
+            <linearGradient id="activityFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--chart-fill-start)" stopOpacity={0.28} />
+              <stop offset="100%" stopColor="var(--chart-fill-end)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
+          <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={tooltipStyle} />
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke="var(--chart-stroke)"
+            fill="url(#activityFill)"
+            strokeWidth={2.2}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </SafeChartBox>
   );
 }
 
@@ -85,23 +124,25 @@ export function StudyOverviewDonut({
   data?: { name: string; value: number; color: string }[];
 }) {
   return (
-    <ResponsiveContainer width="100%" minWidth={0} height={200}>
-      <PieChart>
-        <Pie
-          data={data}
-          innerRadius={55}
-          outerRadius={78}
-          paddingAngle={4}
-          dataKey="value"
-          stroke="none"
-        >
-          {data.map((entry) => (
-            <Cell key={entry.name} fill={entry.color} />
-          ))}
-        </Pie>
-        <Tooltip contentStyle={tooltipStyle} />
-      </PieChart>
-    </ResponsiveContainer>
+    <SafeChartBox className="h-[200px] w-full min-w-0">
+      <ResponsiveContainer width="100%" minWidth={0} height="100%">
+        <PieChart>
+          <Pie
+            data={data}
+            innerRadius={55}
+            outerRadius={78}
+            paddingAngle={4}
+            dataKey="value"
+            stroke="none"
+          >
+            {data.map((entry) => (
+              <Cell key={entry.name} fill={entry.color} />
+            ))}
+          </Pie>
+          <Tooltip contentStyle={tooltipStyle} />
+        </PieChart>
+      </ResponsiveContainer>
+    </SafeChartBox>
   );
 }
 
@@ -115,15 +156,17 @@ export function WeeklyStudyBar({
     value: item.value,
   }));
   return (
-    <ResponsiveContainer width="100%" minWidth={0} height={220}>
-      <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-        <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-        <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
-        <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
-        <Tooltip contentStyle={tooltipStyle} />
-        <Bar dataKey="value" fill="var(--chart-bar)" fillOpacity={0.86} radius={[8, 8, 2, 2]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <SafeChartBox className="h-[220px] w-full min-w-0">
+      <ResponsiveContainer width="100%" minWidth={0} height="100%">
+        <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
+          <XAxis dataKey="day" stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+          <YAxis width={36} stroke="var(--muted)" fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={tooltipStyle} />
+          <Bar dataKey="value" fill="var(--chart-bar)" fillOpacity={0.86} radius={[8, 8, 2, 2]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </SafeChartBox>
   );
 }
 
@@ -154,23 +197,25 @@ export function GroupProgressOverview({
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center">
       <div className="relative h-[196px] w-[196px] shrink-0">
-        <ResponsiveContainer width="100%" minWidth={0} height="100%">
-          <PieChart>
-            <Pie
-              data={data}
-              innerRadius={60}
-              outerRadius={82}
-              paddingAngle={3}
-              dataKey="value"
-              stroke="none"
-            >
-              {data.map((entry) => (
-                <Cell key={entry.name} fill={entry.color} />
-              ))}
-            </Pie>
-            <Tooltip contentStyle={tooltipStyle} />
-          </PieChart>
-        </ResponsiveContainer>
+        <SafeChartBox className="h-full w-full">
+          <ResponsiveContainer width="100%" minWidth={0} height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                innerRadius={60}
+                outerRadius={82}
+                paddingAngle={3}
+                dataKey="value"
+                stroke="none"
+              >
+                {data.map((entry) => (
+                  <Cell key={entry.name} fill={entry.color} />
+                ))}
+              </Pie>
+              <Tooltip contentStyle={tooltipStyle} />
+            </PieChart>
+          </ResponsiveContainer>
+        </SafeChartBox>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="font-mono text-3xl font-bold tabular-nums text-foreground">
             {progress}%
@@ -198,23 +243,25 @@ export function ProgressRing({ value, label = "Overall" }: { value: number; labe
   ];
   return (
     <div className="relative h-36 w-36 sm:h-40 sm:w-40">
-      <ResponsiveContainer width="100%" minWidth={0} height="100%">
-        <PieChart>
-          <Pie
-            data={data}
-            innerRadius={54}
-            outerRadius={68}
-            startAngle={90}
-            endAngle={-270}
-            dataKey="value"
-            stroke="none"
-            animationDuration={350}
-          >
-            <Cell fill="var(--chart-stroke)" />
-            <Cell fill="var(--panel-border)" />
-          </Pie>
-        </PieChart>
-      </ResponsiveContainer>
+      <SafeChartBox className="h-full w-full">
+        <ResponsiveContainer width="100%" minWidth={0} height="100%">
+          <PieChart>
+            <Pie
+              data={data}
+              innerRadius={54}
+              outerRadius={68}
+              startAngle={90}
+              endAngle={-270}
+              dataKey="value"
+              stroke="none"
+              animationDuration={350}
+            >
+              <Cell fill="var(--chart-stroke)" />
+              <Cell fill="var(--panel-border)" />
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+      </SafeChartBox>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-mono text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
           {clamped}%

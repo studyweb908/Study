@@ -267,12 +267,12 @@ export function WeakTopicsPractice({
           })}
         </div>
       ) : (
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-4.5 w-4.5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground">
                 {quizzesCompleted > 0
                   ? "No weak topics right now"
@@ -288,7 +288,7 @@ export function WeakTopicsPractice({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-center">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {preferredWorkspace && preferredMaterialCount > 0 ? (
               <Button
                 type="button"

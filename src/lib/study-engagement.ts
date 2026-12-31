@@ -135,6 +135,8 @@ export function buildLocalConceptScaffolding(
   const expected = input.expectedAnswer.trim();
   const userAns = (input.userAnswer || "").trim();
   const storedExplanation = (input.explanation || "").trim();
+  const cleanExpected = expected.replace(/[.!?]+$/, "");
+  const cleanUserAns = userAns.replace(/[.!?]+$/, "");
   const isFlashcard = input.mode === "flashcard";
 
   const headline = isFlashcard
@@ -145,12 +147,12 @@ export function buildLocalConceptScaffolding(
 
   const baseReason =
     storedExplanation ||
-    `Focus on how the prompt specifically connects to "${expected}".`;
+    `Focus on how the prompt specifically connects to "${cleanExpected || expected}".`;
 
   const summary =
     !isFlashcard && userAns && userAns.toLowerCase() !== expected.toLowerCase()
-      ? `You answered "${userAns}". The correct answer is "${expected}". ${baseReason}`
-      : `Core answer: ${expected}. ${baseReason}`;
+      ? `You answered "${cleanUserAns || userAns}". The correct answer is "${cleanExpected || expected}". ${baseReason}`
+      : `Core answer: ${cleanExpected || expected}. ${baseReason}`;
 
   const anchorWords = expected
     .replace(/[^a-zA-Z0-9\s]/g, " ")

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   BookOpen,
@@ -38,6 +39,11 @@ export function MindMapNodeDetailModal({
   onClose: () => void;
   onEditNode?: (id: string) => void;
 }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const breadcrumbs = nodeId ? getNodeBreadcrumbs(nodes, nodeId) : [];
   const current: NormalizedMindMapNode | null =
     breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1] : null;
@@ -54,7 +60,7 @@ export function MindMapNodeDetailModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  if (!open || !current) return null;
+  if (!mounted || !open || !current) return null;
 
   const depth = Math.max(0, breadcrumbs.length - 1);
   const roleLabel =
@@ -80,9 +86,10 @@ export function MindMapNodeDetailModal({
         ? `Central theme of "${mapTitle}". Explore connected branches below.`
         : `Supporting concept connected to ${parent?.label || mapTitle}.`);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-2.5 backdrop-blur-xs sm:p-6"
+      data-section="mind-maps"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-2.5 backdrop-blur-xs sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="mindmap-modal-title"
@@ -297,6 +304,7 @@ export function MindMapNodeDetailModal({
           </div>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

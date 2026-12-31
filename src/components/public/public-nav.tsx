@@ -32,11 +32,24 @@ export function PublicNav() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
   useEffect(() => {
-    const current = document.documentElement.dataset.theme;
-    if (current === "dark" || current === "light") {
-      setTheme(current);
+    try {
+      const stored =
+        localStorage.getItem("studyweb_theme") ||
+        localStorage.getItem("studymind_theme");
+      const current = document.documentElement.dataset.theme;
+      const resolved =
+        stored === "dark" || stored === "light"
+          ? stored
+          : current === "dark" || current === "light"
+          ? current
+          : "light";
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.colorScheme = resolved;
+      setTheme(resolved);
+    } catch {
+      // Ignore storage errors
     }
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     setMobileOpen(false);

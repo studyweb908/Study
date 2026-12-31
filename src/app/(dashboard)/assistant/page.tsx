@@ -332,7 +332,13 @@ function AssistantPageContent() {
     }
     upsertThreads(next);
     if (activeId === id) {
-      openThread(next[0]);
+      const fallback = next[0];
+      setActiveId(fallback.id);
+      setMessages(fallback.messages);
+      setWorkspaceId(fallback.workspaceId || "");
+      setError("");
+      setFailedRequest(null);
+      setShowAllHistory(false);
     }
   }
 
@@ -536,8 +542,8 @@ function AssistantPageContent() {
 
           <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[1fr_284px] xl:grid-cols-[1fr_308px]">
             <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-[var(--panel-divider)]">
-              <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex w-full min-w-0 items-center gap-2 sm:flex-1">
+              <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)] px-3 py-2.5 md:flex-row md:items-center md:justify-between sm:px-5">
+                <div className="flex w-full min-w-0 items-center gap-2 md:flex-1">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground sm:h-8 sm:w-8 sm:rounded-lg">
                     <FolderKanban className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   </div>
@@ -563,13 +569,13 @@ function AssistantPageContent() {
                         onChange={onWorkspaceChange}
                         placeholder="General study mode (no workspace)"
                         triggerClassName="h-10 sm:h-9"
-                        className="sm:mt-0.5 sm:max-w-sm"
+                        className="sm:mt-0.5 md:max-w-sm"
                         testId="assistant-workspace-select"
                       />
                     )}
                   </div>
                 </div>
-                <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:w-auto sm:shrink-0 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
+                <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 md:w-auto md:shrink-0 md:flex-wrap md:justify-end md:overflow-visible md:pb-0">
                   {selectedWorkspace ? (
                     <Link
                       href={`/workspace/${selectedWorkspace.id}`}
@@ -858,6 +864,7 @@ function AssistantPageContent() {
                   <textarea
                     ref={textareaRef}
                     rows={1}
+                    aria-label="Message AI Tutor"
                     placeholder={
                       selectedWorkspace
                         ? "Ask a question…"

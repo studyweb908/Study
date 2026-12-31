@@ -188,6 +188,7 @@ export function ChallengeLauncherModal({
     <AnimatePresence>
       {open ? (
         <div
+          data-section="groups"
           className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto p-4 sm:items-center"
           role="dialog"
           aria-modal="true"

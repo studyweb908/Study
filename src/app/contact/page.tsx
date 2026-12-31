@@ -57,13 +57,10 @@ export default function ContactPage() {
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 Messages are checked for required fields, honeypot spam
-                detection, and rate limits on the server. If outbound delivery
-                (such as{" "}
-                <code className="font-mono text-xs text-foreground">
-                  CONTACT_WEBHOOK_URL
-                </code>
-                ) is not configured yet, StudyWeb will tell you openly rather
-                than pretending your message was delivered.
+                detection, and rate limits on the server. If outbound email
+                delivery is temporarily unavailable or not yet enabled, StudyWeb
+                will let you know clearly rather than pretending your message was
+                delivered.
               </p>
             </div>
 

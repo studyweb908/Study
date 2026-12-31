@@ -190,13 +190,12 @@ export async function recordUserPresence(
 ): Promise<void> {
   try {
     registerUserForReminderScheduler(user.id);
-    const latestUser = (await db.findUserById(user.id)) || user;
-    const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
+    const currentPrefs = (user.preferences || {}) as Record<string, unknown>;
     const tzOffset =
       typeof options?.tzOffsetMinutes === "number" &&
       Number.isFinite(options.tzOffsetMinutes)
         ? Math.max(-840, Math.min(840, Math.round(options.tzOffsetMinutes)))
-        : readTimezoneOffsetMinutes(latestUser);
+        : readTimezoneOffsetMinutes(user);
 
     const nowMs = Date.now();
     const todayKey = getCalendarDateKeyForOffset(nowMs, tzOffset);
@@ -215,8 +214,10 @@ export async function recordUserPresence(
       return;
     }
 
+    const latestUser = (await db.findUserById(user.id)) || user;
+    const freshPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
     const nextPrefs: Record<string, unknown> = {
-      ...currentPrefs,
+      ...freshPrefs,
       _clientTimezoneOffsetMinutes: tzOffset,
       ...(needsLoginUpdate
         ? {
@@ -559,14 +560,16 @@ export async function checkAndSendDailyStreakReminderForUser(
 export async function checkAndSendDailyStudyNotificationForUser(
   db: DbAdapter,
   user: DbUser,
-  options?: { minHourLocal?: number; pendingTasks?: PlannerTaskRecord[] }
+  options?: { minHourLocal?: number; pendingTasks?: PlannerTaskRecord[]; skipRefetch?: boolean }
 ): Promise<{
   sent: boolean;
   reason: string;
   sentPushCount: number;
 }> {
   try {
-    const latestUser = (await db.findUserById(user.id)) || user;
+    const latestUser = options?.skipRefetch
+      ? user
+      : (await db.findUserById(user.id)) || user;
     const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
     const notifPrefs = normalizeNotificationPrefs(currentPrefs.notificationPrefs);
     const subs = readPrivateSubs(latestUser);
@@ -647,10 +650,13 @@ export async function syncUserDueRemindersAndNotifications(
   newlyTriggeredCount: number;
   pushSubscriptionCount: number;
 }> {
-  await recordUserPresence(db, user, {
-    login: true,
-    tzOffsetMinutes: options?.tzOffsetMinutes,
-  });
+  const [, tasks] = await Promise.all([
+    recordUserPresence(db, user, {
+      login: true,
+      tzOffsetMinutes: options?.tzOffsetMinutes,
+    }),
+    db.listPlannerTasks(user.id),
+  ]);
 
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
@@ -659,7 +665,6 @@ export async function syncUserDueRemindersAndNotifications(
     readTimezoneOffsetMinutes(user)
   );
 
-  const tasks = await db.listPlannerTasks(user.id);
   const todayTasks = tasks.filter(
     (t) => (t.dueDate || "").slice(0, 10) === todayKey && t.status !== "Done"
   );
@@ -670,7 +675,7 @@ export async function syncUserDueRemindersAndNotifications(
   });
 
   let newlyTriggeredCount = 0;
-  let currentUser = (await db.findUserById(user.id)) || user;
+  let currentUser = user;
 
   for (const match of dueReminders) {
     try {
@@ -683,17 +688,20 @@ export async function syncUserDueRemindersAndNotifications(
         nowIso
       );
       await dispatchNotificationToUser(db, currentUser, payload);
-      currentUser = (await db.findUserById(user.id)) || currentUser;
       newlyTriggeredCount += 1;
     } catch {
       // Isolate individual reminder failure
     }
   }
 
+  if (dueReminders.length > 0) {
+    currentUser = (await db.findUserById(user.id)) || currentUser;
+  }
+
   const dailyRes = await checkAndSendDailyStudyNotificationForUser(
     db,
     currentUser,
-    { pendingTasks: todayTasks }
+    { pendingTasks: todayTasks, skipRefetch: true }
   );
   if (dailyRes.sent) {
     newlyTriggeredCount += 1;

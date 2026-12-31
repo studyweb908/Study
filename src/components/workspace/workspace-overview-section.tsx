@@ -579,7 +579,7 @@ export function WorkspaceOverviewSection({
               { value: "file", label: "Upload File" },
               { value: "url", label: "Paste URL" },
               { value: "paste", label: "Paste Notes" },
-              { value: "record", label: "Record Lecture" },
+              { value: "record", label: "Record" },
             ]}
           />
         </div>

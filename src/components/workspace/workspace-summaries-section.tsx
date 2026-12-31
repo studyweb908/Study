@@ -295,11 +295,11 @@ export function WorkspaceSummariesSection({
                     {notes.map((n) => {
                       const checked = selectedNoteIds.includes(n.id);
                       return (
-                        <button
+                          <button
                           key={n.id}
                           type="button"
                           onClick={() => toggleNoteId(n.id)}
-                          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                          className={`flex w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
                             checked
                               ? "border-foreground/40 bg-[var(--surface-solid)] font-medium text-foreground"
                               : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"

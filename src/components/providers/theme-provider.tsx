@@ -49,7 +49,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (!userPrefTheme) return;
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "light" || stored === "dark") return;
-    const mode: ThemeMode = userPrefTheme === "Dark" ? "dark" : "light";
+    const mode: ThemeMode =
+      String(userPrefTheme).toLowerCase() === "dark" ? "dark" : "light";
     setThemeState(mode);
     applyTheme(mode);
     try {

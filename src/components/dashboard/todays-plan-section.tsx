@@ -152,7 +152,7 @@ export function TodaysPlanSection({
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mb-4 flex flex-col gap-2.5 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:items-center sm:gap-2"
+          className="mb-4 flex flex-col gap-2.5 border-b border-[var(--panel-divider)] pb-4 xl:flex-row xl:items-center xl:gap-2"
         >
           <label htmlFor="dashboard-quick-task-title" className="sr-only">
             New study task title
@@ -163,10 +163,10 @@ export function TodaysPlanSection({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Add a study session for today..."
             disabled={submitting}
-            className="min-h-11 flex-1 text-base sm:h-10 sm:min-h-0 sm:text-sm"
+            className="min-h-11 w-full flex-1 text-base xl:h-10 xl:min-h-0 xl:text-sm"
           />
 
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="grid grid-cols-2 gap-2 xl:flex xl:items-center">
             <label htmlFor="dashboard-quick-task-time" className="sr-only">
               Scheduled time
             </label>
@@ -175,7 +175,7 @@ export function TodaysPlanSection({
               value={scheduledTime}
               onChange={(e) => setScheduledTime(e.target.value)}
               disabled={submitting}
-              className="form-select min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 font-mono text-base text-foreground sm:h-10 sm:min-h-0 sm:w-32 sm:text-xs"
+              className="form-select min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 font-mono text-base text-foreground xl:h-10 xl:min-h-0 xl:w-32 xl:text-xs"
             >
               <option value="09:00 AM">09:00 AM</option>
               <option value="11:00 AM">11:00 AM</option>
@@ -188,7 +188,7 @@ export function TodaysPlanSection({
             <Button
               type="submit"
               disabled={submitting || !title.trim()}
-              className="min-h-11 w-full shrink-0 whitespace-nowrap px-4 sm:h-10 sm:min-h-0 sm:w-auto"
+              className="min-h-11 w-full shrink-0 whitespace-nowrap px-4 xl:h-10 xl:min-h-0 xl:w-auto"
             >
               <Plus className="h-4 w-4" />
               Add task

@@ -1067,53 +1067,41 @@ async function handleRequest(
             { status: 400 }
           );
         }
-        if (isAdminEmail(email)) {
+
+        const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL?.trim();
+        if (!webhookUrl) {
           return NextResponse.json(
-            { message: "Administrator passwords cannot be reset via this endpoint." },
-            { status: 403 }
+            {
+              emailDeliveryConfigured: false,
+              message:
+                "Password reset emails are unavailable in this environment. Contact support or your administrator for help.",
+            },
+            { status: 503 }
           );
         }
 
-        const user = await db.findUserByEmail(email);
-        const webhookUrl = process.env.PASSWORD_RESET_WEBHOOK_URL?.trim();
-
-        if (webhookUrl) {
-          if (user) {
-            const resetToken = signPasswordResetToken({
-              id: user.id,
-              email: user.email,
-            });
-            const resetUrl = `${req.nextUrl.origin}/reset-password?token=${encodeURIComponent(resetToken)}`;
-            await fetch(webhookUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                type: "password_reset",
-                email: user.email,
-                name: user.name,
-                resetUrl,
-              }),
-            }).catch(() => {});
-          }
-          return NextResponse.json({
-            emailDeliveryConfigured: true,
-            message:
-              "If an account exists for that email address, password reset instructions have been sent.",
+        const user = isAdminEmail(email) ? null : await db.findUserByEmail(email);
+        if (user) {
+          const resetToken = signPasswordResetToken({
+            id: user.id,
+            email: user.email,
           });
+          const resetUrl = `${req.nextUrl.origin}/reset-password?token=${encodeURIComponent(resetToken)}`;
+          await fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "password_reset",
+              email: user.email,
+              name: user.name,
+              resetUrl,
+            }),
+          }).catch(() => {});
         }
-
-        const resetPath = user
-          ? `/reset-password?token=${encodeURIComponent(
-              signPasswordResetToken({ id: user.id, email: user.email })
-            )}`
-          : undefined;
-
         return NextResponse.json({
-          emailDeliveryConfigured: false,
-          message: user
-            ? "Outbound email delivery is not configured in this environment yet. Use the secure one-time reset link below to update your password now."
-            : "Outbound email delivery is not configured in this environment, and no matching account was found for that email address.",
-          ...(resetPath ? { resetPath } : {}),
+          emailDeliveryConfigured: true,
+          message:
+            "If an account exists for that email address, password reset instructions have been sent.",
         });
       }
 
@@ -1480,7 +1468,7 @@ async function handleRequest(
             delivered: false,
             configured: false,
             message:
-              "Your message passed validation, but no outbound email or webhook delivery service (CONTACT_WEBHOOK_URL) is configured on this server yet.",
+              "Your message passed validation, but outbound support email delivery is temporarily unavailable. Please try again later.",
           },
           { status: 503 }
         );
@@ -2431,8 +2419,18 @@ Rules:
     // ------------------------------------------------------------------
     if (resource === "billing") {
       const latestUser = (await db.findUserById(user.id)) || user;
+      const demoModeAvailable =
+        isAdminEmail(latestUser.email) ||
+        latestUser.email.toLowerCase() === "demo@studymind.ai" ||
+        process.env.ENABLE_DEMO_BILLING_PREVIEW === "true";
+
       if (id === "usage" && method === "GET") {
-        return NextResponse.json({ usage: getUserQuotaUsage(latestUser) });
+        return NextResponse.json({
+          usage: {
+            ...getUserQuotaUsage(latestUser),
+            demoModeAvailable,
+          },
+        });
       }
 
       if (id === "upi-request" && method === "POST") {
@@ -2489,13 +2487,25 @@ Rules:
         return NextResponse.json(
           {
             request,
-            usage: getUserQuotaUsage(updated || { ...latestUser, preferences: nextPrefs as DbUser["preferences"] }),
+            usage: {
+              ...getUserQuotaUsage(updated || { ...latestUser, preferences: nextPrefs as DbUser["preferences"] }),
+              demoModeAvailable,
+            },
           },
           { status: 201 }
         );
       }
 
       if (id === "demo-tier" && method === "POST") {
+        if (!demoModeAvailable) {
+          return NextResponse.json(
+            {
+              message:
+                "Demo tier preview is disabled on standard live accounts. Submit a UPI upgrade or contact an administrator.",
+            },
+            { status: 403 }
+          );
+        }
         const body = (await req.json().catch(() => ({}))) as { tier?: unknown };
         const nextTier: PlanTier | null =
           body.tier === "pro" || body.tier === "free" ? body.tier : null;
@@ -2519,7 +2529,10 @@ Rules:
           .toISOString()
           .slice(0, 10);
         return NextResponse.json({
-          usage: resolveEffectivePlanState(currentPrefs, dateKey),
+          usage: {
+            ...resolveEffectivePlanState(currentPrefs, dateKey),
+            demoModeAvailable,
+          },
           user: toPublicUser(updated),
         });
       }
@@ -2845,6 +2858,18 @@ Rules:
         let workspaceName: string | undefined;
         let materialCount: number | undefined;
 
+        const normalizedSmallTalk = message
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const isSmallTalk =
+          normalizedSmallTalk.length > 0 &&
+          normalizedSmallTalk.split(" ").length <= 4 &&
+          /^(hi|hello|hey|yo|sup|good morning|good afternoon|good evening|thanks|thank you|ty|ok|okay|cool|nice|got it|sounds good|bye|goodbye)$/.test(
+            normalizedSmallTalk
+          );
+
         if (workspaceId) {
           const wsCtx = await prepareWorkspaceStudyContext(db, user, workspaceId, {
             skipAnalysis: true,
@@ -2861,11 +2886,13 @@ Rules:
             materials: wsCtx.materials,
             summaries: wsCtx.summaries,
           });
-          sources = extractRelevantWorkspaceSources(wsCtx.materials, message);
+          sources = isSmallTalk
+            ? []
+            : extractRelevantWorkspaceSources(wsCtx.materials, message);
         } else {
           const note = noteId ? await db.getNote(noteId, user.id) : null;
           systemInstruction = buildTutorSystemInstruction(note);
-          sources = extractRelevantNoteSources(note, message);
+          sources = isSmallTalk ? [] : extractRelevantNoteSources(note, message);
         }
 
         const result = await callStudyAiChat({
@@ -3937,7 +3964,7 @@ Rules:
                 } catch {
                   clearInterval(heartbeatTimer);
                 }
-              }, 20_000);
+              }, 9_000);
 
               cleanup = () => {
                 clearInterval(heartbeatTimer);
@@ -4787,18 +4814,35 @@ Rules:
   }
 }
 
+async function dispatchApiRequest(
+  req: NextRequest,
+  ctx: { params: Promise<{ path?: string[] }> }
+): Promise<Response> {
+  const res = await handleRequest(req, ctx);
+  try {
+    const contentType = res.headers.get("Content-Type") || "";
+    if (!contentType.includes("text/event-stream")) {
+      res.headers.set("Cache-Control", "private, no-store, max-age=0");
+    }
+    res.headers.set("X-Content-Type-Options", "nosniff");
+  } catch {
+    // Immutable response headers (if any) stay untouched
+  }
+  return res;
+}
+
 export async function GET(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  return handleRequest(req, ctx);
+  return dispatchApiRequest(req, ctx);
 }
 export async function POST(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  return handleRequest(req, ctx);
+  return dispatchApiRequest(req, ctx);
 }
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  return handleRequest(req, ctx);
+  return dispatchApiRequest(req, ctx);
 }
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  return handleRequest(req, ctx);
+  return dispatchApiRequest(req, ctx);
 }
 export async function DELETE(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
-  return handleRequest(req, ctx);
+  return dispatchApiRequest(req, ctx);
 }

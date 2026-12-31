@@ -414,7 +414,7 @@ export function WorkspaceFlashcardsSection({
                             prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
                           )
                         }
-                        className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
+                        className={`flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
                           checked
                             ? "border-foreground/40 bg-[var(--surface-solid)] font-medium text-foreground"
                             : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted"

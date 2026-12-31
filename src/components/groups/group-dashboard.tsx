@@ -165,6 +165,11 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
     }
   }, [groupId, syncServerClock, user]);
 
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
   useEffect(() => {
     load().catch((e) =>
       setError(e instanceof Error ? e.message : "Failed to load study room")
@@ -317,17 +322,17 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         typeof EventSource !== "undefined" &&
         source?.readyState === EventSource.OPEN;
       if (document.visibilityState === "visible" && !sseOpen) {
-        void load().catch(() => {});
+        void loadRef.current().catch(() => {});
       }
     }, 8_000);
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        void load().catch(() => {});
+        void loadRef.current().catch(() => {});
       }
     };
     const onFocus = () => {
-      void load().catch(() => {});
+      void loadRef.current().catch(() => {});
     };
     const onPageHide = () => {
       void groupsApi
@@ -350,7 +355,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         .heartbeatPresence(groupId, "online", "leave")
         .catch(() => {});
     };
-  }, [groupId, load, syncServerClock]);
+  }, [groupId, syncServerClock]);
 
   const isAdmin = Boolean(
     group &&
@@ -837,7 +842,37 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                     )}
                   </ul>
 
-                  <div className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3">
+                  <form
+                    className="mt-4 space-y-2 border-t border-[var(--panel-divider)] pt-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!taskTitle.trim()) return;
+                      void groupsApi
+                        .createTask(groupId, {
+                          title: taskTitle.trim(),
+                          dueDate: taskDue.trim(),
+                        })
+                        .then(({ tasks }) => {
+                          setGroup((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  tasks,
+                                  stats: {
+                                    ...prev.stats,
+                                    tasksDone: tasks.filter(
+                                      (t) => t.status === "Done"
+                                    ).length,
+                                    tasksTotal: tasks.length,
+                                  },
+                                }
+                              : prev
+                          );
+                          setTaskTitle("");
+                          setTaskDue("");
+                        });
+                    }}
+                  >
                     <Input
                       data-testid="group-task-title-input"
                       placeholder="New shared task"
@@ -851,42 +886,16 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                         onChange={(e) => setTaskDue(e.target.value)}
                       />
                       <Button
-                        type="button"
+                        type="submit"
                         size="sm"
                         data-testid="group-add-task-btn"
                         disabled={!taskTitle.trim()}
-                        onClick={() =>
-                          void groupsApi
-                            .createTask(groupId, {
-                              title: taskTitle.trim(),
-                              dueDate: taskDue.trim(),
-                            })
-                            .then(({ tasks }) => {
-                              setGroup((prev) =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      tasks,
-                                      stats: {
-                                        ...prev.stats,
-                                        tasksDone: tasks.filter(
-                                          (t) => t.status === "Done"
-                                        ).length,
-                                        tasksTotal: tasks.length,
-                                      },
-                                    }
-                                  : prev
-                              );
-                              setTaskTitle("");
-                              setTaskDue("");
-                            })
-                        }
                         className="shrink-0"
                       >
                         Add
                       </Button>
                     </div>
-                  </div>
+                  </form>
                 </div>
 
                 <div className="flex flex-col p-4 sm:p-5">

@@ -1870,12 +1870,22 @@ export async function handleWorkspaceRequest(
                   prompt: item.prompt,
                   options: item.options,
                   answer: item.answer,
+                  ...(item.explanation ? { explanation: item.explanation } : {}),
+                  ...(Array.isArray(item.matchPairs) && item.matchPairs.length > 0
+                    ? { matchPairs: item.matchPairs }
+                    : {}),
                 })),
               });
+              const importedAttempts = Array.isArray(q.attempts) ? q.attempts : [];
+              if (importedAttempts.length > 0) {
+                await db.updateQuiz(created._id, user.id, {
+                  attempts: importedAttempts,
+                });
+              }
               envelope.quizMeta[created._id] = {
                 workspaceId: newWs.id,
                 questions: q.questions.map((item) => ({ ...item, id: crypto.randomUUID() })),
-                attempts: q.attempts || [],
+                attempts: importedAttempts,
                 updatedAt: now,
               };
             }

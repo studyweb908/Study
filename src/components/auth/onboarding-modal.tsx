@@ -299,8 +299,13 @@ export function OnboardingModal() {
       </header>
 
       {/* Main Full-Screen Stage */}
-      <div className="relative z-10 flex flex-1 flex-col px-3 py-5 sm:px-8 sm:py-10">
-        <div className="mx-auto my-auto w-full max-w-3xl">
+      <div className="relative z-10 flex flex-1 flex-col px-3 py-5 sm:px-8 sm:py-8">
+        <div
+          className={cn(
+            "mx-auto w-full max-w-3xl",
+            phase === "celebrating" || phase === "exiting" ? "my-auto" : "pt-1 pb-6"
+          )}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {phase === "celebrating" || phase === "exiting" ? (
               <motion.div
@@ -374,12 +379,12 @@ export function OnboardingModal() {
                   <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
                     {currentMeta.eyebrow}
                   </p>
-                  <h1
+                  <h2
                     id="onboarding-heading"
                     className="font-display mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl"
                   >
                     {currentMeta.title}
-                  </h1>
+                  </h2>
                   <p className="mt-2 max-w-2xl text-sm text-muted sm:text-base">
                     {currentMeta.subtitle}
                   </p>
@@ -512,7 +517,7 @@ export function OnboardingModal() {
                         <div>
                           <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
                             <MapPin className="h-4 w-4 text-[var(--primary)]" />
-                            From where you are?
+                            Where are you from?
                           </label>
                           <LocationPicker
                             value={values.location}
@@ -531,7 +536,7 @@ export function OnboardingModal() {
                             className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground"
                           >
                             <GraduationCap className="h-4 w-4 text-[var(--primary)]" />
-                            In which school you are?
+                            Which school or college do you attend?
                           </label>
                           <Input
                             id="onboarding-school"
@@ -631,7 +636,7 @@ export function OnboardingModal() {
                             className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground"
                           >
                             <Compass className="h-4 w-4 text-[var(--primary)]" />
-                            What is your biggest thing stopping you from studying?
+                            What is the biggest obstacle holding your studying back?
                           </label>
                           <div className="mb-3 grid gap-2 sm:grid-cols-2">
                             {BLOCKER_SUGGESTIONS.map((item) => {
@@ -769,7 +774,7 @@ export function OnboardingModal() {
                           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                             <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                               <Bot className="h-4 w-4 text-[var(--primary)]" />
-                              Which AI tool you use for studying?
+                              Which AI tool do you use for studying?
                             </span>
                             <span className="text-xs text-muted">
                               Pick any options

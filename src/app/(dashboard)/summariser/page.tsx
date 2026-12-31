@@ -11,6 +11,7 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -123,6 +124,8 @@ export default function SummariserPage() {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [deletedUndo, setDeletedUndo] = useState<SavedAiSummaryItem | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -307,6 +310,14 @@ export default function SummariserPage() {
   }
 
   function handleDeleteSaved(id: string) {
+    const target = savedSummaries.find((s) => s.id === id) ?? null;
+    if (target) {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+      setDeletedUndo(target);
+      undoTimerRef.current = window.setTimeout(() => {
+        setDeletedUndo(null);
+      }, 8000);
+    }
     setSavedSummaries((prev) => {
       const next = removeSavedAiSummary(prev, id);
       writeLocalAiSummaries(user?.id, next);
@@ -317,6 +328,20 @@ export default function SummariserPage() {
       setActiveSavedId(null);
     }
     void summariesApi.remove(id).catch(() => {});
+  }
+
+  function handleUndoDelete() {
+    if (!deletedUndo) return;
+    const restoreItem = deletedUndo;
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setDeletedUndo(null);
+    setSavedSummaries((prev) => {
+      const next = upsertSavedAiSummary(prev, restoreItem);
+      writeLocalAiSummaries(user?.id, next);
+      saveOfflineSummariesSnapshot(user?.id, next);
+      return next;
+    });
+    void summariesApi.save(restoreItem).catch(() => {});
   }
 
   async function generate() {
@@ -444,6 +469,36 @@ export default function SummariserPage() {
                 Upgrade or Test Pro
               </Link>
             ) : null}
+          </div>
+        ) : null}
+
+        {deletedUndo ? (
+          <div
+            role="status"
+            data-testid="summariser-undo-banner"
+            className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2 text-xs text-foreground"
+          >
+            <span className="truncate">
+              Removed &ldquo;{deletedUndo.title}&rdquo; from saved briefs.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleUndoDelete}
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-2.5 py-1 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Undo
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss undo notice"
+                onClick={() => setDeletedUndo(null)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         ) : null}
 

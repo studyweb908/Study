@@ -43,7 +43,7 @@ export function AuthToast() {
     <div
       role={toast.type === "error" ? "alert" : "status"}
       aria-live="polite"
-      className="pointer-events-none fixed right-4 top-4 z-[100] w-[min(24rem,calc(100vw-2rem))]"
+      className="pointer-events-none fixed bottom-20 right-4 z-[100] w-[min(24rem,calc(100vw-2rem))] sm:bottom-auto sm:top-4"
     >
       <div
         className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-md ${styles}`}

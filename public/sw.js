@@ -1,7 +1,7 @@
 // StudyWeb Service Worker — delivers background & closed-browser Web Push notifications,
 // opens the relevant StudyWeb route when clicked, and provides offline PWA shell & asset caching.
 
-const CACHE_NAME = "studyweb-pwa-v1";
+const CACHE_NAME = "studyweb-pwa-v2";
 const PRECACHE_ROUTES = [
   "/flashcards",
   "/summariser",
@@ -9,7 +9,8 @@ const PRECACHE_ROUTES = [
   "/manifest.webmanifest",
   "/favicon.ico",
   "/theme-init.js",
-  "/assets/aistudio/logo3_df1df4b8.png",
+  "/assets/logo-sm.png",
+  "/assets/icon-192.png",
 ];
 
 function isStaticAssetRequest(request, url) {
@@ -162,9 +163,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isStaticAssetRequest(request, url)) {
+    const isImmutableNextChunk = url.pathname.startsWith("/_next/static/");
     const cacheAndRevalidate = (async () => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(request);
+      if (isImmutableNextChunk && cached) {
+        return { cached, networkPromise: Promise.resolve(cached) };
+      }
       const networkPromise = fetch(request)
         .then(async (networkResponse) => {
           if (
@@ -180,9 +185,11 @@ self.addEventListener("fetch", (event) => {
       return { cached, networkPromise };
     })();
 
-    event.waitUntil(
-      cacheAndRevalidate.then(({ networkPromise }) => networkPromise).catch(() => {})
-    );
+    if (!isImmutableNextChunk) {
+      event.waitUntil(
+        cacheAndRevalidate.then(({ networkPromise }) => networkPromise).catch(() => {})
+      );
+    }
     event.respondWith(
       cacheAndRevalidate.then(async ({ cached, networkPromise }) => {
         if (cached) return cached;

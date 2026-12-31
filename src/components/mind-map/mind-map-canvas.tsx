@@ -213,12 +213,78 @@ export function MindMapCanvas({
 
   return (
     <div className={cn("relative flex h-full min-h-0 flex-col", className)}>
+      {!compact && !hideToolbar ? (
+        <div className="relative z-30 flex flex-wrap items-center justify-end gap-1 border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/95 px-2 py-1.5 sm:glass-panel sm:absolute sm:right-3 sm:top-3 sm:rounded-xl sm:border-0 sm:bg-transparent sm:p-1">
+          {[
+            {
+              icon: ZoomIn,
+              label: "Zoom in",
+              onClick: () => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2))),
+            },
+            {
+              icon: ZoomOut,
+              label: "Zoom out",
+              onClick: () => setZoom((z) => Math.max(0.55, +(z - 0.15).toFixed(2))),
+            },
+            { icon: Focus, label: "Fit view", onClick: fitView },
+            ...(hasCollapsibleNodes
+              ? [
+                  {
+                    icon: ChevronsUpDown,
+                    label: "Expand all branches",
+                    onClick: expandAllBranches,
+                  },
+                  {
+                    icon: ChevronsDownUp,
+                    label: "Collapse subtopics",
+                    onClick: collapseSubtopics,
+                  },
+                ]
+              : []),
+            {
+              icon: Maximize2,
+              label: "Full page",
+              onClick: () => {
+                void toggleFullscreen();
+              },
+            },
+            {
+              icon: Copy,
+              label: "Copy Markdown outline",
+              onClick: () => {
+                void copyOutline();
+              },
+            },
+            { icon: Download, label: "Download Markdown", onClick: downloadText },
+          ].map(({ icon: Icon, label, onClick }) => (
+            <button
+              key={label}
+              type="button"
+              title={label}
+              aria-label={label}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onClick();
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="inline-flex h-9 w-9 touch-manipulation items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7"
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+          <span className="hidden px-1.5 font-mono text-[10px] tabular-nums text-muted sm:inline">
+            {Math.round(zoom * 100)}%
+          </span>
+        </div>
+      ) : null}
+
       <div
         ref={stageRef}
         data-testid={compact ? undefined : "mindmap-interactive-stage"}
         className={cn(
           "relative min-h-0 overflow-hidden rounded-xl sm:rounded-2xl",
-          compact ? "h-[132px] bg-transparent" : "flex-1 touch-none bg-[var(--canvas-bg)]"
+          compact ? "h-[132px] bg-transparent" : "min-h-[250px] flex-1 touch-none bg-[var(--canvas-bg)]"
         )}
         onPointerDown={(e) => {
           if (compact) return;
@@ -241,72 +307,6 @@ export function MindMapCanvas({
           dragRef.current = null;
         }}
       >
-        {!compact && !hideToolbar ? (
-          <div className="relative z-30 flex flex-wrap items-center justify-end gap-0.5 border-b border-[var(--panel-divider)] bg-[var(--surface-solid)]/90 px-2 py-1.5 sm:glass-panel sm:absolute sm:right-3 sm:top-3 sm:rounded-xl sm:border-0 sm:bg-transparent sm:p-1">
-            {[
-              {
-                icon: ZoomIn,
-                label: "Zoom in",
-                onClick: () => setZoom((z) => Math.min(2.4, +(z + 0.15).toFixed(2))),
-              },
-              {
-                icon: ZoomOut,
-                label: "Zoom out",
-                onClick: () => setZoom((z) => Math.max(0.55, +(z - 0.15).toFixed(2))),
-              },
-              { icon: Focus, label: "Fit view", onClick: fitView },
-              ...(hasCollapsibleNodes
-                ? [
-                    {
-                      icon: ChevronsUpDown,
-                      label: "Expand all branches",
-                      onClick: expandAllBranches,
-                    },
-                    {
-                      icon: ChevronsDownUp,
-                      label: "Collapse subtopics",
-                      onClick: collapseSubtopics,
-                    },
-                  ]
-                : []),
-              {
-                icon: Maximize2,
-                label: "Full page",
-                onClick: () => {
-                  void toggleFullscreen();
-                },
-              },
-              {
-                icon: Copy,
-                label: "Copy Markdown outline",
-                onClick: () => {
-                  void copyOutline();
-                },
-              },
-              { icon: Download, label: "Download Markdown", onClick: downloadText },
-            ].map(({ icon: Icon, label, onClick }) => (
-              <button
-                key={label}
-                type="button"
-                title={label}
-                aria-label={label}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onClick();
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-md text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-7 sm:w-7 sm:rounded-lg"
-              >
-                <Icon className="h-3.5 w-3.5" />
-              </button>
-            ))}
-            <span className="hidden px-1.5 font-mono text-[10px] tabular-nums text-muted sm:inline">
-              {Math.round(zoom * 100)}%
-            </span>
-          </div>
-        ) : null}
-
         {!compact && toolbarMsg ? (
           <div className="glass-panel pointer-events-none absolute left-3 top-3 z-30 rounded-lg px-2.5 py-1 text-[11px] font-medium text-foreground">
             {toolbarMsg}

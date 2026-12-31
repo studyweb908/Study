@@ -43,6 +43,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import {
   aiApi,
   flashcardsApi,
+  invalidateApiCache,
   studyQueueApi,
   workspacesApi,
   type FlashcardSetRecord,
@@ -311,6 +312,8 @@ export default function FlashcardsPage() {
       );
       setPendingReviews(result.remaining);
       if (result.syncedCount > 0) {
+        invalidateApiCache("/flashcards");
+        invalidateApiCache("/study-queue");
         setSyncNotice(
           `Synced ${result.syncedCount} offline ${
             result.syncedCount === 1 ? "review" : "reviews"
@@ -715,7 +718,7 @@ export default function FlashcardsPage() {
     >
       <div className="mx-auto w-full max-w-[1600px] space-y-3 pb-2">
         <GlassCard className="p-3 sm:p-4">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
             <div className="flex w-full items-center gap-2 sm:w-auto">
               <div className="grid flex-1 grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 sm:inline-flex sm:w-auto sm:flex-none">
                 <button
@@ -770,7 +773,7 @@ export default function FlashcardsPage() {
 
             <div
               className={cn(
-                "flex-col gap-2 sm:flex sm:flex-row sm:items-end",
+                "flex-col gap-2 sm:flex sm:flex-row sm:flex-wrap sm:items-end",
                 showMobileGenerator || dueCards.length + sets.length === 0 ? "flex" : "hidden"
               )}
             >

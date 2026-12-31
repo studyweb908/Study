@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { createPortal } from "react-dom";
+import { motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Check, Loader2, Trash2, X } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { isDemoEmail } from "@/lib/demo-seed";
@@ -26,10 +27,15 @@ export function DeleteAccountSection() {
   const { user, deleteAccount } = useAuth();
   const isDemoUser = isDemoEmail(user?.email);
 
+  const [mounted, setMounted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const confirmed = confirmText.trim().toUpperCase() === "DELETE";
 
@@ -111,23 +117,19 @@ export function DeleteAccountSection() {
         </div>
       </GlassCard>
 
-      <AnimatePresence>
-      {modalOpen ? (
-        <motion.div
-          key="delete-account-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-account-dialog-title"
-          data-testid="delete-account-modal"
-          initial={prefersReduced ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={prefersReduced ? undefined : { opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-sm sm:items-center"
-        >
+      {mounted && modalOpen
+        ? createPortal(
+            <div
+              key="delete-account-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-account-dialog-title"
+              data-testid="delete-account-modal"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeModal();
+              }}
+              className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-sm sm:items-center"
+            >
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, y: 20, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -268,9 +270,9 @@ export function DeleteAccountSection() {
               </div>
             </form>
           </motion.div>
-        </motion.div>
+        </div>,
+        document.body
       ) : null}
-      </AnimatePresence>
     </>
   );
 }

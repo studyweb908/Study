@@ -471,14 +471,26 @@ export function NotificationProvider({
     [deliverOutsideApp]
   );
 
+  const lastSyncAtRef = useRef<number>(0);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
+
   const syncAllNotifications = useCallback(
-    async (triggerOnOpenAlert: boolean) => {
+    async (triggerOnOpenAlert: boolean, force = false) => {
       if (!getToken()) return;
-      const { progressApi } = await import("@/lib/api");
-      const [syncRes, progressRes] = await Promise.allSettled([
-        notificationsApi.sync(),
-        progressApi.get(),
-      ]);
+      const now = Date.now();
+      if (!force && !triggerOnOpenAlert && now - lastSyncAtRef.current < 45_000) {
+        return;
+      }
+      if (syncInFlightRef.current) {
+        return syncInFlightRef.current;
+      }
+      lastSyncAtRef.current = now;
+      const run = (async () => {
+        const { progressApi } = await import("@/lib/api");
+        const [syncRes, progressRes] = await Promise.allSettled([
+          notificationsApi.sync(),
+          progressApi.get(),
+        ]);
 
       const serverItems: StoredNotificationRecord[] =
         syncRes.status === "fulfilled" ? syncRes.value.notifications || [] : [];
@@ -584,13 +596,22 @@ export function NotificationProvider({
           }
         }
       }
+      })();
+      syncInFlightRef.current = run;
+      try {
+        await run;
+      } finally {
+        if (syncInFlightRef.current === run) {
+          syncInFlightRef.current = null;
+        }
+      }
     },
     [clearedTimestamp, deliverOutsideApp]
   );
 
   const refreshFromProgress = useCallback(async () => {
     try {
-      await syncAllNotifications(false);
+      await syncAllNotifications(false, true);
     } catch {
       // Fault-isolated
     }

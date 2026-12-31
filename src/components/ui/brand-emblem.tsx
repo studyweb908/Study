@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export const BRAND_LOGO_SRC = "/assets/aistudio/logo3_df1df4b8.png";
+export const BRAND_LOGO_SRC = "/assets/logo-sm.png";
 
 type BrandEmblemProps = {
   className?: string;
@@ -16,6 +16,8 @@ export function BrandEmblem({
     <img
       src={BRAND_LOGO_SRC}
       alt={alt}
+      width={40}
+      height={40}
       className={cn(
         "object-contain select-none transition-all dark:invert dark:brightness-110 dark:contrast-125",
         className

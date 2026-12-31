@@ -96,6 +96,29 @@ export function extractJsonFromAiText<T>(rawText: string): T | null {
   }
 }
 
+function formatPublicAiError(errors: string[]): string {
+  const joined = errors.join(" | ");
+  if (/HTTP 402|requires more credits|can only afford/i.test(joined)) {
+    return "AI model token budget was exceeded for this output length. Try fewer items or retry shortly.";
+  }
+  if (/HTTP 429|rate limit/i.test(joined)) {
+    return "AI provider is temporarily busy. Please try again in a few seconds.";
+  }
+  if (/TimeoutError|AbortError|timed out|aborted/i.test(joined)) {
+    return "AI request timed out. Please retry with a shorter excerpt.";
+  }
+  return joined ? "AI generation failed temporarily. Please try again." : "";
+}
+
+function parseAffordableOpenRouterTokens(errText: string, requested: number): number | null {
+  const match = errText.match(/can only afford\s+(\d+)/i);
+  if (!match) return null;
+  const affordable = Number(match[1]);
+  if (!Number.isFinite(affordable) || affordable < 450) return null;
+  const capped = Math.max(400, Math.min(requested - 150, affordable - 120));
+  return capped < requested ? capped : null;
+}
+
 async function callOpenRouterJson<T>(
   systemPrompt: string,
   userPrompt: string,
@@ -107,60 +130,73 @@ async function callOpenRouterJson<T>(
 
   const primaryModel = resolveOpenRouterModel(process.env.OPENROUTER_MODEL);
   const candidateModels = [...new Set([primaryModel, "openrouter/free"])];
+  const baseMaxTokens = resolveOpenRouterMaxTokens(
+    process.env.OPENROUTER_MAX_TOKENS,
+    maxTokens
+  );
 
   for (const model of candidateModels) {
-    try {
-      const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": getOpenRouterReferer(),
-          "X-Title": "StudyWeb AI Engine",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: resolveOpenRouterMaxTokens(
-            process.env.OPENROUTER_MAX_TOKENS,
-            maxTokens
-          ),
-          temperature: 0.35,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
+    let tokenLimit = baseMaxTokens;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": getOpenRouterReferer(),
+            "X-Title": "StudyWeb AI Engine",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: tokenLimit,
+            temperature: 0.35,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(45000),
+        });
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
-        console.error("[StudyWeb OpenRouter JSON error]", model, res.status, errText.slice(0, 240));
-        if (
-          res.status === 400 ||
-          res.status === 402 ||
-          res.status === 404 ||
-          res.status === 429 ||
-          res.status >= 500
-        ) {
-          continue;
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
+          console.error("[StudyWeb OpenRouter JSON error]", model, res.status, errText.slice(0, 240));
+          if (res.status === 402 && attempt === 0) {
+            const retryTokens = parseAffordableOpenRouterTokens(errText, tokenLimit);
+            if (retryTokens) {
+              tokenLimit = retryTokens;
+              continue;
+            }
+          }
+          if (
+            res.status === 400 ||
+            res.status === 402 ||
+            res.status === 404 ||
+            res.status === 429 ||
+            res.status >= 500
+          ) {
+            break;
+          }
+          return null;
         }
-        return null;
-      }
 
-      const payload = await res.json().catch(() => null);
-      const { text } = extractOpenRouterReplyText(payload);
-      const parsed = text ? extractJsonFromAiText<T>(text) : null;
-      if (parsed) return parsed;
-      errors.push(`OpenRouter(${model}) returned non-JSON output`);
-    } catch (err) {
-      errors.push(`OpenRouter(${model}) error: ${sanitizeAiError(err)}`);
-      console.error(
-        "[StudyWeb OpenRouter JSON error]",
-        model,
-        err instanceof Error ? err.message : String(err)
-      );
+        const payload = await res.json().catch(() => null);
+        const { text } = extractOpenRouterReplyText(payload);
+        const parsed = text ? extractJsonFromAiText<T>(text) : null;
+        if (parsed) return parsed;
+        errors.push(`OpenRouter(${model}) returned non-JSON output`);
+        break;
+      } catch (err) {
+        errors.push(`OpenRouter(${model}) error: ${sanitizeAiError(err)}`);
+        console.error(
+          "[StudyWeb OpenRouter JSON error]",
+          model,
+          err instanceof Error ? err.message : String(err)
+        );
+        break;
+      }
     }
   }
   return null;
@@ -307,7 +343,7 @@ export async function callStudyAiJson<T>(
   );
   if (openRouterResult) return openRouterResult;
 
-  lastStudyAiError = errors.join(" | ").slice(0, 260);
+  lastStudyAiError = formatPublicAiError(errors);
   return null;
 }
 
@@ -368,57 +404,70 @@ export async function callStudyAiChat(params: {
       params.history,
       params.message
     );
+    const baseMaxTokens = resolveOpenRouterMaxTokens(
+      process.env.OPENROUTER_MAX_TOKENS,
+      maxTokens
+    );
 
     for (const model of candidateModels) {
-      try {
-        const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": getOpenRouterReferer(),
-            "X-Title": "StudyWeb AI Tutor",
-          },
-          body: JSON.stringify({
-            model,
-            max_tokens: resolveOpenRouterMaxTokens(
-              process.env.OPENROUTER_MAX_TOKENS,
-              maxTokens
-            ),
-            temperature: 0.4,
-            messages,
-          }),
-          signal: AbortSignal.timeout(45000),
-        });
+      let tokenLimit = baseMaxTokens;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const res = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": getOpenRouterReferer(),
+              "X-Title": "StudyWeb AI Tutor",
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: tokenLimit,
+              temperature: 0.4,
+              messages,
+            }),
+            signal: AbortSignal.timeout(45000),
+          });
 
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
-          if (
-            res.status === 400 ||
-            res.status === 402 ||
-            res.status === 404 ||
-            res.status === 429 ||
-            res.status >= 500
-          ) {
-            continue;
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            errors.push(`OpenRouter(${model}) HTTP ${res.status}: ${sanitizeAiError(errText)}`);
+            if (res.status === 402 && attempt === 0) {
+              const retryTokens = parseAffordableOpenRouterTokens(errText, tokenLimit);
+              if (retryTokens) {
+                tokenLimit = retryTokens;
+                continue;
+              }
+            }
+            if (
+              res.status === 400 ||
+              res.status === 402 ||
+              res.status === 404 ||
+              res.status === 429 ||
+              res.status >= 500
+            ) {
+              break;
+            }
+            break;
           }
+
+          const payload = await res.json().catch(() => null);
+          const { text } = extractOpenRouterReplyText(payload);
+          if (text) {
+            return { reply: text, model };
+          }
+          errors.push(`OpenRouter(${model}) returned empty chat output`);
+          break;
+        } catch (err) {
+          errors.push(`OpenRouter(${model}) error: ${sanitizeAiError(err)}`);
           break;
         }
-
-        const payload = await res.json().catch(() => null);
-        const { text } = extractOpenRouterReplyText(payload);
-        if (text) {
-          return { reply: text, model };
-        }
-        errors.push(`OpenRouter(${model}) returned empty chat output`);
-      } catch (err) {
-        errors.push(`OpenRouter(${model}) error: ${sanitizeAiError(err)}`);
       }
     }
   }
 
-  lastStudyAiError = errors.join(" | ").slice(0, 260);
+  lastStudyAiError = formatPublicAiError(errors);
   return null;
 }
 

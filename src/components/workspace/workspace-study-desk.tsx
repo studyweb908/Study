@@ -175,7 +175,7 @@ export function WorkspaceStudyDesk({
     }
   }, [selectedSource, hasVisualMedia]);
 
-  // Load draft values when selectedNote changes
+  // Load draft values when selectedNote switches or is updated externally (e.g. rename or AI lecture)
   useEffect(() => {
     if (!selectedNote) {
       setDraftTitle("");
@@ -183,15 +183,35 @@ export function WorkspaceStudyDesk({
       lastSavedSnapshotRef.current = { id: "", title: "", content: "" };
       return;
     }
-    setDraftTitle(selectedNote.title);
-    setDraftContent(selectedNote.content || "");
-    lastSavedSnapshotRef.current = {
-      id: selectedNote.id,
-      title: selectedNote.title,
-      content: selectedNote.content || "",
-    };
-    setSaveState("idle");
-  }, [selectedNote?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    const prevSnap = lastSavedSnapshotRef.current;
+    const isSameNote = prevSnap.id === selectedNote.id;
+    const incomingContent = selectedNote.content || "";
+    if (!isSameNote) {
+      setDraftTitle(selectedNote.title);
+      setDraftContent(incomingContent);
+      lastSavedSnapshotRef.current = {
+        id: selectedNote.id,
+        title: selectedNote.title,
+        content: incomingContent,
+      };
+      setSaveState("idle");
+      return;
+    }
+    if (selectedNote.title !== prevSnap.title) {
+      setDraftTitle(selectedNote.title);
+      lastSavedSnapshotRef.current = {
+        ...lastSavedSnapshotRef.current,
+        title: selectedNote.title,
+      };
+    }
+    if (incomingContent !== prevSnap.content && saveState !== "saving") {
+      setDraftContent(incomingContent);
+      lastSavedSnapshotRef.current = {
+        ...lastSavedSnapshotRef.current,
+        content: incomingContent,
+      };
+    }
+  }, [selectedNote?.id, selectedNote?.title, selectedNote?.content, selectedNote, saveState]);
 
   const persistDraftNote = useCallback(
     async (id: string, title: string, content: string) => {

@@ -88,15 +88,6 @@ export function ForgotPasswordForm() {
             )}
             <p>{response.message}</p>
           </div>
-          {response.resetPath ? (
-            <Link
-              href={response.resetPath}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
-            >
-              Continue to Reset Password
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          ) : null}
         </div>
       ) : null}
 

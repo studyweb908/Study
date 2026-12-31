@@ -26,7 +26,7 @@ export default function LoginPage() {
     <AuthPageShell>
       <Suspense
         fallback={
-          <div className="glass-panel rounded-2xl p-8 text-center text-sm text-muted">
+          <div className="glass-panel min-h-[460px] rounded-2xl p-8 text-center text-sm text-muted flex items-center justify-center">
             Loading sign in...
           </div>
         }

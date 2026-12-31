@@ -100,8 +100,17 @@ export function AuthPageShell({ children }: { children: React.ReactNode }) {
         </p>
       </aside>
 
-      <main className="flex min-h-full flex-1 flex-col justify-center px-3.5 py-6 sm:px-6 sm:py-8 lg:px-10">
-        <div className="mx-auto w-full max-w-[460px]">
+      <main
+        id="auth-main"
+        className="flex min-h-full flex-1 flex-col justify-start px-3.5 py-6 sm:justify-center sm:px-6 sm:py-8 lg:px-10"
+      >
+        <a
+          href="#auth-form-card"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-lg focus:bg-[var(--primary)] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+        >
+          Skip to form
+        </a>
+        <div id="auth-form-card" className="mx-auto w-full max-w-[460px]">
           <div className="mb-5 flex items-center justify-between gap-3 sm:mb-6">
             <Link
               href="/"

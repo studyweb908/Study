@@ -17,9 +17,11 @@ export { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 export function MindMapViewer({
   map: initialMap,
   onRequestDelete,
+  hideTopActions = false,
 }: {
   map: MindMapRecord;
   onRequestDelete?: () => void;
+  hideTopActions?: boolean;
 }) {
   const [map, setMap] = useState(initialMap);
 
@@ -77,14 +79,16 @@ export function MindMapViewer({
     <div className="scrollbar-thin flex h-full min-h-0 flex-col overflow-y-auto px-0.5 pb-2 lg:overflow-hidden sm:px-2">
       <header className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--panel-divider)] pb-2.5">
         <div className="min-w-0 flex-1">
-          <Link
-            href="/mind-maps"
-            prefetch={false}
-            className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            All mind maps
-          </Link>
+          {!hideTopActions ? (
+            <Link
+              href="/mind-maps"
+              prefetch={false}
+              className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              All mind maps
+            </Link>
+          ) : null}
           <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
             {map.title}
           </h1>
@@ -100,7 +104,7 @@ export function MindMapViewer({
             </span>
           </p>
         </div>
-        {onRequestDelete ? (
+        {!hideTopActions && onRequestDelete ? (
           <button
             type="button"
             onClick={onRequestDelete}

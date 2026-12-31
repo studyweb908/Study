@@ -238,14 +238,14 @@ function ExplainSheetSession({
           {concept.userAnswer &&
           concept.userAnswer.trim().toLowerCase() !==
             concept.expectedAnswer.trim().toLowerCase() ? (
-            <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-amber-800 dark:text-amber-300">
-              <span className="font-semibold">Your pick:</span>
-              <span className="truncate">{concept.userAnswer}</span>
+            <span className="inline-flex max-w-full flex-wrap items-start gap-1 rounded-lg border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-amber-800 dark:text-amber-300">
+              <span className="shrink-0 font-semibold">Your pick:</span>
+              <span className="min-w-0 break-words whitespace-normal">{concept.userAnswer}</span>
             </span>
           ) : null}
-          <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-emerald-800 dark:text-emerald-300">
-            <span className="font-semibold">Answer:</span>
-            <span className="truncate">{concept.expectedAnswer}</span>
+          <span className="inline-flex max-w-full flex-wrap items-start gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-emerald-800 dark:text-emerald-300">
+            <span className="shrink-0 font-semibold">Answer:</span>
+            <span className="min-w-0 break-words whitespace-normal">{concept.expectedAnswer}</span>
           </span>
         </div>
       </div>

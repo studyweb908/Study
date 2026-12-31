@@ -341,10 +341,6 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 );
               })}
             </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1.5 right-1.5 w-8 bg-gradient-to-l from-[var(--surface-solid)] to-transparent sm:hidden"
-            />
           </div>
         </div>
 

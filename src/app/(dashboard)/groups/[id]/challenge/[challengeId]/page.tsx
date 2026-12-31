@@ -316,10 +316,11 @@ export default function GroupChallengeRunnerPage() {
             <Link
               href={`/groups/${groupId}`}
               prefetch={false}
-              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Study Room
+              <span className="sm:hidden">Room</span>
+              <span className="hidden sm:inline">Back to Study Room</span>
             </Link>
           }
         />

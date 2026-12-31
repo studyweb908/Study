@@ -87,11 +87,18 @@ export function PlanUsageSection({
     ? 100
     : Math.min(100, Math.round((voiceUsed / voiceLimit) * 100));
 
+  const showDemoMode = Boolean(usage?.demoModeAvailable);
+
   return (
     <div data-testid="plan-usage-section" className="space-y-5">
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         {/* Left: Current Plan & Daily Quotas */}
-        <GlassCard className="space-y-5 p-5 sm:p-6 xl:col-span-7">
+        <GlassCard
+          className={cn(
+            "space-y-5 p-5 sm:p-6",
+            showDemoMode ? "xl:col-span-7" : "xl:col-span-12"
+          )}
+        >
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--panel-divider)] pb-4">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -276,8 +283,9 @@ export function PlanUsageSection({
           ) : null}
         </GlassCard>
 
-        {/* Right: Clearly Labeled Demo Test Mode Sandbox */}
-        <GlassCard className="flex flex-col justify-between gap-4 p-5 sm:p-6 xl:col-span-5">
+        {/* Right: Clearly Labeled Demo Test Mode Sandbox (only for demo/admin preview accounts) */}
+        {showDemoMode ? (
+          <GlassCard className="flex flex-col justify-between gap-4 p-5 sm:p-6 xl:col-span-5">
           <div className="space-y-3">
             <div className="flex items-start gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
@@ -351,6 +359,7 @@ export function PlanUsageSection({
             </p>
           ) : null}
         </GlassCard>
+        ) : null}
       </div>
 
       <UpgradeUpiModal

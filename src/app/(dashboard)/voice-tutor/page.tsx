@@ -524,8 +524,6 @@ function VoiceTutorContent() {
   );
 
   async function startRecording() {
-    const allowed = await claimVoiceSessionIfNeeded();
-    if (!allowed) return;
     if (resumeTimerRef.current) {
       clearTimeout(resumeTimerRef.current);
       resumeTimerRef.current = null;
@@ -562,7 +560,6 @@ function VoiceTutorContent() {
       return;
     }
 
-    mediaStreamRef.current = stream;
     const mime = pickRecorderMime();
     let recorder: MediaRecorder;
     try {
@@ -581,6 +578,14 @@ function VoiceTutorContent() {
         return;
       }
     }
+
+    const allowed = await claimVoiceSessionIfNeeded();
+    if (!allowed) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+
+    mediaStreamRef.current = stream;
 
     recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
@@ -1024,7 +1029,11 @@ function VoiceTutorContent() {
                         ? "Speaking answer"
                         : phase === "done"
                           ? "Answer ready"
-                          : "Ready to coach"}
+                          : quotaBlocked
+                            ? "Daily limit reached"
+                            : phase === "error"
+                              ? "Microphone unavailable"
+                              : "Ready to coach"}
               </h2>
               <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted sm:text-sm">{status}</p>
               {listening ? (
@@ -1038,7 +1047,7 @@ function VoiceTutorContent() {
                 className="mt-4 h-11 w-full max-w-[14rem] sm:h-10 sm:w-auto sm:min-w-[11.5rem]"
                 size="default"
                 variant={listening ? "danger" : "default"}
-                disabled={pending}
+                disabled={pending || quotaBlocked}
                 onClick={() => void toggleListen()}
               >
                 {listening ? (

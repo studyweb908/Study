@@ -35,8 +35,25 @@ type ActivityItem = {
 };
 
 function classifyActivity(item: ActivityItem): Exclude<ActivityCategory, "all"> | "other" {
-  const haystack = `${item.action} ${item.subject}`.toLowerCase();
-  if (haystack.includes("quiz") || haystack.includes("score")) return "quizzes";
+  const action = (item.action || "").toLowerCase();
+  const haystack = `${action} ${item.subject || ""}`.toLowerCase();
+
+  if (action.includes("task") || action.includes("plan") || action.includes("schedule")) {
+    return "planner";
+  }
+  if (action.includes("quiz") || action.includes("score") || action.includes("drill")) {
+    return "quizzes";
+  }
+  if (action.includes("flashcard") || action.includes("deck")) {
+    return "flashcards";
+  }
+  if (action.includes("note") || action.includes("upload") || action.includes("summar")) {
+    return "notes";
+  }
+
+  if (haystack.includes("quiz") || haystack.includes("score") || haystack.includes("drill")) {
+    return "quizzes";
+  }
   if (haystack.includes("flashcard") || haystack.includes("deck")) return "flashcards";
   if (haystack.includes("task") || haystack.includes("plan") || haystack.includes("schedule")) {
     return "planner";
@@ -221,7 +238,7 @@ export default function ActivityPage() {
 
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <div className="relative flex-1 sm:w-52">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
+                  <Search className="pointer-events-none absolute left-3 z-10 h-4 w-4 -translate-y-1/2 top-1/2 text-muted sm:h-3.5 sm:w-3.5" />
                   <input
                     type="search"
                     placeholder="Search events…"
@@ -266,9 +283,13 @@ export default function ActivityPage() {
               <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
                 <ActivityIcon className="h-5 w-5" />
               </div>
-              <p className="text-sm font-medium text-foreground">No matching activity</p>
+              <p className="text-sm font-medium text-foreground">
+                {items.length === 0 ? "No activity yet" : "No matching activity"}
+              </p>
               <p className="mt-1 text-xs text-muted">
-                Events appear automatically as you upload notes, take quizzes, and finish tasks.
+                {items.length === 0
+                  ? "Events appear automatically as you upload notes, take quizzes, and finish tasks."
+                  : "Try clearing your search or switching category filters."}
               </p>
             </div>
           ) : (

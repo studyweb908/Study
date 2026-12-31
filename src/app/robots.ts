@@ -35,6 +35,7 @@ export default function robots(): MetadataRoute.Robots {
           "/groups",
           "/voice-tutor",
           "/settings",
+          "/admin",
           "/reset-password",
           "/api/",
         ],

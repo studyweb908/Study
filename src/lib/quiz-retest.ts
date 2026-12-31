@@ -37,6 +37,9 @@ export function buildMistakeExplanationSummary(input: {
   if (!user) {
     return `No answer was submitted. Review why "${expected}" correctly answers "${input.prompt}".`;
   }
+  if ((input.points ?? 0) >= 100) {
+    return `Exact match! "${expected}" is the correct answer.`;
+  }
   if ((input.points ?? 0) >= 45) {
     return `Your answer "${user}" was partially on track, but missed key detail from the expected answer: "${expected}".`;
   }

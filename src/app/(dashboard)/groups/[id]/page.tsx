@@ -27,7 +27,7 @@ export default function GroupDetailPage() {
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>
-                <span className="hidden sm:inline">All </span>groups
+                <span className="hidden sm:inline">All </span>Groups
               </span>
             </Link>
           }

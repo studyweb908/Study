@@ -233,7 +233,7 @@ export function QuizPerformanceOverlay({
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-muted">Quiz complete</p>
-                  <p className="truncate text-sm font-bold text-foreground">
+                  <p className="line-clamp-2 break-words text-sm font-bold text-foreground">
                     {quizTitle}
                   </p>
                 </div>
@@ -396,7 +396,7 @@ export function QuizPerformanceOverlay({
                   </motion.span>
                 </FannedRecapEmblem>
 
-                <p className="mt-2 max-w-md truncate text-xs font-medium text-slate-400">
+                <p className="mt-2 max-w-md px-6 line-clamp-2 break-words text-xs font-medium text-slate-400">
                   {quizTitle}
                 </p>
 

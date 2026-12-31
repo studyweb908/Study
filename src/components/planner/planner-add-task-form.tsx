@@ -43,7 +43,7 @@ export function PlannerAddTaskForm({
           disabled={disabled}
         />
         <label className="relative inline-flex h-11 w-full min-w-0 max-w-full items-center sm:h-9 sm:w-auto sm:min-w-[9.5rem]">
-          <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-muted sm:left-2.5 sm:h-3.5 sm:w-3.5" />
+          <Calendar className="pointer-events-none absolute left-3 z-10 h-4 w-4 text-muted sm:left-2.5 sm:h-3.5 sm:w-3.5" />
           <input
             type="date"
             aria-label="Task date"
@@ -54,7 +54,7 @@ export function PlannerAddTaskForm({
           />
         </label>
         <label className="relative inline-flex h-11 w-full min-w-0 max-w-full items-center sm:h-9 sm:w-auto sm:min-w-[7.5rem]">
-          <Clock className="pointer-events-none absolute left-3 h-4 w-4 text-muted sm:left-2.5 sm:h-3.5 sm:w-3.5" />
+          <Clock className="pointer-events-none absolute left-3 z-10 h-4 w-4 text-muted sm:left-2.5 sm:h-3.5 sm:w-3.5" />
           <input
             type="time"
             aria-label="Task time"

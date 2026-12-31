@@ -12,8 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#1e40af",
     icons: [
       {
-        src: "/assets/aistudio/logo3_df1df4b8.png",
-        sizes: "any",
+        src: "/assets/icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        src: "/assets/icon-512.png",
+        sizes: "512x512",
         type: "image/png",
       },
     ],

@@ -42,9 +42,9 @@ export const metadata: Metadata = {
   description: STUDYWEB_BRAND.description,
   applicationName: STUDYWEB_BRAND.name,
   icons: {
-    icon: "/assets/aistudio/logo3_df1df4b8.png",
-    shortcut: "/assets/aistudio/logo3_df1df4b8.png",
-    apple: "/assets/aistudio/logo3_df1df4b8.png",
+    icon: "/assets/icon-192.png",
+    shortcut: "/assets/icon-192.png",
+    apple: "/assets/icon-192.png",
   },
   openGraph: {
     type: "website",

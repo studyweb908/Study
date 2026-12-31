@@ -50,6 +50,7 @@ export type PlanUsageSummary = {
   bonusVoiceCredits: number;
   upiRequests: UpiUpgradeRequest[];
   pendingUpgrade: boolean;
+  demoModeAvailable?: boolean;
 };
 
 export function sanitizeBonusCredits(raw: unknown): number {
@@ -289,12 +290,12 @@ export function validateUpiUtr(raw: string): {
       error: "Enter your 12-digit UPI UTR / transaction reference number.",
     };
   }
-  if (!/^[A-Z0-9-]{8,30}$/.test(cleaned)) {
+  if (!/^[A-Z0-9-]{8,30}$/.test(cleaned) || (cleaned.match(/\d/g) || []).length < 4) {
     return {
       valid: false,
       cleaned,
       error:
-        "UTR must be 8–30 letters or digits (found in GPay, PhonePe, or Paytm receipt details).",
+        "UTR must be 8–30 alphanumeric characters containing at least 4 digits (found on your GPay, PhonePe, or Paytm receipt).",
     };
   }
   return { valid: true, cleaned };

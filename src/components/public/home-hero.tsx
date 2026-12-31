@@ -76,7 +76,7 @@ export function HomeHero() {
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 className="object-cover"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent p-4 sm:p-6">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/92 via-slate-950/60 to-transparent p-4 sm:p-6">
                 <p className="text-sm font-semibold text-white">
                   Notes, AI Tutor, Quizzes &amp; Planner — synchronized by subject
                 </p>

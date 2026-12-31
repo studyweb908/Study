@@ -73,7 +73,7 @@ export default function MindMapDetailPage() {
           {error}
         </div>
       ) : null}
-      <MindMapViewer map={map} onRequestDelete={() => setDeleteOpen(true)} />
+      <MindMapViewer map={map} hideTopActions />
       <ConfirmDialog
         open={deleteOpen}
         title="Delete mind map?"

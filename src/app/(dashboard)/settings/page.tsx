@@ -1402,12 +1402,12 @@ export default function SettingsPage() {
 
   const securitySessionCardNode = (
     <GlassCard className="p-5 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-col flex-wrap gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-foreground">Account session</h3>
           <p className="mt-1 text-xs leading-relaxed text-muted">
             Signed in as{" "}
-            <span className="font-medium text-foreground">
+            <span className="break-all font-medium text-foreground">
               {user?.email || "your StudyWeb account"}
             </span>
             . Log out anytime to switch accounts or protect your device.

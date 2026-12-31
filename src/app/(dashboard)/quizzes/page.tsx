@@ -479,7 +479,7 @@ export default function QuizzesPage() {
           {/* Right Column: Readiness Summary + Quiz Library */}
           <div
             className={cn(
-              "space-y-3.5 sm:space-y-4 lg:col-span-5",
+              "min-w-0 space-y-3.5 sm:space-y-4 lg:col-span-5",
               mobileQuizTab === "saved" ? "block" : "hidden lg:block"
             )}
           >
@@ -515,7 +515,7 @@ export default function QuizzesPage() {
               </div>
             </GlassCard>
 
-            <GlassCard id="saved-quizzes-list" className="p-3.5 sm:p-5">
+            <GlassCard id="saved-quizzes-list" className="min-w-0 p-3.5 sm:p-5">
               <div className="flex flex-col gap-2.5 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <h2 className="text-sm font-bold text-foreground">Your Quizzes</h2>
                 <SlidingTabs<QuizFilter>
@@ -564,13 +564,14 @@ export default function QuizzesPage() {
                     const hasScore = attemptStats.lastScore !== null;
                     const diff = (quiz.difficulty as Difficulty) || "Medium";
                     const historyOpen = Boolean(expandedHistoryIds[quiz._id]);
+                    const qCount = quiz.questions?.length || 0;
                     return (
                       <div
                         key={quiz._id}
                         data-testid={`quiz-card-${quiz._id}`}
-                        className="py-3 first:pt-1 last:pb-1"
+                        className="min-w-0 py-3 first:pt-1 last:pb-1"
                       >
-                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 flex-col gap-2.5">
                           <div className="min-w-0 flex-1">
                             <h3 className="truncate text-sm font-semibold text-foreground">
                               {quiz.title}
@@ -579,7 +580,7 @@ export default function QuizzesPage() {
                               <span>{diff}</span>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">
-                                {quiz.questions?.length || 0} Qs
+                                {qCount} {qCount === 1 ? "question" : "questions"}
                               </span>
                               {hasScore ? (
                                 <>
@@ -609,8 +610,8 @@ export default function QuizzesPage() {
 
                           <div
                             className={cn(
-                              "w-full shrink-0 gap-1.5 sm:flex sm:w-auto sm:flex-nowrap sm:items-center",
-                              hasScore ? "grid grid-cols-2" : "flex items-center"
+                              "w-full min-w-0 shrink-0 gap-1.5 sm:flex sm:flex-wrap sm:items-center",
+                              hasScore ? "grid grid-cols-2" : "flex flex-wrap items-center"
                             )}
                           >
                             {hasScore ? (

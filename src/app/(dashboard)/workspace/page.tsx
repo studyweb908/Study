@@ -267,7 +267,7 @@ export default function WorkspacesPage() {
         <GlassCard className="p-3.5 sm:p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 type="search"
                 value={search}
@@ -317,10 +317,15 @@ export default function WorkspacesPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
               <FolderKanban className="h-6 w-6" />
             </div>
-            <h2 className="mt-4 text-base font-semibold text-foreground">No workspaces yet</h2>
+            <h2 className="mt-4 text-base font-semibold text-foreground">
+              {archiveFilter === "archived"
+                ? "No archived workspaces"
+                : "No workspaces yet"}
+            </h2>
             <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
-              Create your first workspace or import a `.zip` backup to start uploading files and
-              analyzing links.
+              {archiveFilter === "archived"
+                ? "Archived courses appear here when you move finished subjects out of your active list."
+                : "Create your first workspace or import a .zip backup to start uploading files and analyzing links."}
             </p>
             <div className="mt-5 flex justify-center gap-2">
               <Button

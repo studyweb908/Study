@@ -345,18 +345,10 @@ export function UpgradeUpiModal({
                     <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
                     <div className="space-y-1">
                       <p className="font-semibold">
-                        Configure NEXT_PUBLIC_UPI_ID to show live scan QR
+                        Direct QR &amp; UPI app links are not active yet
                       </p>
                       <p className="leading-relaxed opacity-90">
-                        Set{" "}
-                        <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                          NEXT_PUBLIC_UPI_ID
-                        </code>{" "}
-                        and{" "}
-                        <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                          NEXT_PUBLIC_UPI_PAYEE_NAME
-                        </code>{" "}
-                        in your environment to generate a scannable UPI QR &amp; app deep link. You can still test the UTR submission flow below.
+                        Enter your UPI UTR / transaction reference number below after completing your transfer so an administrator can verify your payment and activate Pro Student access.
                       </p>
                     </div>
                   </div>
@@ -376,7 +368,7 @@ export function UpgradeUpiModal({
                         UTR {submittedUtr} received — Pending verification
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-muted">
-                        Your upgrade request is logged for verification. Your account remains on the Free tier until verified—use Demo Pro Preview in Settings &gt; Plan &amp; Usage anytime to test unlimited quotas right away.
+                        Your upgrade request is queued for administrator review. Your account remains on its current tier until verification completes.
                       </p>
                     </div>
                   </div>

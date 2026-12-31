@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ProgressRing, WeeklyActivityChart } from "@/components/charts/lazy-charts";
+import { SafeChartBox } from "@/components/charts/study-charts";
 import { GlassCard } from "@/components/ui/glass-card";
 import type { WorkspaceProgressMetrics } from "@/lib/workspace-types";
 
@@ -164,7 +165,7 @@ export function WorkspaceProgressSection({
               </p>
             </div>
           ) : (
-            <div className="h-[220px] w-full min-w-0">
+            <SafeChartBox className="h-[220px] w-full min-w-0">
               <ResponsiveContainer width="100%" minWidth={0} height="100%">
                 <BarChart data={quizScoreHistory} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
@@ -188,7 +189,7 @@ export function WorkspaceProgressSection({
                   <Bar dataKey="score" fill="var(--chart-bar)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </SafeChartBox>
           )}
         </GlassCard>
       </div>

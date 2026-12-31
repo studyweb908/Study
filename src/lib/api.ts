@@ -460,6 +460,10 @@ function invalidateCachesForMutation(mutationPath: string): void {
   }
 }
 
+export function invalidateApiCache(pathPrefix: string): void {
+  invalidateCachesForMutation(pathPrefix);
+}
+
 export function peekCachedApi<T>(path: string): T | null {
   if (typeof window === "undefined" || !isCacheableGetPath(path)) return null;
   const cacheKey = buildCacheKey(path);
