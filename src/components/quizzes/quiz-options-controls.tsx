@@ -175,7 +175,7 @@ export function QuizOptionsControls({
                   <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </span>
                 <span className="min-w-0 w-full flex-1">
-                  <span className="block text-xs font-semibold leading-tight text-foreground sm:text-[13px]">
+                  <span className="block text-xs font-semibold leading-tight text-foreground sm:text-sm">
                     {card.label}
                   </span>
                   {!compact ? (

@@ -55,12 +55,12 @@ export function PageShell({
           scrollBody
             ? "scrollbar-thin overflow-x-hidden overflow-y-auto overscroll-contain scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:scroll-pb-6"
             : "flex flex-col overflow-hidden",
-          inset && "px-2.5 py-2 sm:px-5 sm:py-3.5",
+          inset && "p-4 sm:p-6",
           bodyClassName,
           scrollBody &&
             (inset
-              ? "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-6"
-              : "pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-5")
+              ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"
+              : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-6")
         )}
       >
         {scrollBody ? <NotificationPermissionBanner /> : null}

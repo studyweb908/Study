@@ -231,7 +231,7 @@ function ExplainSheetSession({
 
       {/* Prompt & Answer anchor chips */}
       <div className="border-b border-[var(--panel-divider)] bg-[var(--panel-subtle)]/70 px-4 py-3 sm:px-5">
-        <p className="break-words text-xs font-medium text-foreground sm:text-[13px]">
+        <p className="break-words text-xs font-medium text-foreground sm:text-sm">
           {concept.prompt}
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
@@ -265,7 +265,7 @@ function ExplainSheetSession({
           >
             <div
               className={cn(
-                "max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed sm:text-[13px]",
+                "max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed sm:text-sm",
                 msg.role === "user"
                   ? "bg-[var(--primary)] text-[var(--primary-fg)]"
                   : "border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"

@@ -103,39 +103,39 @@ export function FeatureShowcaseSection() {
   return (
     <section
       id="features"
-      className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
+      className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-[var(--primary)]">
+            <p className="type-caption font-mono font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
               Core Capabilities
             </p>
-            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="type-display font-display mt-2 font-semibold text-foreground">
               Everything your coursework needs, connected under one roof.
             </h2>
           </div>
           <Link
             href="/features"
-            className="inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-[var(--primary)] hover:underline"
+            className="type-body inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap font-semibold text-[var(--primary)] hover:underline"
           >
             Explore all 14 modules
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        {/* Asymmetric Editorial Bento Grid */}
-        <div className="mt-8 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-12">
+        {/* Asymmetric Editorial Bento Grid on 8pt Rhythm */}
+        <div className="mt-8 grid gap-6 lg:grid-cols-12">
           {/* Marquee Feature Card with Editorial Photo */}
-          <article className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] lg:col-span-7">
-            <div className="p-5 sm:p-8">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300">
+          <article className="glass-layer-2 flex flex-col justify-between overflow-hidden rounded-3xl lg:col-span-7">
+            <div className="p-6 sm:p-8">
+              <div className="glass-layer-1 flex h-10 w-10 items-center justify-center rounded-xl text-sky-700 dark:text-sky-300">
                 <FolderKanban className="h-5 w-5" />
               </div>
-              <h3 className="mt-4 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+              <h3 className="type-title mt-4 font-semibold text-foreground">
                 Subject Workspaces
               </h3>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
+              <p className="type-body mt-2 max-w-xl text-muted">
                 Group every class into its own dedicated workspace. Upload
                 files, paste study links, generate summaries, quizzes,
                 flashcards, and mind maps — or export your entire course as a
@@ -143,7 +143,7 @@ export function FeatureShowcaseSection() {
               </p>
               <Link
                 href={user ? "/workspace" : "/signup?next=%2Fworkspace"}
-                className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                className="type-body mt-4 inline-flex min-h-10 items-center gap-2 font-semibold text-[var(--primary)] hover:underline"
               >
                 {user ? "Open Workspaces" : "Create your first workspace"}
                 <ArrowRight className="h-4 w-4" />
@@ -162,13 +162,13 @@ export function FeatureShowcaseSection() {
           </article>
 
           {/* Complementary Stacked Capabilities */}
-          <div className="grid gap-5 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+          <div className="grid gap-6 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
             {CORE_CAPABILITIES.slice(0, 2).map((item) => {
               const Icon = item.icon;
               return (
                 <article
                   key={item.id}
-                  className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-6"
+                  className="glass-layer-2 flex flex-col justify-between rounded-3xl p-6"
                 >
                   <div>
                     <div
@@ -179,10 +179,10 @@ export function FeatureShowcaseSection() {
                     >
                       <Icon className="h-5 w-5" />
                     </div>
-                    <h3 className="mt-4 text-lg font-semibold tracking-tight text-foreground">
+                    <h3 className="type-title mt-4 font-semibold text-foreground">
                       {item.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted">
+                    <p className="type-body mt-2 text-muted">
                       {item.description}
                     </p>
                   </div>
@@ -192,7 +192,7 @@ export function FeatureShowcaseSection() {
                         ? item.route
                         : `/signup?next=${encodeURIComponent(item.route)}`
                     }
-                    className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                    className="type-body mt-4 inline-flex min-h-10 items-center gap-2 font-semibold text-[var(--primary)] hover:underline"
                   >
                     {user ? `Open ${item.title}` : "Get started"}
                     <ArrowRight className="h-4 w-4" />
@@ -208,7 +208,7 @@ export function FeatureShowcaseSection() {
             return (
               <article
                 key={item.id}
-                className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 sm:p-6 lg:col-span-4"
+                className="glass-layer-2 flex flex-col justify-between rounded-3xl p-6 lg:col-span-4"
               >
                 <div>
                   <div
@@ -219,10 +219,10 @@ export function FeatureShowcaseSection() {
                   >
                     <Icon className="h-5 w-5" />
                   </div>
-                  <h3 className="mt-4 text-lg font-semibold tracking-tight text-foreground">
+                  <h3 className="type-title mt-4 font-semibold text-foreground">
                     {item.title}
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                  <p className="type-body mt-2 text-muted">
                     {item.description}
                   </p>
                 </div>
@@ -232,7 +232,7 @@ export function FeatureShowcaseSection() {
                       ? item.route
                       : `/signup?next=${encodeURIComponent(item.route)}`
                   }
-                  className="mt-4 inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                  className="type-body mt-4 inline-flex min-h-10 items-center gap-2 font-semibold text-[var(--primary)] hover:underline"
                 >
                   {user ? `Open ${item.title}` : "Try inside StudyWeb"}
                   <ArrowRight className="h-4 w-4" />
@@ -250,41 +250,41 @@ export function HomeHowItWorksSection() {
   return (
     <section
       id="how-it-works"
-      className="px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
+      className="px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-xl">
-            <p className="text-sm font-semibold text-[var(--primary)]">
+            <p className="type-caption font-mono font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
               How It Works
             </p>
-            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="type-display font-display mt-2 font-semibold text-foreground">
               From raw lecture files to exam readiness in three steps.
             </h2>
           </div>
           <Link
             href="/how-it-works"
-            className="inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-[var(--primary)] hover:underline"
+            className="type-body inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap font-semibold text-[var(--primary)] hover:underline"
           >
             Read full walkthrough
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        <ol className="mt-8 grid gap-4 sm:mt-10 sm:gap-6 md:grid-cols-3">
+        <ol className="mt-8 grid gap-6 md:grid-cols-3">
           {HOW_IT_WORKS_STEPS.map((step) => (
             <li
               key={step.number}
-              className="flex flex-col justify-between rounded-3xl border border-[var(--panel-border)] bg-[var(--surface)] p-5 sm:p-7"
+              className="glass-layer-2 flex flex-col justify-between rounded-3xl p-6"
             >
               <div>
-                <span className="font-mono text-lg font-bold tabular-nums text-[var(--primary)]">
+                <span className="type-title font-mono font-bold tabular-nums text-[var(--primary)]">
                   {step.number}
                 </span>
-                <h3 className="mt-4 text-lg font-semibold tracking-tight text-foreground">
+                <h3 className="type-title mt-4 font-semibold text-foreground">
                   {step.title}
                 </h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-muted">
+                <p className="type-body mt-2 text-muted">
                   {step.description}
                 </p>
               </div>
@@ -300,28 +300,28 @@ export function PricingAndPoliciesSection() {
   return (
     <section
       id="pricing-overview"
-      className="border-t border-[var(--panel-divider)] bg-[var(--surface)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
+      className="border-t border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
     >
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="max-w-xl">
-            <p className="text-sm font-semibold text-[var(--primary)]">
+            <p className="type-caption font-mono font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
               Student Plans
             </p>
-            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="type-display font-display mt-2 font-semibold text-foreground">
               Start free, upgrade only when you need more.
             </h2>
           </div>
           <Link
             href="/pricing"
-            className="inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-[var(--primary)] hover:underline"
+            className="type-body inline-flex min-h-10 w-fit shrink-0 items-center gap-2 whitespace-nowrap font-semibold text-[var(--primary)] hover:underline"
           >
             Compare all plans
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:mt-10 sm:gap-5 lg:grid-cols-3">
+        <div className="mt-8 grid gap-6 lg:grid-cols-3">
           {[
             {
               name: "Free Student",
@@ -354,35 +354,33 @@ export function PricingAndPoliciesSection() {
             <div
               key={tier.name}
               className={cn(
-                "flex flex-col justify-between rounded-3xl border bg-[var(--background)] p-5 sm:p-7",
-                tier.featured
-                  ? "border-[var(--primary)] ring-1 ring-[var(--primary)]/20"
-                  : "border-[var(--panel-border)]"
+                "flex flex-col justify-between rounded-3xl p-6 sm:p-8",
+                tier.featured ? "glass-layer-3" : "glass-layer-2"
               )}
             >
               <div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-lg font-semibold text-foreground">
+                  <h3 className="type-title font-semibold text-foreground">
                     {tier.name}
                   </h3>
-                  <span className="text-xs font-medium text-muted">
+                  <span className="type-caption font-medium text-muted">
                     {tier.cadence}
                   </span>
                 </div>
-                <p className="mt-3 font-mono text-3xl font-bold tabular-nums text-foreground">
+                <p className="type-display mt-4 font-mono font-bold tabular-nums text-foreground">
                   {tier.price}
                 </p>
-                <p className="mt-3 text-sm leading-relaxed text-muted">
+                <p className="type-body mt-4 text-muted">
                   {tier.desc}
                 </p>
               </div>
               <Link
                 href={tier.href}
                 className={cn(
-                  "mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors duration-150",
+                  "type-body mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl px-4 font-semibold transition-all duration-150",
                   tier.featured
-                    ? "bg-[var(--primary)] text-[var(--primary-fg)] hover:opacity-90"
-                    : "border border-[var(--panel-border)] bg-[var(--surface)] text-foreground hover:bg-[var(--panel-hover)]"
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-[0_4px_14px_-4px_var(--primary-glow),inset_0_1px_0_rgba(255,255,255,0.2)] hover:opacity-90"
+                    : "glass-layer-1 text-foreground hover:bg-[var(--panel-hover)]"
                 )}
               >
                 {tier.cta}
@@ -392,22 +390,22 @@ export function PricingAndPoliciesSection() {
           ))}
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted sm:gap-x-5">
-          <span className="inline-flex min-h-9 items-center gap-1.5 font-medium text-foreground">
-            <TrendingUp className="h-3.5 w-3.5 text-[var(--primary)]" />
+        <div className="type-caption mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-muted">
+          <span className="inline-flex min-h-10 items-center gap-2 font-medium text-foreground">
+            <TrendingUp className="h-4 w-4 text-[var(--primary)]" />
             Built for student privacy
           </span>
           <span aria-hidden="true" className="hidden sm:inline">&middot;</span>
           <Link
             href="/terms"
-            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+            className="inline-flex min-h-10 items-center hover:text-foreground hover:underline"
           >
             Terms &amp; Conditions
           </Link>
           <span aria-hidden="true" className="hidden sm:inline">&middot;</span>
           <Link
             href="/privacy"
-            className="inline-flex min-h-9 items-center hover:text-foreground hover:underline"
+            className="inline-flex min-h-10 items-center hover:text-foreground hover:underline"
           >
             Privacy Policy
           </Link>
@@ -421,42 +419,49 @@ export function FinalCtaSection() {
   const { user, loading } = useAuth();
 
   return (
-    <section className="px-4 pb-16 pt-6 sm:px-6 sm:pb-20 sm:pt-8 lg:px-8">
+    <section className="px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
       <div className="mx-auto max-w-6xl">
-        <div className="rounded-3xl border border-slate-800/80 bg-[#0f172a] px-5 py-10 text-center text-white sm:px-12 sm:py-16 dark:bg-[#141a29]">
-          <h2 className="font-display mx-auto max-w-2xl text-balance text-2xl font-semibold tracking-[-0.02em] sm:text-4xl">
-            Ready to bring your classes into one calm workspace?
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-300">
-            Create a free account to organize notes, talk to your AI Tutor, and
-            prepare for exams without juggling five separate apps.
-          </p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            {!loading && user ? (
-              <Link
-                href="/dashboard"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-slate-950 transition-opacity duration-150 hover:opacity-90 sm:w-auto"
-              >
-                Open Dashboard
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : (
-              <>
+        <div className="relative overflow-hidden rounded-3xl border border-slate-800/80 bg-[#0f172a]/95 px-6 py-12 text-center text-white shadow-[0_24px_56px_-24px_var(--primary-glow)] backdrop-blur-xl sm:px-12 sm:py-16 dark:bg-[#111827]/90">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-20 left-1/2 h-56 w-96 -translate-x-1/2 rounded-full opacity-40 blur-3xl"
+            style={{ background: "var(--orb-1)" }}
+          />
+          <div className="relative z-10">
+            <h2 className="type-display font-display mx-auto max-w-2xl font-semibold">
+              Ready to bring your classes into one calm workspace?
+            </h2>
+            <p className="type-body mx-auto mt-4 max-w-xl text-slate-300">
+              Create a free account to organize notes, talk to your AI Tutor, and
+              prepare for exams without juggling five separate apps.
+            </p>
+            <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
+              {!loading && user ? (
                 <Link
-                  href="/signup"
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-slate-950 transition-opacity duration-150 hover:opacity-90 sm:w-auto"
+                  href="/dashboard"
+                  className="type-body inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 font-semibold text-slate-950 transition-opacity duration-150 hover:opacity-90 sm:w-auto"
                 >
-                  Create Free Account
+                  Open Dashboard
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/20 bg-white/5 px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-white/12 sm:w-auto"
-                >
-                  Log in
-                </Link>
-              </>
-            )}
+              ) : (
+                <>
+                  <Link
+                    href="/signup"
+                    className="type-body inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 font-semibold text-slate-950 transition-opacity duration-150 hover:opacity-90 sm:w-auto"
+                  >
+                    Create Free Account
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="type-body inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/20 bg-white/5 px-6 font-semibold text-white transition-colors duration-150 hover:bg-white/12 sm:w-auto"
+                  >
+                    Log in
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

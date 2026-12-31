@@ -9,6 +9,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { BrandEmblem } from "@/components/ui/brand-emblem";
+import { AmbientGlassCanvas } from "@/components/layout/route-transition";
 import { PublicErrorBoundary } from "@/components/public/public-error-boundary";
 import { STUDYWEB_BRAND } from "@/lib/studyweb-catalog";
 
@@ -41,17 +42,18 @@ const AUTH_HIGHLIGHTS = [
 
 export function AuthPageShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="scrollbar-thin flex min-h-dvh w-full flex-col overflow-x-hidden bg-[var(--background)] text-foreground lg:flex-row">
-      <aside className="relative hidden w-full max-w-[440px] shrink-0 flex-col justify-between overflow-hidden border-r border-[var(--panel-border)] bg-[#141414] px-9 py-10 text-[#f4f2ee] lg:flex">
+    <div className="scrollbar-thin relative flex min-h-dvh w-full flex-col overflow-x-hidden bg-[var(--background)] text-foreground lg:flex-row">
+      <AmbientGlassCanvas />
+      <aside className="relative z-10 hidden w-full max-w-[440px] shrink-0 flex-col justify-between overflow-hidden border-r border-[var(--panel-border)] bg-[#0f172a]/92 px-8 py-10 text-[#f4f2ee] backdrop-blur-xl lg:flex">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-20 top-1/4 h-72 w-72 rounded-full opacity-25 blur-[100px]"
-          style={{ background: "var(--pastel-lavender)" }}
+          className="pointer-events-none absolute -right-20 top-1/4 h-72 w-72 rounded-full opacity-30 blur-[100px]"
+          style={{ background: "var(--orb-1)" }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-16 bottom-12 h-64 w-64 rounded-full opacity-20 blur-[100px]"
-          style={{ background: "var(--pastel-mint)" }}
+          className="pointer-events-none absolute -left-16 bottom-12 h-64 w-64 rounded-full opacity-25 blur-[100px]"
+          style={{ background: "var(--orb-2)" }}
         />
 
         <div className="relative">

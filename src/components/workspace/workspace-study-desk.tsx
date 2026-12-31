@@ -720,7 +720,7 @@ export function WorkspaceStudyDesk({
                             </Button>
                           </div>
                         </div>
-                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted sm:text-[13px]">
+                        <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted sm:text-sm">
                           {card.body}
                         </p>
                       </article>

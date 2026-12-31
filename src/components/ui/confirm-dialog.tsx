@@ -74,10 +74,10 @@ export function ConfirmDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 my-auto w-full max-w-md overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-5 shadow-2xl"
+            className="glass-layer-3 relative z-10 my-auto w-full max-w-md overflow-hidden rounded-2xl p-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-4">
                 <div
                   className={
                     destructive
@@ -90,13 +90,13 @@ export function ConfirmDialog({
                 <div className="min-w-0">
                   <h2
                     id="confirm-dialog-title"
-                    className="text-base font-semibold text-foreground"
+                    className="type-title font-semibold text-foreground"
                   >
                     {title}
                   </h2>
                   <p
                     id="confirm-dialog-description"
-                    className="mt-1.5 text-xs leading-relaxed text-muted"
+                    className="type-body mt-2 text-muted"
                   >
                     {description}
                   </p>
@@ -108,13 +108,13 @@ export function ConfirmDialog({
                 aria-label="Close dialog"
                 disabled={confirming}
                 onClick={onCancel}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-40 sm:h-9 sm:w-9"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-40 sm:h-8 sm:w-8"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
               <Button
                 type="button"
                 variant="outline"

@@ -40,20 +40,20 @@ export function TopBarActions() {
 
   return (
     <>
-      <div className="flex items-center gap-1 sm:gap-2">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="secondary"
           size="sm"
           data-testid="global-search-trigger"
-          className="h-9 w-9 shrink-0 gap-1.5 px-0 sm:h-8 sm:w-auto sm:px-2.5"
+          className="h-10 w-10 shrink-0 gap-2 px-0 sm:h-8 sm:w-auto sm:px-3"
           aria-label="Global search (Ctrl+K)"
           title="Search across all workspaces (Ctrl+K / Cmd+K)"
           onClick={() => setSearchOpen(true)}
         >
           <Search className="h-4 w-4 shrink-0" />
-          <span className="hidden text-xs font-medium text-muted sm:inline">Search</span>
-          <kbd className="hidden rounded border border-[var(--panel-border)] bg-[var(--surface-solid)] px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline-block">
+          <span className="type-caption hidden font-medium text-muted sm:inline">Search</span>
+          <kbd className="type-caption hidden rounded border border-[var(--panel-border)] bg-[var(--surface-solid)] px-1.5 py-0.5 font-mono text-muted md:inline-block">
             ⌘K
           </kbd>
         </Button>
@@ -62,7 +62,7 @@ export function TopBarActions() {
           type="button"
           variant="secondary"
           size="icon"
-          className="hidden h-9 w-9 shrink-0 min-[390px]:inline-flex sm:h-8 sm:w-8"
+          className="hidden h-10 w-10 shrink-0 min-[390px]:inline-flex sm:h-8 sm:w-8"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
           onClick={toggleTheme}

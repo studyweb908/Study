@@ -73,14 +73,14 @@ export function PublicNav() {
   }
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[var(--panel-border)] bg-[var(--background)]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-[var(--panel-divider)] bg-[var(--rail-bg)] backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           <BrandEmblem className="h-8 w-8 shrink-0" />
-          <span className="font-display text-lg font-semibold tracking-tight text-foreground">
+          <span className="type-title font-display font-semibold text-foreground">
             StudyWeb
           </span>
         </Link>
@@ -88,7 +88,7 @@ export function PublicNav() {
         <nav
           data-testid="desktop-public-nav"
           aria-label="Primary public navigation"
-          className="hidden items-center gap-7 md:flex"
+          className="hidden items-center gap-8 md:flex"
         >
           {DESKTOP_NAV_LINKS.map((item) => {
             const active =

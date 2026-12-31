@@ -10,13 +10,13 @@ type TopBarProps = {
 
 export function TopBar({ title, subtitle, action }: TopBarProps) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-3 py-0.5">
+    <div className="flex min-w-0 items-center justify-between gap-4 py-1">
       <div className="min-w-0">
-        <h1 className="truncate text-[15px] font-bold tracking-tight text-[var(--section-heading)] sm:text-lg">
+        <h1 className="type-title truncate font-bold text-[var(--section-heading)]">
           {title}
         </h1>
         {subtitle ? (
-          <p className="mt-0.5 hidden truncate text-xs text-muted sm:block">{subtitle}</p>
+          <p className="type-caption mt-0.5 hidden truncate text-muted sm:block">{subtitle}</p>
         ) : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}

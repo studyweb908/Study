@@ -23,12 +23,26 @@ export function AmbientGlassCanvas() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[var(--background)]"
     >
+      {/* Top atmospheric skylight wash + multi-corner ambient diffusion visible on all viewports */}
       <div
-        className="hidden md:block absolute inset-0 opacity-90"
+        className="absolute inset-0"
         style={{
           background:
-            "radial-gradient(620px 380px at 14% 10%, var(--orb-1), transparent 70%), radial-gradient(520px 340px at 88% 18%, var(--orb-2), transparent 68%), radial-gradient(560px 360px at 72% 86%, var(--orb-3), transparent 72%)",
+            "radial-gradient(960px 420px at 50% -8%, var(--ambient-wash), transparent 72%), radial-gradient(640px 420px at 12% 14%, var(--orb-1), transparent 70%), radial-gradient(560px 380px at 88% 20%, var(--orb-2), transparent 68%), radial-gradient(620px 420px at 70% 88%, var(--orb-3), transparent 72%)",
         }}
+      />
+      {/* Desktop slow-drifting depth blooms */}
+      <div
+        className="ambient-orb-a hidden md:block absolute -left-24 top-12 h-[380px] w-[380px] rounded-full opacity-55 blur-3xl"
+        style={{ background: "var(--orb-1)" }}
+      />
+      <div
+        className="ambient-orb-b hidden md:block absolute -right-24 top-1/4 h-[340px] w-[340px] rounded-full opacity-45 blur-3xl"
+        style={{ background: "var(--orb-2)" }}
+      />
+      <div
+        className="ambient-orb-c hidden md:block absolute bottom-8 left-1/3 h-[320px] w-[320px] rounded-full opacity-40 blur-3xl"
+        style={{ background: "var(--orb-3)" }}
       />
     </div>
   );

@@ -3,57 +3,78 @@
 
 :root,
 html[data-theme="light"] {
+  --in-oklab: ;
+  --in-oklch: ;
   color-scheme: light;
-  --background: #f8f9fc;
+  --background: #f5f7fc;
   --foreground: #0f172a;
   --muted: #475569;
-  --rail-bg: rgba(255, 255, 255, 0.84);
-  --surface: rgba(255, 255, 255, 0.82);
-  --surface-elevated: rgba(255, 255, 255, 0.94);
+  --rail-bg: rgba(255, 255, 255, 0.78);
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface-elevated: rgba(255, 255, 255, 0.9);
   --surface-solid: #ffffff;
   --border: rgba(15, 23, 42, 0.09);
   --primary: #1e40af;
   --primary-fg: #ffffff;
-  --primary-glow: rgba(30, 64, 175, 0.2);
-  --section-tint: rgba(30, 64, 175, 0.075);
-  --section-border: rgba(30, 64, 175, 0.22);
+  --primary-glow: rgba(30, 64, 175, 0.22);
+  --section-tint: rgba(30, 64, 175, 0.08);
+  --section-border: rgba(30, 64, 175, 0.24);
   --section-heading: #1e3a8a;
   --accent-blue: #2563eb;
   --accent-cyan: #0e7490;
   --danger: #dc2626;
   --success: #059669;
   --warning: #b45309;
-  --panel-border: rgba(15, 23, 42, 0.09);
-  --panel-divider: rgba(15, 23, 42, 0.07);
-  --panel-hover: rgba(30, 64, 175, 0.055);
-  --panel-subtle: rgba(15, 23, 42, 0.032);
-  --input-bg: rgba(255, 255, 255, 0.94);
+  --panel-border: rgba(15, 23, 42, 0.1);
+  --panel-divider: rgba(15, 23, 42, 0.08);
+  --panel-hover: rgba(30, 64, 175, 0.06);
+  --panel-subtle: rgba(255, 255, 255, 0.56);
+  --input-bg: rgba(255, 255, 255, 0.88);
   --input-border: rgba(15, 23, 42, 0.14);
-  --dropdown-bg: #ffffff;
-  --dropdown-border: rgba(15, 23, 42, 0.11);
+  --dropdown-bg: rgba(255, 255, 255, 0.94);
+  --dropdown-border: rgba(15, 23, 42, 0.12);
   --accent-text: #1e40af;
   --accent-text-strong: #1e3a8a;
-  --canvas-bg: #f1f4f9;
+  --canvas-bg: #eef2fa;
   --chrome-main: transparent;
 
-  --glass-outline: rgba(255, 255, 255, 0.95);
-  --glass-specular: rgba(30, 64, 175, 0.26);
-  --glass-sheen: rgba(30, 64, 175, 0.06);
-  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -18px rgba(15, 23, 42, 0.14);
-  --glass-shadow-hover: 0 4px 10px rgba(15, 23, 42, 0.06), 0 20px 40px -20px rgba(15, 23, 42, 0.18);
-  --orb-1: rgba(30, 64, 175, 0.14);
-  --orb-2: rgba(3, 105, 161, 0.12);
-  --orb-3: rgba(5, 150, 105, 0.1);
+  /* Strict 4-Size Typographic Scale */
+  --type-caption: 0.75rem;
+  --type-body: 0.875rem;
+  --type-title: 1.25rem;
+  --type-display: 1.75rem;
+
+  /* 8-Point Spatial Grid Rhythm */
+  --grid-1: 0.5rem;
+  --grid-2: 1rem;
+  --grid-3: 1.5rem;
+  --grid-4: 2rem;
+  --grid-6: 3rem;
+  --grid-8: 4rem;
+
+  /* Layered Optical Glass & Ambient Light */
+  --glass-outline: rgba(255, 255, 255, 0.96);
+  --glass-inner-rim: rgba(255, 255, 255, 0.8);
+  --glass-layer-1: rgba(255, 255, 255, 0.54);
+  --glass-specular: rgba(30, 64, 175, 0.28);
+  --glass-sheen: rgba(30, 64, 175, 0.075);
+  --glass-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -6px rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 14px 32px -16px rgba(15, 23, 42, 0.16);
+  --glass-shadow-hover: 0 6px 14px rgba(15, 23, 42, 0.08), 0 22px 44px -18px rgba(15, 23, 42, 0.2);
+  --ambient-wash: rgba(37, 99, 235, 0.11);
+  --orb-1: rgba(30, 64, 175, 0.18);
+  --orb-2: rgba(14, 116, 144, 0.15);
+  --orb-3: rgba(5, 150, 105, 0.12);
   --chart-stroke: #1e40af;
   --chart-fill-start: #1e40af;
   --chart-fill-end: #0369a1;
   --chart-bar: #1e40af;
   --chart-bar-muted: rgba(30, 64, 175, 0.14);
 
-  --bottom-bar-bg: rgba(255, 255, 255, 0.9);
+  --bottom-bar-bg: rgba(255, 255, 255, 0.86);
   --bottom-bar-border: rgba(15, 23, 42, 0.09);
-  --bottom-bar-shadow: 0 -8px 24px rgba(15, 23, 42, 0.07);
-  --sheet-bg: rgba(255, 255, 255, 0.96);
+  --bottom-bar-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+  --sheet-bg: rgba(255, 255, 255, 0.94);
   --pastel-rose: #bfdbfe;
   --pastel-rose-deep: #93c5fd;
   --pastel-peach: #fde68a;
@@ -64,58 +85,77 @@ html[data-theme="light"] {
   --pastel-mint-deep: #6ee7b7;
 }
 
+@media (min-width: 640px) {
+  :root,
+  html[data-theme="light"],
+  html[data-theme="dark"] {
+    --type-display: 2.25rem;
+  }
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
+}
+
 html[data-theme="dark"] {
   color-scheme: dark;
-  --background: #090d16;
+  --background: #080c15;
   --foreground: #f8fafc;
   --muted: #94a3b8;
-  --rail-bg: rgba(12, 17, 29, 0.86);
-  --surface: rgba(18, 25, 40, 0.74);
-  --surface-elevated: rgba(24, 33, 52, 0.86);
-  --surface-solid: #121826;
-  --border: rgba(255, 255, 255, 0.1);
+  --rail-bg: rgba(12, 18, 32, 0.82);
+  --surface: rgba(18, 26, 44, 0.68);
+  --surface-elevated: rgba(26, 36, 58, 0.84);
+  --surface-solid: #111827;
+  --border: rgba(255, 255, 255, 0.11);
   --primary: #60a5fa;
   --primary-fg: #081120;
-  --primary-glow: rgba(96, 165, 250, 0.24);
-  --section-tint: rgba(96, 165, 250, 0.13);
-  --section-border: rgba(96, 165, 250, 0.28);
+  --primary-glow: rgba(96, 165, 250, 0.28);
+  --section-tint: rgba(96, 165, 250, 0.14);
+  --section-border: rgba(96, 165, 250, 0.3);
   --section-heading: #dbeafe;
   --accent-blue: #60a5fa;
   --accent-cyan: #22d3ee;
   --danger: #f87171;
   --success: #34d399;
   --warning: #fbbf24;
-  --panel-border: rgba(255, 255, 255, 0.1);
-  --panel-divider: rgba(255, 255, 255, 0.07);
-  --panel-hover: rgba(96, 165, 250, 0.1);
-  --panel-subtle: rgba(255, 255, 255, 0.045);
-  --input-bg: rgba(14, 19, 32, 0.92);
-  --input-border: rgba(255, 255, 255, 0.14);
-  --dropdown-bg: #121826;
-  --dropdown-border: rgba(255, 255, 255, 0.12);
+  --panel-border: rgba(255, 255, 255, 0.11);
+  --panel-divider: rgba(255, 255, 255, 0.08);
+  --panel-hover: rgba(96, 165, 250, 0.11);
+  --panel-subtle: rgba(255, 255, 255, 0.05);
+  --input-bg: rgba(13, 19, 34, 0.86);
+  --input-border: rgba(255, 255, 255, 0.15);
+  --dropdown-bg: rgba(16, 23, 39, 0.94);
+  --dropdown-border: rgba(255, 255, 255, 0.13);
   --accent-text: #93c5fd;
   --accent-text-strong: #dbeafe;
-  --canvas-bg: #0c111d;
+  --canvas-bg: #0b101c;
   --chrome-main: transparent;
 
-  --glass-outline: rgba(255, 255, 255, 0.14);
-  --glass-specular: rgba(96, 165, 250, 0.34);
-  --glass-sheen: rgba(255, 255, 255, 0.06);
-  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 34px -18px rgba(0, 0, 0, 0.72);
-  --glass-shadow-hover: 0 4px 14px rgba(0, 0, 0, 0.48), 0 22px 44px -20px rgba(0, 0, 0, 0.82);
-  --orb-1: rgba(59, 130, 246, 0.2);
-  --orb-2: rgba(56, 189, 248, 0.15);
-  --orb-3: rgba(52, 211, 153, 0.13);
+  --glass-outline: rgba(255, 255, 255, 0.16);
+  --glass-inner-rim: rgba(255, 255, 255, 0.09);
+  --glass-layer-1: rgba(255, 255, 255, 0.045);
+  --glass-specular: rgba(96, 165, 250, 0.36);
+  --glass-sheen: rgba(255, 255, 255, 0.075);
+  --glass-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.36), 0 4px 12px -6px rgba(0, 0, 0, 0.55);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.44), 0 16px 36px -16px rgba(0, 0, 0, 0.76);
+  --glass-shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.52), 0 24px 48px -18px rgba(0, 0, 0, 0.86);
+  --ambient-wash: rgba(59, 130, 246, 0.16);
+  --orb-1: rgba(59, 130, 246, 0.24);
+  --orb-2: rgba(56, 189, 248, 0.18);
+  --orb-3: rgba(52, 211, 153, 0.15);
   --chart-stroke: #60a5fa;
   --chart-fill-start: #60a5fa;
   --chart-fill-end: #38bdf8;
   --chart-bar: #60a5fa;
   --chart-bar-muted: rgba(96, 165, 250, 0.18);
 
-  --bottom-bar-bg: rgba(12, 17, 29, 0.92);
-  --bottom-bar-border: rgba(255, 255, 255, 0.1);
-  --bottom-bar-shadow: 0 -10px 30px rgba(0, 0, 0, 0.48);
-  --sheet-bg: rgba(16, 22, 36, 0.96);
+  --bottom-bar-bg: rgba(12, 18, 32, 0.88);
+  --bottom-bar-border: rgba(255, 255, 255, 0.11);
+  --bottom-bar-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  --sheet-bg: rgba(15, 22, 38, 0.94);
   --pastel-rose: #93c5fd;
   --pastel-rose-deep: #60a5fa;
   --pastel-peach: #fde68a;
@@ -743,13 +783,81 @@ html[data-theme="dark"] [data-section="settings"] {
   --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-duo: var(--font-duo), "Nunito", var(--font-plus-jakarta), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* 4 Font Sizes Only: Caption (12px), Body (14px), Title (20px), Display (28–36px) */
+  --text-xs: var(--type-caption);
+  --text-xs--line-height: 1.35;
+  --text-sm: var(--type-body);
+  --text-sm--line-height: 1.5;
+  --text-base: var(--type-body);
+  --text-base--line-height: 1.5;
+  --text-lg: var(--type-title);
+  --text-lg--line-height: 1.3;
+  --text-xl: var(--type-title);
+  --text-xl--line-height: 1.3;
+  --text-2xl: var(--type-title);
+  --text-2xl--line-height: 1.25;
+  --text-3xl: var(--type-display);
+  --text-3xl--line-height: 1.15;
+  --text-4xl: var(--type-display);
+  --text-4xl--line-height: 1.12;
+  --text-5xl: var(--type-display);
+  --text-5xl--line-height: 1.1;
 }
 
-html,
+/* Semantic 4-Size Typographic Hierarchy */
+.type-display {
+  font-size: var(--type-display);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.type-title {
+  font-size: var(--type-title);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.type-body {
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+.type-caption {
+  font-size: var(--type-caption);
+  line-height: 1.35;
+}
+
+/* Normalize scattered legacy pixel font sizes into the strict 4-size scale */
+@layer utilities {
+  :is(.text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[12px\]) {
+    font-size: var(--type-caption);
+    line-height: 1.35;
+  }
+
+  :is(.text-\[13px\], .text-\[13\.5px\], .text-\[15px\], .text-\[16px\], .text-\[17px\]) {
+    font-size: var(--type-body);
+    line-height: 1.5;
+  }
+
+  :is(.text-\[28px\], .text-\[32px\], .text-\[34px\], .text-\[40px\]) {
+    font-size: var(--type-display);
+    line-height: 1.15;
+  }
+}
+
+html {
+  font-size: 16px;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: 1.5;
 }
 
 .font-display {
@@ -763,7 +871,7 @@ body {
 
 .editorial-grid-bg {
   background-image: radial-gradient(circle at 1px 1px, var(--panel-divider) 1px, transparent 0);
-  background-size: 28px 28px;
+  background-size: 32px 32px;
 }
 
 .text-muted {
@@ -781,11 +889,22 @@ body {
   opacity: 0.92;
 }
 
-/* Luminous Frosted Glassmorphism (GPU-light, specular 1px rim highlight) */
+/* Layered Optical Glass (3 Tiers + Specular Rim + Ambient Occlusion Shadow) */
+.glass-layer-1,
+.glass-inset {
+  background: var(--glass-layer-1);
+  border: 1px solid var(--panel-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-inner-rim),
+    var(--glass-shadow-sm);
+  backdrop-filter: blur(8px) saturate(130%);
+}
+
+.glass-layer-2,
 .glass-panel,
 .glass-card {
   background: linear-gradient(
-    145deg,
+    155deg var(--in-oklab),
     var(--surface-elevated) 0%,
     var(--surface) 100%
   );
@@ -793,23 +912,33 @@ body {
   box-shadow:
     inset 0 1px 0 var(--glass-outline),
     var(--glass-shadow);
-  backdrop-filter: blur(10px) saturate(135%);
-  -webkit-backdrop-filter: blur(10px) saturate(135%);
+  backdrop-filter: blur(14px) saturate(145%);
 }
 
+.glass-layer-3,
 .glass-stage {
   background: linear-gradient(
-    150deg,
+    150deg var(--in-oklab),
     var(--surface-elevated) 0%,
     var(--surface) 100%
   );
   border: 1px solid var(--section-border);
   box-shadow:
     inset 0 1px 0 var(--glass-outline),
-    0 20px 50px -24px var(--primary-glow),
+    0 24px 56px -24px var(--primary-glow),
     var(--glass-shadow);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+@media (forced-colors: active) {
+  .glass-layer-1,
+  .glass-layer-2,
+  .glass-layer-3,
+  .glass-panel,
+  .glass-card,
+  .glass-stage {
+    border-color: CanvasText;
+  }
 }
 
 .glass-interactive {
@@ -873,7 +1002,6 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.8),
     0 16px 38px -18px rgba(15, 23, 42, 0.22);
   backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
 }
 
 .glass-rail-expanded {
@@ -887,7 +1015,6 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
     18px 0 46px -16px rgba(15, 23, 42, 0.26);
   backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
 
 html[data-theme="dark"] .glass-rail {
@@ -919,7 +1046,6 @@ html[data-theme="dark"] .glass-rail-expanded {
   border-top: 1px solid var(--bottom-bar-border);
   box-shadow: var(--bottom-bar-shadow);
   backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 /* Mobile Floating Navigation Dock & Create Menu */
@@ -935,7 +1061,6 @@ html[data-theme="dark"] .glass-rail-expanded {
     0 10px 28px -8px rgba(15, 23, 42, 0.14),
     0 4px 12px -4px rgba(37, 99, 235, 0.18);
   backdrop-filter: blur(10px) saturate(125%);
-  -webkit-backdrop-filter: blur(10px) saturate(125%);
 }
 
 html[data-theme="dark"] .glass-floating-dock {
@@ -963,7 +1088,6 @@ html[data-theme="dark"] .glass-floating-dock {
     0 18px 40px -12px rgba(15, 23, 42, 0.18),
     0 6px 16px -4px rgba(37, 99, 235, 0.18);
   backdrop-filter: blur(10px) saturate(130%);
-  -webkit-backdrop-filter: blur(10px) saturate(130%);
 }
 
 html[data-theme="dark"] .glass-floating-menu {
@@ -988,7 +1112,6 @@ html[data-theme="dark"] .glass-floating-menu {
     inset 0 1px 0 var(--glass-outline),
     0 18px 42px -16px rgba(0, 0, 0, 0.24);
   backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
   border-radius: 1rem;
 }
 
@@ -1135,21 +1258,21 @@ summary {
     scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
   }
 
+  .glass-layer-1,
+  .glass-inset,
+  .glass-layer-2,
   .glass-panel,
-  .glass-card,
-  .glass-stage,
-  .glass-floating-dock,
-  .glass-floating-menu {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--surface-solid);
-    box-shadow: none;
+  .glass-card {
+    backdrop-filter: blur(10px) saturate(135%);
   }
 
+  .glass-layer-3,
+  .glass-stage,
+  .glass-floating-dock,
+  .glass-floating-menu,
   .glass-bottom-bar,
   .dropdown-panel {
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(12px) saturate(140%);
   }
 }
 

@@ -34,8 +34,8 @@ const INLINE_SIZE_CLASSES: Record<
 > = {
   sm: "h-[1.15em] min-w-[0.62em] text-sm",
   md: "h-[1.12em] min-w-[0.62em] text-xl",
-  lg: "h-[1.1em] min-w-[0.62em] text-2xl sm:text-[1.75rem]",
-  xl: "h-[1.08em] min-w-[0.62em] text-5xl",
+  lg: "h-[1.1em] min-w-[0.62em] text-xl",
+  xl: "h-[1.08em] min-w-[0.62em] type-display",
 };
 
 /**

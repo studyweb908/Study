@@ -103,15 +103,15 @@ export function TodaysPlanSection({
 
   return (
     <section aria-label="Today's plan" data-testid="todays-plan-section">
-      <GlassCard className="p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300">
-              <CalendarClock className="h-4 w-4" />
+      <GlassCard layer={2} className="p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300">
+              <CalendarClock className="h-5 w-5" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Today&apos;s Plan</h2>
-              <p className="text-xs text-muted">
+              <h2 className="type-title font-semibold text-foreground">Today&apos;s Plan</h2>
+              <p className="type-caption mt-1 text-muted">
                 {totalCount === 0
                   ? "Schedule focused blocks to structure your study day"
                   : `${doneCount} of ${totalCount} ${
@@ -121,11 +121,11 @@ export function TodaysPlanSection({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-4">
             {totalCount > 0 ? (
               <div
                 aria-label={`${doneCount} of ${totalCount} tasks completed`}
-                className="flex items-center gap-1.5 text-xs text-muted"
+                className="type-caption flex items-center gap-2 text-muted"
               >
                 <SplitFlapCounter value={doneCount} variant="flap" size="sm" />
                 <span className="font-mono tabular-nums">/ {totalCount}</span>
@@ -135,10 +135,10 @@ export function TodaysPlanSection({
             <Link
               href="/planner"
               prefetch={false}
-              className="inline-flex min-h-10 items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700 transition hover:opacity-80 sm:min-h-0 dark:text-emerald-300"
+              className="type-caption inline-flex min-h-10 items-center gap-1 whitespace-nowrap font-semibold text-emerald-700 transition hover:opacity-80 sm:min-h-0 dark:text-emerald-300"
             >
               Open planner
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
@@ -152,7 +152,7 @@ export function TodaysPlanSection({
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="mb-4 flex flex-col gap-2.5 border-b border-[var(--panel-divider)] pb-4 xl:flex-row xl:items-center xl:gap-2"
+          className="mb-4 flex flex-col gap-2 border-b border-[var(--panel-divider)] pb-4 xl:flex-row xl:items-center"
         >
           <label htmlFor="dashboard-quick-task-title" className="sr-only">
             New study task title
@@ -163,7 +163,7 @@ export function TodaysPlanSection({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Add a study session for today..."
             disabled={submitting}
-            className="min-h-11 w-full flex-1 text-base xl:h-10 xl:min-h-0 xl:text-sm"
+            className="type-body h-10 w-full flex-1"
           />
 
           <div className="grid grid-cols-2 gap-2 xl:flex xl:items-center">

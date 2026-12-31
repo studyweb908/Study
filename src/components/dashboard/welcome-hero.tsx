@@ -56,15 +56,20 @@ export function WelcomeHero({
 
   return (
     <section aria-label="Welcome back" data-testid="welcome-hero">
-      <GlassCard className="glass-stage relative overflow-hidden p-4 sm:p-8">
+      <GlassCard layer={3} className="relative overflow-hidden p-4 sm:p-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-0 h-56 w-56 rounded-full opacity-45 blur-3xl"
+          className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full opacity-55 blur-3xl"
           style={{ background: "var(--orb-1)" }}
         />
-        <div className="relative z-10 flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
-          <div className="min-w-0 max-w-2xl space-y-2.5 sm:space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-muted sm:gap-x-2.5 sm:tracking-[0.12em]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 left-1/4 h-48 w-48 rounded-full opacity-35 blur-3xl"
+          style={{ background: "var(--orb-2)" }}
+        />
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
+          <div className="min-w-0 max-w-2xl space-y-2 sm:space-y-4">
+            <div className="type-caption flex flex-wrap items-center gap-x-2 gap-y-1 font-mono font-semibold uppercase tracking-[0.1em] text-muted sm:tracking-[0.12em]">
               <span className="text-[var(--primary)]">{greeting}</span>
               <span aria-hidden="true">&middot;</span>
               <span>{formattedDate}</span>
@@ -78,21 +83,21 @@ export function WelcomeHero({
               </span>
             </div>
 
-            <h2 className="font-display text-balance break-words text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground min-[375px]:text-3xl sm:text-4xl">
+            <h2 className="type-display font-display break-words font-semibold text-foreground">
               Welcome back,{" "}
               <em className="italic text-[var(--primary)]">{firstName}</em>
             </h2>
 
-            <p className="max-w-xl break-words text-sm leading-relaxed text-muted sm:text-[15px]">
+            <p className="type-body max-w-xl break-words text-muted">
               {summaryLine}
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
             <Button
               asChild
               size="lg"
-              className="min-h-11 w-full whitespace-nowrap px-6 sm:w-auto"
+              className="w-full whitespace-nowrap sm:w-auto"
             >
               <Link href="/workspace" prefetch={false}>
                 <BookOpen className="h-4 w-4" />
@@ -105,7 +110,7 @@ export function WelcomeHero({
               asChild
               variant="outline"
               size="lg"
-              className="min-h-11 w-full whitespace-nowrap border-[var(--panel-border)] bg-[var(--background)] px-5 text-foreground hover:border-[var(--section-border)] hover:bg-[var(--panel-hover)] sm:w-auto"
+              className="w-full whitespace-nowrap border-[var(--panel-border)] text-foreground hover:border-[var(--section-border)] sm:w-auto"
             >
               <Link href="/assistant" prefetch={false}>
                 <Sparkles className="h-4 w-4 text-[var(--primary)]" />
@@ -115,10 +120,10 @@ export function WelcomeHero({
           </div>
         </div>
 
-        <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--panel-divider)] pt-4 sm:mt-6 sm:grid-cols-4 sm:gap-6 sm:pt-5">
-          <div className="min-w-0">
-            <dt className="truncate text-[11px] font-medium text-muted">Study Streak</dt>
-            <dd className="mt-1 flex items-center gap-2 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+        <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-[var(--panel-divider)] pt-6 sm:grid-cols-4 sm:gap-6">
+          <div className="glass-layer-1 min-w-0 rounded-xl p-4">
+            <dt className="type-caption truncate font-medium text-muted">Study Streak</dt>
+            <dd className="type-title mt-2 flex items-center gap-2 font-mono font-bold tabular-nums text-foreground">
               <LivingFlameEmblem
                 streakCount={currentStreak}
                 active={activeToday}
@@ -126,15 +131,15 @@ export function WelcomeHero({
               />
               <span className="flex items-baseline gap-1">
                 <SplitFlapCounter value={currentStreak} variant="inline" size="lg" />
-                <span className="text-[11px] font-medium text-muted sm:text-xs">
+                <span className="type-caption font-medium text-muted">
                   {currentStreak === 1 ? "day" : "days"}
                 </span>
               </span>
             </dd>
           </div>
-          <div className="min-w-0 border-l border-[var(--panel-divider)] pl-3 sm:pl-6">
-            <dt className="truncate text-[11px] font-medium text-muted">Focus Today</dt>
-            <dd className="mt-1 flex items-center gap-2 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+          <div className="glass-layer-1 min-w-0 rounded-xl p-4">
+            <dt className="type-caption truncate font-medium text-muted">Focus Today</dt>
+            <dd className="type-title mt-2 flex items-center gap-2 font-mono font-bold tabular-nums text-foreground">
               <FocusHourglassEmblem
                 active={focusedMinutes > 0}
                 completed={focusedMinutes >= goalMinutes}
@@ -142,28 +147,28 @@ export function WelcomeHero({
               />
               <span className="flex items-baseline gap-1">
                 <SplitFlapCounter value={focusedMinutes} variant="inline" size="lg" />
-                <span className="text-[11px] font-medium text-muted sm:text-xs">
+                <span className="type-caption font-medium text-muted">
                   / {goalMinutes}m
                 </span>
               </span>
             </dd>
           </div>
-          <div className="min-w-0 border-t border-[var(--panel-divider)] pt-2.5 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-            <dt className="truncate text-[11px] font-medium text-muted">
+          <div className="glass-layer-1 min-w-0 rounded-xl p-4">
+            <dt className="type-caption truncate font-medium text-muted">
               Done Today
             </dt>
-            <dd className="mt-1 flex items-baseline gap-1 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+            <dd className="type-title mt-2 flex items-baseline gap-1 font-mono font-bold tabular-nums text-foreground">
               <SplitFlapCounter value={doneCount} variant="inline" size="lg" />
-              <span className="text-[11px] font-medium text-muted sm:text-xs">
+              <span className="type-caption font-medium text-muted">
                 / {totalTasksCount}
               </span>
             </dd>
           </div>
-          <div className="min-w-0 border-l border-t border-[var(--panel-divider)] pl-3 pt-2.5 sm:border-t-0 sm:pl-6 sm:pt-0">
-            <dt className="truncate text-[11px] font-medium text-muted">Remaining</dt>
-            <dd className="mt-1 flex items-baseline gap-1 font-mono text-lg font-bold tabular-nums text-foreground sm:text-2xl">
+          <div className="glass-layer-1 min-w-0 rounded-xl p-4">
+            <dt className="type-caption truncate font-medium text-muted">Remaining</dt>
+            <dd className="type-title mt-2 flex items-baseline gap-1 font-mono font-bold tabular-nums text-foreground">
               <SplitFlapCounter value={pendingCount} variant="inline" size="lg" />
-              <span className="text-[11px] font-medium text-muted sm:text-xs">
+              <span className="type-caption font-medium text-muted">
                 {pendingCount === 1 ? "block" : "blocks"}
               </span>
             </dd>

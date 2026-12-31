@@ -312,7 +312,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                     aria-selected={active}
                     onClick={() => switchTab(tab.value)}
                     className={cn(
-                      "relative inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-[13px]",
+                      "relative inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
                       active
                         ? "text-[var(--primary-fg)]"
                         : "text-muted hover:text-foreground"

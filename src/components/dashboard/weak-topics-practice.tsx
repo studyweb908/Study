@@ -106,17 +106,17 @@ export function WeakTopicsPractice({
   }
 
   return (
-    <GlassCard className="p-4 sm:p-6" data-testid="dashboard-weak-topics-practice">
-      <div className="mb-4 flex flex-col gap-3 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)]/80 text-foreground">
-            <Target className="h-4.5 w-4.5" />
+    <GlassCard layer={2} className="p-4 sm:p-6" data-testid="dashboard-weak-topics-practice">
+      <div className="mb-4 flex flex-col gap-4 border-b border-[var(--panel-divider)] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="flex items-start gap-4">
+          <div className="glass-layer-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--primary)]">
+            <Target className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
+            <h2 className="type-title font-semibold text-foreground">
               One-Click Practice
             </h2>
-            <p className="mt-0.5 text-xs text-muted">
+            <p className="type-caption mt-1 text-muted">
               {topWeak.length > 0
                 ? "Targeted 5-question drills calibrated from your latest quiz scores"
                 : quizzesCompleted > 0
@@ -131,7 +131,7 @@ export function WeakTopicsPractice({
               href={`/workspace/${topWeak[0]?.workspaceId || preferredWorkspace?.id}?tab=study-desk`}
               prefetch={false}
               data-testid="dashboard-study-desk-pill"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
+              className="type-caption glass-layer-1 inline-flex min-h-10 items-center gap-2 rounded-xl px-3 py-1 font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-8"
             >
               <Columns2 className="h-3.5 w-3.5 text-[var(--primary)]" />
               Study Desk
@@ -142,10 +142,10 @@ export function WeakTopicsPractice({
             prefetch={false}
             data-testid="dashboard-due-flashcards-link"
             className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition sm:min-h-0",
+              "type-caption inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1 font-medium transition sm:min-h-8",
               dueFlashcardCount > 0
                 ? "border-[var(--primary)]/35 bg-[var(--accent-soft)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-fg)]"
-                : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
+                : "glass-layer-1 text-muted hover:bg-[var(--panel-hover)] hover:text-foreground"
             )}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -156,7 +156,7 @@ export function WeakTopicsPractice({
           <Link
             href="/progress/weak-topics"
             prefetch={false}
-            className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 py-1.5 text-xs font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0"
+            className="type-caption glass-layer-1 inline-flex min-h-10 items-center gap-1 rounded-xl px-3 py-1 font-medium text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-8"
           >
             Weak topics
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -167,34 +167,34 @@ export function WeakTopicsPractice({
       {error ? (
         <div
           role="alert"
-          className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300"
+          className="type-caption mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-amber-800 dark:text-amber-300"
         >
           {error}
         </div>
       ) : null}
 
       {topWeak.length > 0 ? (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
           {topWeak.map((item) => {
             const tone = scoreTone(item.score);
             const isLoading = launchingQuizId === item.quizId;
             return (
               <div
                 key={item.quizId}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4"
+                className="glass-layer-1 flex flex-col justify-between rounded-2xl p-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <Link
                       href={`/quizzes/${item.quizId}`}
                       prefetch={false}
-                      className="line-clamp-2 text-sm font-semibold leading-snug text-foreground underline-offset-4 hover:underline"
+                      className="type-body line-clamp-2 font-semibold text-foreground underline-offset-4 hover:underline"
                     >
                       {item.topic}
                     </Link>
                     <span
                       className={cn(
-                        "shrink-0 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+                        "type-caption shrink-0 rounded-full border px-2 py-0.5 font-mono font-semibold tabular-nums",
                         tone.badge
                       )}
                     >
@@ -202,7 +202,7 @@ export function WeakTopicsPractice({
                     </span>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                  <div className="type-caption mt-2 flex flex-wrap items-center gap-2 text-muted">
                     {item.workspaceName ? (
                       <span className="inline-flex items-center gap-1 truncate">
                         <FolderKanban className="h-3 w-3 shrink-0" />
@@ -216,7 +216,7 @@ export function WeakTopicsPractice({
                     ) : null}
                   </div>
 
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--surface-solid)]/70">
+                  <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--surface-solid)]/70">
                     <div
                       className={cn("h-full rounded-full transition-all duration-300", tone.bar)}
                       style={{ width: `${Math.max(6, item.score)}%` }}
@@ -224,7 +224,7 @@ export function WeakTopicsPractice({
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     size="sm"
@@ -267,12 +267,12 @@ export function WeakTopicsPractice({
           })}
         </div>
       ) : (
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4 lg:flex-row lg:items-center">
+        <div className="glass-layer-1 flex flex-col gap-4 rounded-xl p-4">
           <div className="flex min-w-0 items-start gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-4.5 w-4.5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-foreground">
                 {quizzesCompleted > 0
                   ? "No weak topics right now"
@@ -280,7 +280,7 @@ export function WeakTopicsPractice({
                     ? `Ready to practice "${preferredWorkspace.name}"`
                     : "Start your first adaptive study check"}
               </p>
-              <p className="mt-0.5 text-xs text-muted">
+              <p className="mt-1 text-xs text-muted">
                 {preferredWorkspace && preferredMaterialCount > 0
                   ? `${preferredMaterialCount} ${preferredMaterialCount === 1 ? "material" : "materials"} ready in ${preferredWorkspace.name} for a 5-question quick quiz.`
                   : "Upload notes or PDFs to a workspace, then generate quizzes and flashcards in one click."}
@@ -288,7 +288,7 @@ export function WeakTopicsPractice({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {preferredWorkspace && preferredMaterialCount > 0 ? (
               <Button
                 type="button"

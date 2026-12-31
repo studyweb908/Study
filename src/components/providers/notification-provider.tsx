@@ -907,7 +907,7 @@ export function NotificationPermissionBanner({
             )}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-foreground sm:text-[13px]">
+            <p className="text-xs font-semibold text-foreground sm:text-sm">
               {isDenied
                 ? "Device notifications are turned off for StudyWeb"
                 : "Allow notifications for StudyWeb"}

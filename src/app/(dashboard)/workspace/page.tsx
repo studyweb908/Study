@@ -342,7 +342,7 @@ export default function WorkspacesPage() {
             </div>
           </GlassCard>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {workspaces.map((ws) => {
               const color = getWorkspaceColor(ws.color);
               const menuOpen = openMenuId === ws.id;
@@ -354,14 +354,15 @@ export default function WorkspacesPage() {
               return (
                 <GlassCard
                   key={ws.id}
+                  layer={2}
                   interactive
                   onClick={() => router.push(`/workspace/${ws.id}`)}
                   className={cn(
-                    "group relative cursor-pointer h-full p-4 sm:p-5",
+                    "group relative cursor-pointer h-full p-4 sm:p-6",
                     menuOpen && "z-30"
                   )}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-4">
                     <div
                       className={cn(
                         "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs",
@@ -390,16 +391,16 @@ export default function WorkspacesPage() {
                   </div>
 
                   <div className="mt-4 min-w-0">
-                    <h3 className="truncate text-base font-semibold text-foreground group-hover:underline">
+                    <h3 className="type-title truncate font-semibold text-foreground group-hover:underline">
                       {ws.name}
                     </h3>
-                    <p className="mt-0.5 truncate text-xs text-muted">
+                    <p className="type-caption mt-1 truncate text-muted">
                       {ws.subject || "General study"}
                       {ws.description ? ` · ${ws.description}` : ""}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+                  <div className="type-caption mt-4 flex flex-wrap items-center gap-4 text-muted">
                     <span className="inline-flex items-center gap-1">
                       <FileText className="h-3.5 w-3.5" />
                       {(ws.counts?.notes ?? 0) + (ws.counts?.materials ?? 0)}
@@ -418,7 +419,7 @@ export default function WorkspacesPage() {
                     </span>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-3 text-[11px] text-muted">
+                  <div className="type-caption mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-4 text-muted">
                     <span>{formatRelativeTime(ws.updatedAt)}</span>
                     <span className="inline-flex items-center gap-1 font-medium text-foreground transition group-hover:translate-x-0.5">
                       Open <ArrowRight className="h-3 w-3" />

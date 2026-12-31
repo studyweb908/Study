@@ -68,9 +68,9 @@ export function MobileBottomNav() {
     <nav
       data-testid="mobile-bottom-nav"
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--panel-divider)] bg-[var(--surface-solid)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="glass-bottom-bar fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="mx-auto grid h-[54px] max-w-lg grid-cols-5 items-center gap-0.5 px-1.5">
+      <div className="mx-auto grid h-14 max-w-lg grid-cols-5 items-center gap-1 px-2">
         {items.map((item, idx) => {
           const active = isRouteActive(pathname, item.href);
           const Icon = item.icon;
@@ -83,7 +83,7 @@ export function MobileBottomNav() {
               aria-current={active ? "page" : undefined}
               data-testid={`mobile-bottom-tab-${idx}`}
               className={cn(
-                "relative flex min-h-[42px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-0.5 text-[10px] leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                "type-caption relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 leading-none tracking-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                 active
                   ? "font-semibold text-[var(--primary)]"
                   : "font-medium text-muted hover:text-foreground"
@@ -91,8 +91,8 @@ export function MobileBottomNav() {
             >
               <Icon
                 aria-hidden="true"
-                className="h-[19px] w-[19px] shrink-0"
-                strokeWidth={active ? 2.3 : 1.75}
+                className="h-5 w-5 shrink-0"
+                strokeWidth={active ? 2.25 : 1.75}
               />
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
