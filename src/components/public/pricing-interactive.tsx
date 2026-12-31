@@ -1,22 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
   FileText,
   Info,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Users,
   Zap,
 } from "lucide-react";
+import {
+  computePackMultiplier,
+  PACK_SIZE_DETENTS,
+  UpgradeUpiModal,
+} from "@/components/billing/upgrade-upi-modal";
 import { ScrollReveal } from "@/components/public/scroll-reveal";
-import { UpgradeUpiModal } from "@/components/billing/upgrade-upi-modal";
+import { DiffNumberRoll } from "@/components/ui/diff-number-roll";
+import { HapticDetentPicker } from "@/components/ui/haptic-detent-picker";
+import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/utils";
 
 type BillingCycle = "monthly" | "yearly";
+
+const FAVORITES_STORAGE_KEY = "studyweb_liked_plans";
 
 interface PricingInteractiveProps {
   proPriceOverride?: string;
@@ -67,14 +78,49 @@ export function PricingInteractive({
   billingConfigured,
 }: PricingInteractiveProps) {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  const [packSeats, setPackSeats] = useState<number>(1);
+  const [likedTiers, setLikedTiers] = useState<Record<string, boolean>>({});
 
   const [upiModalOpen, setUpiModalOpen] = useState(false);
   const [upiPlanId, setUpiPlanId] = useState<"pro" | "squad">("pro");
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setLikedTiers(parsed as Record<string, boolean>);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleTierLike = (tierId: string, next: boolean) => {
+    setLikedTiers((prev) => {
+      const updated = { ...prev, [tierId]: next };
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
+  const baseProUsd = cycle === "monthly" ? 9 : 7;
+  const baseSquadUsd = cycle === "monthly" ? 19 : 15;
+  const proAmountUsd = Math.round(baseProUsd * computePackMultiplier(packSeats, "pro"));
+  const squadAmountUsd = Math.round(
+    baseSquadUsd * computePackMultiplier(packSeats, "squad")
+  );
   const proPrice =
-    proPriceOverride || (cycle === "monthly" ? "$9" : "$7");
-  const squadPrice = cycle === "monthly" ? "$19" : "$15";
-  const periodSuffix = proPriceOverride ? "" : "/mo";
+    proPriceOverride && packSeats === 1 ? proPriceOverride : `$${proAmountUsd}`;
+  const squadPrice = `$${squadAmountUsd}`;
+  const periodSuffix = proPriceOverride && packSeats === 1 ? "" : "/mo";
+  const likedCount = Object.values(likedTiers).filter(Boolean).length;
 
   const tiers = [
     {
@@ -111,15 +157,15 @@ export function PricingInteractive({
       suffix: periodSuffix,
       note:
         cycle === "yearly" && !proPriceOverride
-          ? "Billed $84 yearly — save 22%"
-          : "Cancel anytime, student-friendly rate",
+          ? `Billed $${proAmountUsd * 12} yearly · ${packSeats} ${packSeats === 1 ? "seat" : "seats"}`
+          : `Cancel anytime · ${packSeats} ${packSeats === 1 ? "seat" : "seats"}`,
       icon: Sparkles,
       accentBar: "from-indigo-500 via-violet-500 to-sky-500",
       iconBg:
         "bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
       checkColor: "text-indigo-600 dark:text-indigo-400",
       borderClass: "border-indigo-500/40 ring-1 ring-indigo-500/25",
-      ctaLabel: "Get Started with Pro",
+      ctaLabel: "Open in Study Bag",
       ctaHref: "/signup",
       ctaClass:
         "bg-indigo-600 text-white shadow-md hover:bg-indigo-700 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400",
@@ -135,26 +181,26 @@ export function PricingInteractive({
     {
       id: "squad",
       name: "Study Squad",
-      subtitle: "Share notes, quizzes, and revision momentum with up to 5 friends.",
+      subtitle: "Share notes, quizzes, and revision momentum with your study group.",
       price: squadPrice,
       suffix: "/mo",
       note:
         cycle === "yearly"
-          ? "Billed $180 yearly — just $3/student/mo"
-          : "Covers up to 5 linked student accounts",
+          ? `Billed $${squadAmountUsd * 12} yearly · up to ${Math.max(5, packSeats)} seats`
+          : `Covers up to ${Math.max(5, packSeats)} linked student accounts`,
       icon: Users,
       accentBar: "from-rose-500 via-pink-500 to-amber-500",
       iconBg:
         "bg-rose-500/12 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
       checkColor: "text-rose-600 dark:text-rose-400",
       borderClass: "border-rose-500/25",
-      ctaLabel: "Create Squad Account",
+      ctaLabel: "Open Squad Bag",
       ctaHref: "/signup",
       ctaClass:
         "border border-rose-500/35 bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-500 dark:text-white dark:hover:bg-rose-400",
       featured: false,
       highlights: [
-        "Everything in Pro Student for up to 5 seats",
+        "Everything in Pro Student for linked seats",
         "Shared Study Groups & collaborative workspaces",
         "Group flashcard decks & revision leaderboards",
         "Coordinated exam countdown & planner milestones",
@@ -164,59 +210,68 @@ export function PricingInteractive({
   ];
 
   return (
-    <div className="space-y-16">
-      {/* Billing Toggle */}
+    <div className="space-y-12">
+      {/* Interactive Billing Tabs, Pack Size Detents & Bag Launcher */}
       <ScrollReveal>
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-sm font-semibold text-foreground">
-              Choose your billing cadence
-            </p>
-            <p className="text-xs text-muted">
-              Switch between monthly flexibility and annual student savings.
-            </p>
-          </div>
-          <div
-            role="group"
-            aria-label="Billing cycle"
-            className="grid w-full grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-elevated)] p-1 shadow-sm sm:inline-flex sm:w-auto"
-          >
-            <button
-              type="button"
-              data-testid="billing-monthly"
-              onClick={() => setCycle("monthly")}
-              className={cn(
-                "min-h-10 rounded-lg px-4 py-2 text-sm font-semibold transition",
-                cycle === "monthly"
-                  ? "bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
-                  : "text-muted hover:text-foreground"
-              )}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              data-testid="billing-yearly"
-              onClick={() => setCycle("yearly")}
-              className={cn(
-                "flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition sm:px-4",
-                cycle === "yearly"
-                  ? "bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
-                  : "text-muted hover:text-foreground"
-              )}
-            >
-              <span>Yearly</span>
-              <span
-                className={cn(
-                  "text-xs font-bold",
-                  cycle === "yearly"
-                    ? "text-emerald-200"
-                    : "text-emerald-600 dark:text-emerald-400"
-                )}
+        <div className="glass-layer-2 space-y-5 rounded-3xl p-5 sm:p-6">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Configure your study plan &amp; pack size
+              </p>
+              <p className="text-xs text-muted">
+                Switch cadence or snap pack sizes — only changed digits roll live.
+              </p>
+            </div>
+            <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end">
+              <SlidingTabs<BillingCycle>
+                layoutId="pricing-billing-pill"
+                ariaLabel="Billing cycle"
+                value={cycle}
+                onChange={setCycle}
+                items={[
+                  { value: "monthly", label: "Monthly", testId: "billing-monthly" },
+                  {
+                    value: "yearly",
+                    label: "Yearly",
+                    badge: "Save 22%",
+                    testId: "billing-yearly",
+                  },
+                ]}
+              />
+
+              <button
+                type="button"
+                data-testid="open-study-bag-button"
+                onClick={() => {
+                  setUpiPlanId(likedTiers.squad && !likedTiers.pro ? "squad" : "pro");
+                  setUpiModalOpen(true);
+                }}
+                className="glass-layer-1 inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
-                Save 22%
-              </span>
-            </button>
+                <ShoppingBag className="h-4 w-4 text-[var(--primary)]" />
+                <span>Study Bag</span>
+                {likedCount > 0 ? (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500/15 px-1.5 font-mono text-xs font-bold text-rose-600 dark:text-rose-400">
+                    {likedCount}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-[var(--panel-divider)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-medium text-muted">
+              Pack size (snap with light haptic tick):
+            </p>
+            <HapticDetentPicker
+              items={PACK_SIZE_DETENTS}
+              value={packSeats}
+              onChange={setPackSeats}
+              ariaLabel="Study pack size detents"
+              data-testid="pricing-seat-detents"
+              className="w-full sm:w-auto"
+            />
           </div>
         </div>
       </ScrollReveal>
@@ -230,7 +285,7 @@ export function PricingInteractive({
               <article
                 data-testid={`pricing-card-${tier.id}`}
                 className={cn(
-                  "glass-panel relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 sm:p-7",
+                  "glass-layer-2 relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border p-5 transition duration-200 hover:-translate-y-0.5 sm:p-7",
                   tier.borderClass
                 )}
               >
@@ -263,6 +318,14 @@ export function PricingInteractive({
                         ) : null}
                       </div>
                     </div>
+
+                    <LiquidHeartButton
+                      size="sm"
+                      liked={Boolean(likedTiers[tier.id])}
+                      onToggle={(next) => toggleTierLike(tier.id, next)}
+                      ariaLabel={`Save ${tier.name} plan`}
+                      data-testid={`pricing-heart-${tier.id}`}
+                    />
                   </div>
 
                   <div className="mt-6 flex items-baseline gap-1">
@@ -270,10 +333,7 @@ export function PricingInteractive({
                       data-testid={`pricing-amount-${tier.id}`}
                       className="text-4xl font-extrabold tracking-tight tabular-nums text-foreground"
                     >
-                      {tier.price}
-                    </span>
-                    <span className="text-sm font-medium text-muted">
-                      {tier.suffix}
+                      <DiffNumberRoll value={tier.price} suffix={tier.suffix} />
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs text-muted">{tier.note}</p>
@@ -321,7 +381,7 @@ export function PricingInteractive({
                         tier.ctaClass
                       )}
                     >
-                      {tier.ctaLabel} via UPI
+                      {tier.ctaLabel}
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   )}
@@ -480,6 +540,7 @@ export function PricingInteractive({
         onClose={() => setUpiModalOpen(false)}
         initialPlanId={upiPlanId}
         initialCycle={cycle === "yearly" ? "annual" : "monthly"}
+        initialSeats={packSeats}
       />
     </div>
   );

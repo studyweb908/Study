@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ExternalLink,
   FileText,
@@ -12,6 +13,8 @@ import {
   Maximize2,
   Tv,
 } from "lucide-react";
+import { SharedPhotoModal } from "@/components/ui/shared-photo-modal";
+import { VelocityTiltPhoto } from "@/components/ui/velocity-tilt-photo";
 import { getLocalMediaObjectUrl } from "@/lib/local-media-cache";
 import {
   classifyMaterialPreview,
@@ -244,8 +247,10 @@ export function MaterialMediaPreviewPane({
   note: MaterialPreviewInput;
   className?: string;
 }) {
+  const prefersReduced = useReducedMotion();
   const { info, effectiveSrc, markRemoteFailed } = useResolvedMediaSrc(note);
   const [iframeLoading, setIframeLoading] = useState(true);
+  const [photoExpanded, setPhotoExpanded] = useState(false);
 
   useEffect(() => {
     setIframeLoading(true);
@@ -291,28 +296,63 @@ export function MaterialMediaPreviewPane({
   }
 
   if (info.kind === "image") {
+    const layoutKey = `workspace-photo-${note.id ?? "preview"}`;
     return (
       <div className={cn("flex h-full min-h-[260px] flex-col items-center justify-center gap-3 p-4 sm:p-6", className)}>
         {effectiveSrc ? (
           <>
-            <div className="flex max-h-[62dvh] w-full items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={effectiveSrc}
-                alt={note.title || "Uploaded image"}
-                onError={() => markRemoteFailed()}
-                className="max-h-[58dvh] w-auto max-w-full rounded-xl object-contain"
-              />
+            <VelocityTiltPhoto maxDeg={13} className="w-full max-w-2xl">
+              <motion.button
+                type="button"
+                layoutId={prefersReduced ? undefined : layoutKey}
+                onClick={() => setPhotoExpanded(true)}
+                aria-label={`Inspect ${note.title || "uploaded photo"} fullscreen`}
+                className="group relative flex max-h-[62dvh] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={effectiveSrc}
+                  alt={note.title || "Uploaded image"}
+                  onError={() => markRemoteFailed()}
+                  className="max-h-[58dvh] w-auto max-w-full rounded-xl object-contain transition-transform duration-300 group-hover:scale-[1.015]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-xs"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  Tap to morph
+                </span>
+              </motion.button>
+            </VelocityTiltPhoto>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPhotoExpanded(true)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground hover:border-[var(--primary)]/50"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                Inspect with velocity tilt
+              </button>
+              <a
+                href={effectiveSrc}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground hover:border-[var(--primary)]/50"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open full image
+              </a>
             </div>
-            <a
-              href={effectiveSrc}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground hover:border-[var(--primary)]/50"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Open full image
-            </a>
+            <SharedPhotoModal
+              open={photoExpanded}
+              onClose={() => setPhotoExpanded(false)}
+              layoutId={layoutKey}
+              src={effectiveSrc}
+              alt={note.title || "Uploaded image"}
+              title={note.title || "Uploaded study image"}
+              subtitle="Drag or swipe to tilt · release to spring back"
+            />
           </>
         ) : (
           <EmptyMediaState

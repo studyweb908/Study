@@ -24,6 +24,11 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
+import {
+  QuizRowSkeletonList,
+  SkeletonHandoff,
+} from "@/components/ui/skeleton-handoff";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ProgressRing } from "@/components/charts/lazy-charts";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -99,6 +104,33 @@ export default function QuizzesPage() {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [avgScore, setAvgScore] = useState(0);
+  const [likedQuizIds, setLikedQuizIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("studyweb_liked_quizzes");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setLikedQuizIds(parsed as Record<string, boolean>);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleQuizLike = (quizId: string, next: boolean) => {
+    setLikedQuizIds((prev) => {
+      const updated = { ...prev, [quizId]: next };
+      try {
+        localStorage.setItem("studyweb_liked_quizzes", JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
 
   const load = useCallback(async () => {
     const cachedQuizzes = quizzesApi.peekList();
@@ -537,217 +569,225 @@ export default function QuizzesPage() {
                 />
               </div>
 
-              {loading ? (
-                <div className="py-8 text-center text-xs text-muted sm:text-sm">
-                  Loading quizzes…
-                </div>
-              ) : filteredQuizzes.length === 0 ? (
-                <div className="py-8 text-center">
-                  <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
-                    <ClipboardList className="h-4 w-4" />
+              <SkeletonHandoff
+                loading={loading}
+                skeleton={<QuizRowSkeletonList count={4} />}
+              >
+                {filteredQuizzes.length === 0 ? (
+                  <div className="py-8 text-center">
+                    <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+                      <ClipboardList className="h-4 w-4" />
+                    </div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {quizzes.length === 0
+                        ? "No quizzes created yet"
+                        : "No quizzes in this filter"}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      {quizzes.length === 0
+                        ? "Use New Practice Quiz to build your first run."
+                        : "Switch filter tabs to see your other quizzes."}
+                    </p>
                   </div>
-                  <p className="text-sm font-semibold text-foreground">
-                    {quizzes.length === 0
-                      ? "No quizzes created yet"
-                      : "No quizzes in this filter"}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {quizzes.length === 0
-                      ? "Use New Practice Quiz to build your first run."
-                      : "Switch filter tabs to see your other quizzes."}
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-[var(--panel-divider)]">
-                  {filteredQuizzes.map((quiz) => {
-                    const attemptStats = summarizeQuizAttempts(quiz.attempts);
-                    const hasScore = attemptStats.lastScore !== null;
-                    const diff = (quiz.difficulty as Difficulty) || "Medium";
-                    const historyOpen = Boolean(expandedHistoryIds[quiz._id]);
-                    const qCount = quiz.questions?.length || 0;
-                    return (
-                      <div
-                        key={quiz._id}
-                        data-testid={`quiz-card-${quiz._id}`}
-                        className="min-w-0 py-3 first:pt-1 last:pb-1"
-                      >
-                        <div className="flex min-w-0 flex-col gap-2.5">
-                          <div className="min-w-0 flex-1">
-                            <h3 className="truncate text-sm font-semibold text-foreground">
-                              {quiz.title}
-                            </h3>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                              <span>{diff}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono tabular-nums">
-                                {qCount} {qCount === 1 ? "question" : "questions"}
-                              </span>
-                              {hasScore ? (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono tabular-nums">
-                                    {attemptStats.attemptCount}{" "}
-                                    {attemptStats.attemptCount === 1 ? "attempt" : "attempts"}
-                                  </span>
-                                  {attemptStats.attemptCount > 1 &&
-                                  attemptStats.bestScore !== null ? (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-mono font-semibold tabular-nums text-foreground">
-                                        Best {attemptStats.bestScore}%
-                                      </span>
-                                    </>
-                                  ) : null}
-                                  <span aria-hidden="true">·</span>
-                                  <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                    {attemptStats.lastScore}%
-                                  </span>
-                                </>
-                              ) : null}
+                ) : (
+                  <div className="divide-y divide-[var(--panel-divider)]">
+                    {filteredQuizzes.map((quiz) => {
+                      const attemptStats = summarizeQuizAttempts(quiz.attempts);
+                      const hasScore = attemptStats.lastScore !== null;
+                      const diff = (quiz.difficulty as Difficulty) || "Medium";
+                      const historyOpen = Boolean(expandedHistoryIds[quiz._id]);
+                      const qCount = quiz.questions?.length || 0;
+                      return (
+                        <div
+                          key={quiz._id}
+                          data-testid={`quiz-card-${quiz._id}`}
+                          className="min-w-0 py-3 first:pt-1 last:pb-1"
+                        >
+                          <div className="flex min-w-0 flex-col gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <h3 className="truncate text-sm font-semibold text-foreground">
+                                {quiz.title}
+                              </h3>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                                <span>{diff}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono tabular-nums">
+                                  {qCount} {qCount === 1 ? "question" : "questions"}
+                                </span>
+                                {hasScore ? (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono tabular-nums">
+                                      {attemptStats.attemptCount}{" "}
+                                      {attemptStats.attemptCount === 1 ? "attempt" : "attempts"}
+                                    </span>
+                                    {attemptStats.attemptCount > 1 &&
+                                    attemptStats.bestScore !== null ? (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-mono font-semibold tabular-nums text-foreground">
+                                          Best {attemptStats.bestScore}%
+                                        </span>
+                                      </>
+                                    ) : null}
+                                    <span aria-hidden="true">·</span>
+                                    <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      {attemptStats.lastScore}%
+                                    </span>
+                                  </>
+                                ) : null}
+                              </div>
                             </div>
-                          </div>
 
-                          <div
-                            className={cn(
-                              "w-full min-w-0 shrink-0 gap-1.5 sm:flex sm:flex-wrap sm:items-center",
-                              hasScore ? "grid grid-cols-2" : "flex flex-wrap items-center"
-                            )}
-                          >
-                            {hasScore ? (
-                              <>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  data-testid={`quiz-share-button-${quiz._id}`}
-                                  onClick={() => setShareTarget(quiz)}
-                                  className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
-                                >
-                                  <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
-                                  Share
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  data-testid={`quiz-history-toggle-${quiz._id}`}
-                                  aria-expanded={historyOpen}
-                                  onClick={() =>
-                                    setExpandedHistoryIds((prev) => ({
-                                      ...prev,
-                                      [quiz._id]: !prev[quiz._id],
-                                    }))
-                                  }
-                                  className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
-                                >
-                                  <History className="h-3.5 w-3.5" />
-                                  History
-                                  <ChevronDown
-                                    className={cn(
-                                      "h-3.5 w-3.5 transition-transform duration-150",
-                                      historyOpen && "rotate-180"
-                                    )}
-                                  />
-                                </Button>
-                              </>
-                            ) : null}
                             <div
                               className={cn(
-                                "flex items-center gap-1.5",
-                                hasScore ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"
+                                "w-full min-w-0 shrink-0 gap-1.5 sm:flex sm:flex-wrap sm:items-center",
+                                hasScore ? "grid grid-cols-2" : "flex flex-wrap items-center"
                               )}
                             >
-                              <Button
-                                size="sm"
-                                className="min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
-                                asChild
-                              >
-                                <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
-                                  {hasScore ? "Retake" : "Start"}
-                                  <ArrowRight className="h-3.5 w-3.5" />
-                                </Link>
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                data-testid="delete-quiz-button"
-                                aria-label={`Delete ${quiz.title}`}
-                                title="Delete quiz"
-                                onClick={() => setDeleteTarget(quiz)}
-                                className="min-h-10 min-w-10 shrink-0 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {historyOpen && attemptStats.history.length > 0 ? (
-                          <div
-                            data-testid={`quiz-history-list-${quiz._id}`}
-                            className="mt-2.5 space-y-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/65 p-3"
-                          >
-                            <div className="flex items-center justify-between text-[11px] text-muted">
-                              <span className="font-semibold text-foreground">
-                                Past performances
-                              </span>
-                              <span className="font-mono tabular-nums">
-                                Best {attemptStats.bestScore}%
-                              </span>
-                            </div>
-                            <ul className="space-y-1.5">
-                              {attemptStats.history.map((entry) => (
-                                <li
-                                  key={`${quiz._id}-attempt-${entry.attemptNumber}`}
-                                  className="flex items-center gap-2.5 text-xs"
-                                >
-                                  <span className="w-20 shrink-0 font-mono font-medium tabular-nums text-foreground">
-                                    Run #{entry.attemptNumber}
-                                  </span>
-                                  <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
-                                    {formatAttemptDateTime(entry.takenAt) || "Recorded"}
-                                    {entry.isBest ? " · Best" : ""}
-                                    {entry.isLatest && attemptStats.history.length > 1
-                                      ? " · Latest"
-                                      : ""}
-                                  </span>
-                                  <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--panel-border)] sm:block">
-                                    <div
-                                      className={cn(
-                                        "h-full rounded-full",
-                                        entry.score >= 70
-                                          ? "bg-emerald-500"
-                                          : entry.score >= 50
-                                            ? "bg-amber-500"
-                                            : "bg-blue-500"
-                                      )}
-                                      style={{ width: `${entry.score}%` }}
-                                    />
-                                  </div>
-                                  <span
-                                    className={cn(
-                                      "w-10 shrink-0 text-right font-mono font-bold tabular-nums",
-                                      entry.score >= 70
-                                        ? "text-emerald-700 dark:text-emerald-400"
-                                        : entry.score >= 50
-                                          ? "text-amber-700 dark:text-amber-300"
-                                          : "text-foreground"
-                                    )}
+                              {hasScore ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    data-testid={`quiz-share-button-${quiz._id}`}
+                                    onClick={() => setShareTarget(quiz)}
+                                    className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
                                   >
-                                    {entry.score}%
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
+                                    <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
+                                    Share
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    data-testid={`quiz-history-toggle-${quiz._id}`}
+                                    aria-expanded={historyOpen}
+                                    onClick={() =>
+                                      setExpandedHistoryIds((prev) => ({
+                                        ...prev,
+                                        [quiz._id]: !prev[quiz._id],
+                                      }))
+                                    }
+                                    className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
+                                  >
+                                    <History className="h-3.5 w-3.5" />
+                                    History
+                                    <ChevronDown
+                                      className={cn(
+                                        "h-3.5 w-3.5 transition-transform duration-150",
+                                        historyOpen && "rotate-180"
+                                      )}
+                                    />
+                                  </Button>
+                                </>
+                              ) : null}
+                              <div
+                                className={cn(
+                                  "flex items-center gap-1.5",
+                                  hasScore ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"
+                                )}
+                              >
+                                <Button
+                                  size="sm"
+                                  className="min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
+                                  asChild
+                                >
+                                  <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
+                                    {hasScore ? "Retake" : "Start"}
+                                    <ArrowRight className="h-3.5 w-3.5" />
+                                  </Link>
+                                </Button>
+                                <LiquidHeartButton
+                                  size="sm"
+                                  liked={Boolean(likedQuizIds[quiz._id])}
+                                  onToggle={(next) => toggleQuizLike(quiz._id, next)}
+                                  ariaLabel={`Favorite ${quiz.title}`}
+                                  data-testid={`quiz-heart-${quiz._id}`}
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  data-testid="delete-quiz-button"
+                                  aria-label={`Delete ${quiz.title}`}
+                                  title="Delete quiz"
+                                  onClick={() => setDeleteTarget(quiz)}
+                                  className="min-h-10 min-w-10 shrink-0 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
                           </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+
+                          {historyOpen && attemptStats.history.length > 0 ? (
+                            <div
+                              data-testid={`quiz-history-list-${quiz._id}`}
+                              className="mt-2.5 space-y-1.5 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)]/65 p-3"
+                            >
+                              <div className="flex items-center justify-between text-[11px] text-muted">
+                                <span className="font-semibold text-foreground">
+                                  Past performances
+                                </span>
+                                <span className="font-mono tabular-nums">
+                                  Best {attemptStats.bestScore}%
+                                </span>
+                              </div>
+                              <ul className="space-y-1.5">
+                                {attemptStats.history.map((entry) => (
+                                  <li
+                                    key={`${quiz._id}-attempt-${entry.attemptNumber}`}
+                                    className="flex items-center gap-2.5 text-xs"
+                                  >
+                                    <span className="w-20 shrink-0 font-mono font-medium tabular-nums text-foreground">
+                                      Run #{entry.attemptNumber}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                                      {formatAttemptDateTime(entry.takenAt) || "Recorded"}
+                                      {entry.isBest ? " · Best" : ""}
+                                      {entry.isLatest && attemptStats.history.length > 1
+                                        ? " · Latest"
+                                        : ""}
+                                    </span>
+                                    <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--panel-border)] sm:block">
+                                      <div
+                                        className={cn(
+                                          "h-full rounded-full",
+                                          entry.score >= 70
+                                            ? "bg-emerald-500"
+                                            : entry.score >= 50
+                                              ? "bg-amber-500"
+                                              : "bg-blue-500"
+                                        )}
+                                        style={{ width: `${entry.score}%` }}
+                                      />
+                                    </div>
+                                    <span
+                                      className={cn(
+                                        "w-10 shrink-0 text-right font-mono font-bold tabular-nums",
+                                        entry.score >= 70
+                                          ? "text-emerald-700 dark:text-emerald-400"
+                                          : entry.score >= 50
+                                            ? "text-amber-700 dark:text-amber-300"
+                                            : "text-foreground"
+                                      )}
+                                    >
+                                      {entry.score}%
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </SkeletonHandoff>
             </GlassCard>
           </div>
         </div>

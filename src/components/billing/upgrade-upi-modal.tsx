@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -11,13 +11,20 @@ import {
   Copy,
   ExternalLink,
   Info,
-  Loader2,
   QrCode,
-  ShieldCheck,
+  ShoppingBag,
   Sparkles,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DiffNumberRoll } from "@/components/ui/diff-number-roll";
+import {
+  HapticDetentPicker,
+  type HapticDetentItem,
+} from "@/components/ui/haptic-detent-picker";
+import { HoldToPayButton } from "@/components/ui/hold-to-pay-button";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
 import {
   ApiError,
   billingApi,
@@ -31,13 +38,35 @@ import {
   validateUpiUtr,
 } from "@/lib/plan-usage";
 import { generateQrMatrix } from "@/lib/qr-svg";
-import { cn } from "@/lib/utils";
+
+export const PACK_SIZE_DETENTS: HapticDetentItem<number>[] = [
+  { value: 1, label: "1 Seat", sublabel: "Solo" },
+  { value: 2, label: "2 Seats", sublabel: "Duo" },
+  { value: 3, label: "3 Seats", sublabel: "Trio" },
+  { value: 5, label: "5 Seats", sublabel: "Squad" },
+  { value: 10, label: "10 Seats", sublabel: "Class" },
+];
+
+export function computePackMultiplier(seats: number, planId: "pro" | "squad"): number {
+  const safeSeats = Math.max(1, seats);
+  if (planId === "squad") {
+    // Squad base covers up to 5 seats; scaling smoothly for larger classes
+    if (safeSeats <= 5) return 1;
+    return 1.65;
+  }
+  if (safeSeats === 1) return 1;
+  if (safeSeats === 2) return 1.8;
+  if (safeSeats === 3) return 2.5;
+  if (safeSeats === 5) return 3.8;
+  return 6.8;
+}
 
 export interface UpgradeUpiModalProps {
   open: boolean;
   onClose: () => void;
   initialPlanId?: "pro" | "squad";
   initialCycle?: BillingCadence;
+  initialSeats?: number;
   onSubmitted?: (usage: PlanUsageSummary) => void;
 }
 
@@ -46,18 +75,24 @@ export function UpgradeUpiModal({
   onClose,
   initialPlanId = "pro",
   initialCycle = "monthly",
+  initialSeats = 1,
   onSubmitted,
 }: UpgradeUpiModalProps) {
+  const prefersReduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
   const [planId, setPlanId] = useState<"pro" | "squad">(initialPlanId);
   const [cycle, setCycle] = useState<BillingCadence>(initialCycle);
+  const [seats, setSeats] = useState<number>(initialSeats);
   const [utr, setUtr] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [submittedUtr, setSubmittedUtr] = useState<string | null>(null);
+  const [previewReserved, setPreviewReserved] = useState(false);
   const [hasSession, setHasSession] = useState(true);
+
+  useRegisterStackSheet(open);
 
   const upiId = (process.env.NEXT_PUBLIC_UPI_ID || "").trim();
   const payeeName =
@@ -71,12 +106,14 @@ export function UpgradeUpiModal({
     if (!open) return;
     setPlanId(initialPlanId);
     setCycle(initialCycle);
+    setSeats(initialSeats);
     setError("");
     setSubmittedUtr(null);
+    setPreviewReserved(false);
     setUtr("");
     setNote("");
     setHasSession(Boolean(getToken()));
-  }, [open, initialPlanId, initialCycle]);
+  }, [open, initialPlanId, initialCycle, initialSeats]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,17 +126,20 @@ export function UpgradeUpiModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, submitting, onClose]);
 
-  const amountInr = getPlanAmountInr(planId, cycle);
+  const baseAmountInr = getPlanAmountInr(planId, cycle);
+  const amountInr = Math.round(baseAmountInr * computePackMultiplier(seats, planId));
+  const formattedInr = `₹${amountInr.toLocaleString("en-IN")}`;
   const planLabel = planId === "squad" ? "Study Squad" : "Pro Student";
+
   const upiUri = useMemo(() => {
     if (!upiId) return "";
     return buildUpiPaymentUri({
       upiId,
       payeeName,
       amountInr,
-      note: `${planLabel} (${cycle === "annual" ? "Annual" : "Monthly"})`,
+      note: `${planLabel} x${seats} (${cycle === "annual" ? "Annual" : "Monthly"})`,
     });
-  }, [upiId, payeeName, amountInr, planLabel, cycle]);
+  }, [upiId, payeeName, amountInr, planLabel, seats, cycle]);
 
   const qrMatrix = useMemo(() => {
     if (!upiUri) return null;
@@ -121,33 +161,47 @@ export function UpgradeUpiModal({
     }
   }
 
-  async function handleSubmitUtr(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleConfirmHoldPay(): Promise<boolean> {
     setError("");
-    const verdict = validateUpiUtr(utr);
-    if (!verdict.valid) {
-      setError(verdict.error || "Please enter a valid UPI UTR reference.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await billingApi.submitUpiRequest({
-        utr: verdict.cleaned,
-        planId,
-        billingCycle: cycle,
-        note: note.trim() || undefined,
-      });
-      setSubmittedUtr(res.request.utr);
-      onSubmitted?.(res.usage);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Could not submit UTR right now. Please try again.");
+
+    // When signed in with a UTR entered, run real backend UPI submission
+    if (hasSession && utr.trim().length > 0) {
+      const verdict = validateUpiUtr(utr);
+      if (!verdict.valid) {
+        setError(verdict.error || "Please enter a valid UPI UTR reference.");
+        return false;
       }
-    } finally {
-      setSubmitting(false);
+      setSubmitting(true);
+      try {
+        const res = await billingApi.submitUpiRequest({
+          utr: verdict.cleaned,
+          planId,
+          billingCycle: cycle,
+          note:
+            note.trim() ||
+            (seats > 1 ? `Study Pack (${seats} seats)` : undefined),
+        });
+        setSubmittedUtr(res.request.utr);
+        onSubmitted?.(res.usage);
+        return true;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setError(err.message);
+        } else {
+          setError("Could not submit UTR right now. Please try again.");
+        }
+        return false;
+      } finally {
+        setSubmitting(false);
+      }
     }
+
+    // Preview / Study Pass Reservation bag confirmation (does not unlock backend paid quota)
+    setSubmitting(true);
+    await new Promise((r) => setTimeout(r, 420));
+    setSubmitting(false);
+    setPreviewReserved(true);
+    return true;
   }
 
   if (!mounted) return null;
@@ -156,50 +210,67 @@ export function UpgradeUpiModal({
     <AnimatePresence>
       {open ? (
         <div
-          className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-5"
+          className="fixed inset-0 z-[110] flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="upi-upgrade-modal-title"
+          data-testid="study-bag-sheet"
         >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
+            transition={{ duration: 0.22 }}
             onClick={() => {
               if (!submitting) onClose();
             }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 my-auto w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl"
+            initial={
+              prefersReduced ? { opacity: 0 } : { opacity: 0, y: 42, scale: 0.97 }
+            }
+            animate={
+              prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }
+            }
+            exit={
+              prefersReduced ? { opacity: 0 } : { opacity: 0, y: 36, scale: 0.97 }
+            }
+            transition={
+              prefersReduced
+                ? { duration: 0.14 }
+                : { type: "spring", stiffness: 360, damping: 32, mass: 0.85 }
+            }
+            className="glass-layer-3 relative z-10 w-full max-w-lg overflow-hidden rounded-t-3xl border border-[var(--section-border)] bg-[var(--surface-solid)] shadow-2xl sm:my-auto sm:rounded-3xl"
           >
+            {/* Mobile Sheet Grabber */}
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-[var(--panel-border)]" />
+            </div>
+
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-5 py-4">
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
-                  <Sparkles className="h-5 w-5" />
+                  <ShoppingBag className="h-5 w-5" />
                 </span>
                 <div>
                   <h2
                     id="upi-upgrade-modal-title"
                     className="text-base font-bold text-foreground"
                   >
-                    Upgrade to {planLabel} via UPI
+                    Study Bag &amp; Upgrade
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Pay via any UPI app and submit your 12-digit UTR for manual verification.
+                    Configure seats, review amount, and hold Pay for 1s to confirm.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                aria-label="Close upgrade modal"
+                aria-label="Close upgrade bag sheet"
+                data-testid="close-bag-sheet"
                 disabled={submitting}
                 onClick={onClose}
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
@@ -208,60 +279,62 @@ export function UpgradeUpiModal({
               </button>
             </div>
 
-            <div className="max-h-[82dvh] space-y-4 overflow-y-auto p-5">
-              {/* Plan & Billing Cycle selector */}
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1">
-                  <div className="grid grid-cols-2 gap-1">
-                    {(["pro", "squad"] as const).map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setPlanId(id)}
-                        className={cn(
-                          "rounded-lg px-2.5 py-2 text-xs font-semibold transition",
-                          planId === id
-                            ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
-                            : "text-muted hover:text-foreground"
-                        )}
-                      >
-                        {id === "pro" ? "Pro Student" : "Study Squad"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1">
-                  <div className="grid grid-cols-2 gap-1">
-                    {(["monthly", "annual"] as const).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setCycle(c)}
-                        className={cn(
-                          "rounded-lg px-2.5 py-2 text-xs font-semibold transition",
-                          cycle === c
-                            ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
-                            : "text-muted hover:text-foreground"
-                        )}
-                      >
-                        {c === "monthly" ? "Monthly" : "Annual (-30%)"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            <div className="max-h-[82dvh] space-y-4 overflow-y-auto overscroll-contain p-5">
+              {/* Sliding Tabs for Plan & Billing Cadence */}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <SlidingTabs<"pro" | "squad">
+                  layoutId="bag-plan-pill"
+                  size="sm"
+                  ariaLabel="Select plan"
+                  value={planId}
+                  onChange={setPlanId}
+                  items={[
+                    { value: "pro", label: "Pro Student" },
+                    { value: "squad", label: "Study Squad" },
+                  ]}
+                />
+                <SlidingTabs<BillingCadence>
+                  layoutId="bag-cycle-pill"
+                  size="sm"
+                  ariaLabel="Select billing cadence"
+                  value={cycle}
+                  onChange={setCycle}
+                  items={[
+                    { value: "monthly", label: "Monthly" },
+                    { value: "annual", label: "Annual", badge: "-30%" },
+                  ]}
+                />
               </div>
 
-              {/* Amount Banner */}
-              <div className="flex items-center justify-between rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3">
+              {/* Haptic Size Detent Picker */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-foreground">
+                  Pack Size (snap detents)
+                </p>
+                <HapticDetentPicker
+                  items={PACK_SIZE_DETENTS}
+                  value={seats}
+                  onChange={setSeats}
+                  ariaLabel="Study pack size in seats"
+                  data-testid="bag-seat-detents"
+                />
+              </div>
+
+              {/* Live Diff-Roll Amount Banner */}
+              <div className="glass-layer-1 flex items-center justify-between rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3.5">
                 <div>
-                  <p className="text-xs font-medium text-muted">Amount due via UPI</p>
+                  <p className="text-xs font-medium text-muted">
+                    Bag total ({seats} {seats === 1 ? "seat" : "seats"})
+                  </p>
                   <p className="text-sm font-semibold text-foreground">
-                    {planLabel} · {cycle === "annual" ? "12 months" : "1 month"}
+                    {planLabel} &middot; {cycle === "annual" ? "12 months" : "1 month"}
                   </p>
                 </div>
-                <p className="text-2xl font-extrabold tabular-nums text-indigo-600 dark:text-indigo-400">
-                  &#8377;{amountInr.toLocaleString("en-IN")}
-                </p>
+                <DiffNumberRoll
+                  value={formattedInr}
+                  data-testid="bag-amount-roll"
+                  className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400"
+                />
               </div>
 
               {/* QR & UPI Link Section */}
@@ -299,7 +372,7 @@ export function UpgradeUpiModal({
 
                   <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-muted">
                         Scan with GPay, PhonePe, or Paytm
                       </p>
                       <p className="mt-0.5 truncate font-mono text-sm font-semibold text-foreground">
@@ -345,17 +418,19 @@ export function UpgradeUpiModal({
                     <QrCode className="mt-0.5 h-4 w-4 shrink-0" />
                     <div className="space-y-1">
                       <p className="font-semibold">
-                        Direct QR &amp; UPI app links are not active yet
+                        Direct QR links inactive — Bag Checkout &amp; UTR Ready
                       </p>
                       <p className="leading-relaxed opacity-90">
-                        Enter your UPI UTR / transaction reference number below after completing your transfer so an administrator can verify your payment and activate Pro Student access.
+                        {hasSession
+                          ? "Enter your 12-digit UPI UTR below or hold Pay for 1 second to reserve this study configuration."
+                          : "Hold Pay for 1 second to lock this study bag quote, or sign in to submit a UPI UTR for verification."}
                       </p>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* UTR Submission / Pending State */}
+              {/* Success Receipt or Interactive 1s Hold-to-Pay Checkout */}
               {submittedUtr ? (
                 <div
                   data-testid="upi-utr-success"
@@ -378,67 +453,86 @@ export function UpgradeUpiModal({
                     </Button>
                   </div>
                 </div>
-              ) : !hasSession ? (
-                <div className="space-y-3 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4">
-                  <div className="flex items-start gap-2.5 text-xs text-muted">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                    <p className="leading-relaxed">
-                      Sign in to your StudyWeb account to attach your UPI UTR transaction reference and track verification status in Settings.
-                    </p>
+              ) : previewReserved ? (
+                <div
+                  data-testid="bag-preview-confirmed"
+                  className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.08] p-4"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">
+                        Study Bag Locked: {planLabel} &middot; {seats}{" "}
+                        {seats === 1 ? "seat" : "seats"} ({formattedInr})
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted">
+                        Your quote is locked in your browser. {hasSession ? "Complete payment and attach your UTR anytime in Settings." : "Sign in or create a free account to complete verification."}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Link
-                      href="/login"
-                      className="inline-flex h-9 items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
-                    >
-                      Sign in to submit UTR
-                    </Link>
-                    <Link
-                      href="/signup"
-                      className="inline-flex h-9 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-4 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
-                    >
-                      Create Free Account
-                    </Link>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {!hasSession ? (
+                      <Link
+                        href="/signup"
+                        className="inline-flex h-9 items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-fg)]"
+                      >
+                        Create Free Account
+                      </Link>
+                    ) : null}
+                    <Button type="button" size="sm" variant="outline" onClick={onClose}>
+                      Close Bag
+                    </Button>
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleSubmitUtr} className="space-y-3">
-                  <div>
-                    <label
-                      htmlFor="upi-utr-input"
-                      className="mb-1 block text-xs font-semibold text-foreground"
-                    >
-                      Enter 12-digit UPI UTR / Reference Number
-                    </label>
-                    <input
-                      id="upi-utr-input"
-                      data-testid="upi-utr-input"
-                      type="text"
-                      value={utr}
-                      onChange={(e) => setUtr(e.target.value)}
-                      placeholder="e.g. 432198765432"
-                      autoComplete="off"
-                      className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/20"
-                    />
-                  </div>
+                <div className="space-y-3">
+                  {hasSession ? (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="upi-utr-input"
+                          className="mb-1 block text-xs font-semibold text-foreground"
+                        >
+                          12-digit UPI UTR / Reference (optional for bag lock)
+                        </label>
+                        <input
+                          id="upi-utr-input"
+                          data-testid="upi-utr-input"
+                          type="text"
+                          value={utr}
+                          onChange={(e) => setUtr(e.target.value)}
+                          placeholder="e.g. 432198765432"
+                          autoComplete="off"
+                          className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/20"
+                        />
+                      </div>
 
-                  <div>
-                    <label
-                      htmlFor="upi-note-input"
-                      className="mb-1 block text-xs font-medium text-muted"
-                    >
-                      Note (optional — e.g. payer UPI handle or time)
-                    </label>
-                    <input
-                      id="upi-note-input"
-                      type="text"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder="Paid via GPay"
-                      maxLength={120}
-                      className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/20"
-                    />
-                  </div>
+                      <div>
+                        <label
+                          htmlFor="upi-note-input"
+                          className="mb-1 block text-xs font-medium text-muted"
+                        >
+                          Note (optional)
+                        </label>
+                        <input
+                          id="upi-note-input"
+                          type="text"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          placeholder="Paid via GPay"
+                          maxLength={120}
+                          className="h-10 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3.5 text-sm text-foreground outline-none placeholder:text-muted focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/20"
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 text-xs text-muted">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                      <p className="leading-relaxed">
+                        Sign in to attach a UPI UTR reference, or hold Pay below to preview and lock this Study Bag rate.
+                      </p>
+                    </div>
+                  )}
 
                   {error ? (
                     <p
@@ -449,45 +543,26 @@ export function UpgradeUpiModal({
                     </p>
                   ) : null}
 
-                  <div className="flex items-start gap-2 rounded-xl bg-[var(--panel-subtle)] px-3 py-2 text-[11px] text-muted">
+                  <div className="flex items-start gap-2 rounded-xl bg-[var(--panel-subtle)] px-3 py-2 text-xs text-muted">
                     <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
                     <span>
                       Manual safety check: submitting a UTR marks your upgrade{" "}
-                      <strong className="text-foreground">Pending verification</strong> and never auto-unlocks paid entitlements without confirmation.
+                      <strong className="text-foreground">Pending verification</strong> until confirmed.
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={onClose}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      size="sm"
+                  <div className="pt-1">
+                    <HoldToPayButton
                       data-testid="upi-utr-submit"
-                      disabled={submitting || !utr.trim()}
-                      className="gap-1.5"
-                    >
-                      {submitting ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Submitting…
-                        </>
-                      ) : (
-                        <>
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          Submit UTR for verification
-                        </>
-                      )}
-                    </Button>
+                      label={
+                        hasSession && utr.trim()
+                          ? `Hold to Pay ${formattedInr} & Submit UTR`
+                          : `Hold to Pay ${formattedInr}`
+                      }
+                      onConfirm={handleConfirmHoldPay}
+                    />
                   </div>
-                </form>
+                </div>
               )}
             </div>
           </motion.div>

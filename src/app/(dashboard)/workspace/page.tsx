@@ -26,7 +26,12 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
 import { PortalPopover } from "@/components/ui/portal-popover";
+import {
+  SkeletonHandoff,
+  WorkspaceCardSkeletonGrid,
+} from "@/components/ui/skeleton-handoff";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
@@ -56,6 +61,31 @@ export default function WorkspacesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("studyweb_liked_workspaces");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") setLikedIds(parsed as Record<string, boolean>);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleWorkspaceLike = (wsId: string, next: boolean) => {
+    setLikedIds((prev) => {
+      const updated = { ...prev, [wsId]: next };
+      try {
+        localStorage.setItem("studyweb_liked_workspaces", JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
 
   const [search, setSearch] = useState("");
   const [archiveFilter, setArchiveFilter] = useState<ArchiveFilter>("active");
@@ -309,127 +339,139 @@ export default function WorkspacesPage() {
           </div>
         </GlassCard>
 
-        {/* Workspace Cards Grid */}
-        {loading ? (
-          <div className="py-16 text-center text-sm text-muted">Loading workspaces…</div>
-        ) : workspaces.length === 0 ? (
-          <GlassCard className="py-16 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
-              <FolderKanban className="h-6 w-6" />
-            </div>
-            <h2 className="mt-4 text-base font-semibold text-foreground">
-              {archiveFilter === "archived"
-                ? "No archived workspaces"
-                : "No workspaces yet"}
-            </h2>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
-              {archiveFilter === "archived"
-                ? "Archived courses appear here when you move finished subjects out of your active list."
-                : "Create your first workspace or import a .zip backup to start uploading files and analyzing links."}
-            </p>
-            <div className="mt-5 flex justify-center gap-2">
-              <Button
-                type="button"
-                onClick={() => {
-                  setModalMode("create");
-                  setEditingWorkspace(null);
-                  setModalOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Create Workspace
-              </Button>
-            </div>
-          </GlassCard>
-        ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {workspaces.map((ws) => {
-              const color = getWorkspaceColor(ws.color);
-              const menuOpen = openMenuId === ws.id;
-              const totalItems =
-                (ws.counts?.notes ?? 0) +
-                (ws.counts?.materials ?? 0) +
-                (ws.counts?.quizzes ?? 0) +
-                (ws.counts?.flashcards ?? 0);
-              return (
-                <GlassCard
-                  key={ws.id}
-                  layer={2}
-                  interactive
-                  onClick={() => router.push(`/workspace/${ws.id}`)}
-                  className={cn(
-                    "group relative cursor-pointer h-full p-4 sm:p-6",
-                    menuOpen && "z-30"
-                  )}
+        {/* Workspace Cards Grid with 200ms Exact-Shape Skeleton Handoff */}
+        <SkeletonHandoff
+          loading={loading}
+          skeleton={<WorkspaceCardSkeletonGrid count={4} />}
+        >
+          {workspaces.length === 0 ? (
+            <GlassCard className="py-16 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+                <FolderKanban className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 text-base font-semibold text-foreground">
+                {archiveFilter === "archived"
+                  ? "No archived workspaces"
+                  : "No workspaces yet"}
+              </h2>
+              <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
+                {archiveFilter === "archived"
+                  ? "Archived courses appear here when you move finished subjects out of your active list."
+                  : "Create your first workspace or import a .zip backup to start uploading files and analyzing links."}
+              </p>
+              <div className="mt-5 flex justify-center gap-2">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setModalMode("create");
+                    setEditingWorkspace(null);
+                    setModalOpen(true);
+                  }}
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div
-                      className={cn(
-                        "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs",
-                        color.bandClass
-                      )}
-                    >
-                      <WorkspaceIconGlyph icon={ws.icon} className="h-5 w-5" />
-                    </div>
-
-                    <div className="relative" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        aria-label={`Workspace actions for ${ws.name}`}
-                        aria-expanded={menuOpen}
-                        aria-haspopup="menu"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          menuAnchorRef.current = e.currentTarget;
-                          setOpenMenuId(menuOpen ? null : ws.id);
-                        }}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
+                  <Plus className="h-4 w-4" />
+                  Create Workspace
+                </Button>
+              </div>
+            </GlassCard>
+          ) : (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {workspaces.map((ws) => {
+                const color = getWorkspaceColor(ws.color);
+                const menuOpen = openMenuId === ws.id;
+                const totalItems =
+                  (ws.counts?.notes ?? 0) +
+                  (ws.counts?.materials ?? 0) +
+                  (ws.counts?.quizzes ?? 0) +
+                  (ws.counts?.flashcards ?? 0);
+                return (
+                  <GlassCard
+                    key={ws.id}
+                    layer={2}
+                    interactive
+                    onClick={() => router.push(`/workspace/${ws.id}`)}
+                    className={cn(
+                      "group relative cursor-pointer h-full p-4 sm:p-6",
+                      menuOpen && "z-30"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div
+                        className={cn(
+                          "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-xs",
+                          color.bandClass
+                        )}
                       >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
+                        <WorkspaceIconGlyph icon={ws.icon} className="h-5 w-5" />
+                      </div>
+
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <LiquidHeartButton
+                          size="sm"
+                          liked={Boolean(likedIds[ws.id])}
+                          onToggle={(next) => toggleWorkspaceLike(ws.id, next)}
+                          ariaLabel={`Favorite ${ws.name}`}
+                          data-testid={`workspace-heart-${ws.id}`}
+                        />
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-label={`Workspace actions for ${ws.name}`}
+                            aria-expanded={menuOpen}
+                            aria-haspopup="menu"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              menuAnchorRef.current = e.currentTarget;
+                              setOpenMenuId(menuOpen ? null : ws.id);
+                            }}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-4 min-w-0">
-                    <h3 className="type-title truncate font-semibold text-foreground group-hover:underline">
-                      {ws.name}
-                    </h3>
-                    <p className="type-caption mt-1 truncate text-muted">
-                      {ws.subject || "General study"}
-                      {ws.description ? ` · ${ws.description}` : ""}
-                    </p>
-                  </div>
+                    <div className="mt-4 min-w-0">
+                      <h3 className="type-title truncate font-semibold text-foreground group-hover:underline">
+                        {ws.name}
+                      </h3>
+                      <p className="type-caption mt-1 truncate text-muted">
+                        {ws.subject || "General study"}
+                        {ws.description ? ` · ${ws.description}` : ""}
+                      </p>
+                    </div>
 
-                  <div className="type-caption mt-4 flex flex-wrap items-center gap-4 text-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <FileText className="h-3.5 w-3.5" />
-                      {(ws.counts?.notes ?? 0) + (ws.counts?.materials ?? 0)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <ClipboardList className="h-3.5 w-3.5" />
-                      {ws.counts.quizzes}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Layers className="h-3.5 w-3.5" />
-                      {ws.counts.flashcards}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {totalItems}
-                    </span>
-                  </div>
+                    <div className="type-caption mt-4 flex flex-wrap items-center gap-4 text-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <FileText className="h-3.5 w-3.5" />
+                        {(ws.counts?.notes ?? 0) + (ws.counts?.materials ?? 0)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <ClipboardList className="h-3.5 w-3.5" />
+                        {ws.counts.quizzes}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Layers className="h-3.5 w-3.5" />
+                        {ws.counts.flashcards}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {totalItems}
+                      </span>
+                    </div>
 
-                  <div className="type-caption mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-4 text-muted">
-                    <span>{formatRelativeTime(ws.updatedAt)}</span>
-                    <span className="inline-flex items-center gap-1 font-medium text-foreground transition group-hover:translate-x-0.5">
-                      Open <ArrowRight className="h-3 w-3" />
-                    </span>
-                  </div>
-                </GlassCard>
-              );
-            })}
-          </div>
-        )}
+                    <div className="type-caption mt-4 flex items-center justify-between border-t border-[var(--panel-divider)] pt-4 text-muted">
+                      <span>{formatRelativeTime(ws.updatedAt)}</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-foreground transition group-hover:translate-x-0.5">
+                        Open <ArrowRight className="h-3 w-3" />
+                      </span>
+                    </div>
+                  </GlassCard>
+                );
+              })}
+            </div>
+          )}
+        </SkeletonHandoff>
       </div>
 
       {(() => {

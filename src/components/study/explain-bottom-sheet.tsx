@@ -19,6 +19,7 @@ import {
 } from "@/lib/study-engagement";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
 import { cn } from "@/lib/utils";
 
 type TutorMessage = {
@@ -380,6 +381,8 @@ export function ExplainBottomSheet({
 }: ExplainBottomSheetProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
+
+  useRegisterStackSheet(Boolean(open && concept));
 
   useEffect(() => {
     const dialog = dialogRef.current;

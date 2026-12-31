@@ -321,8 +321,8 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                     {active ? (
                       <motion.span
                         layoutId="workspace-tab-pill"
-                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-xs"
+                        transition={{ type: "spring", visualDuration: 0.3, bounce: 0.18 }}
+                        className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-[0_4px_14px_-4px_var(--primary-glow),inset_0_1px_0_rgba(255,255,255,0.28)]"
                       />
                     ) : null}
                     <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />

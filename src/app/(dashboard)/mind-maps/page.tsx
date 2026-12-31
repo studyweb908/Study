@@ -20,6 +20,10 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { PortalPopover } from "@/components/ui/portal-popover";
+import {
+  SkeletonHandoff,
+  WorkspaceCardSkeletonGrid,
+} from "@/components/ui/skeleton-handoff";
 import { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 import { aiApi, mindMapsApi, workspacesApi, type MindMapRecord } from "@/lib/api";
 import type { WorkspaceCardSummary } from "@/lib/workspace-types";
@@ -387,60 +391,65 @@ export default function MindMapsPage() {
           </div>
         ) : null}
 
-        {maps.length === 0 ? (
-          <GlassCard className="p-7 text-center sm:p-10">
-            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
-              <GitBranch className="h-5 w-5" />
-            </div>
-            <p className="text-sm font-medium text-foreground">No mind maps yet</p>
-            <p className="mt-1 text-xs text-muted">
-              Choose a workspace above and create your first interactive concept tree.
-            </p>
-          </GlassCard>
-        ) : filteredMaps.length === 0 ? (
-          <GlassCard className="p-8 text-center">
-            <p className="text-sm text-muted">No mind maps match your search.</p>
-          </GlassCard>
-        ) : (
-          <>
-            <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {pageMaps.map((map) => (
-                <MindMapListCard
-                  key={map._id}
-                  map={map}
-                  onDelete={(m) => void removeMap(m)}
-                  deleting={deletingId === map._id}
-                />
-              ))}
-            </div>
-
-            {filteredMaps.length > PAGE_SIZE ? (
-              <div className="flex items-center justify-end gap-2">
-                <span className="mr-1 font-mono text-xs tabular-nums text-muted">
-                  Page {page} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Previous page"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next page"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+        <SkeletonHandoff
+          loading={loading}
+          skeleton={<WorkspaceCardSkeletonGrid count={4} />}
+        >
+          {maps.length === 0 ? (
+            <GlassCard className="p-7 text-center sm:p-10">
+              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+                <GitBranch className="h-5 w-5" />
               </div>
-            ) : null}
-          </>
-        )}
+              <p className="text-sm font-medium text-foreground">No mind maps yet</p>
+              <p className="mt-1 text-xs text-muted">
+                Choose a workspace above and create your first interactive concept tree.
+              </p>
+            </GlassCard>
+          ) : filteredMaps.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm text-muted">No mind maps match your search.</p>
+            </GlassCard>
+          ) : (
+            <>
+              <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {pageMaps.map((map) => (
+                  <MindMapListCard
+                    key={map._id}
+                    map={map}
+                    onDelete={(m) => void removeMap(m)}
+                    deleting={deletingId === map._id}
+                  />
+                ))}
+              </div>
+
+              {filteredMaps.length > PAGE_SIZE ? (
+                <div className="flex items-center justify-end gap-2">
+                  <span className="mr-1 font-mono text-xs tabular-nums text-muted">
+                    Page {page} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Previous page"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next page"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </SkeletonHandoff>
       </div>
     </PageShell>
   );

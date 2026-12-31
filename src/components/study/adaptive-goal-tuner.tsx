@@ -12,6 +12,7 @@ import {
   normalizeDailyStudyGoalMinutes,
 } from "@/lib/dashboard-calendar";
 import { getAdaptiveGoalZone } from "@/lib/study-engagement";
+import { triggerLightHaptic } from "@/lib/phase1-motion";
 import { primeStreakAudio } from "@/lib/streak-sound";
 import { cn } from "@/lib/utils";
 
@@ -140,7 +141,11 @@ export function AdaptiveGoalTuner({
           aria-valuetext={`${sliderMinutes} minutes per day, ${zone.label}`}
           disabled={saving}
           onChange={(e) => {
-            setEditedMinutes(Number(e.target.value));
+            const nextVal = Number(e.target.value);
+            if (nextVal !== sliderMinutes && nextVal % 5 === 0) {
+              triggerLightHaptic(5);
+            }
+            setEditedMinutes(nextVal);
             setFeedback("");
           }}
           style={
@@ -168,7 +173,10 @@ export function AdaptiveGoalTuner({
                 key={mins}
                 type="button"
                 disabled={saving}
-                onClick={() => void commitMinutes(mins)}
+                onClick={() => {
+                  triggerLightHaptic(9);
+                  void commitMinutes(mins);
+                }}
                 className={cn(
                   "min-h-7 rounded-lg border px-2 font-mono text-[11px] font-semibold tabular-nums transition",
                   sliderMinutes === mins

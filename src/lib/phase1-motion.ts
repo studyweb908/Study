@@ -151,3 +151,143 @@ export function computeFlameVitality(
     durationSec: 2.9,
   };
 }
+
+export type DiffRollToken = {
+  char: string;
+  isDigit: boolean;
+  changed: boolean;
+  slotKey: string;
+  direction: 1 | -1;
+};
+
+/**
+ * Splits two formatted strings or numbers (e.g. "$19" -> "$15", "₹299" -> "₹2,499")
+ * aligning character places from right to left so ONLY digits that actually changed
+ * trigger a roll transition while unchanged digits and currency markers hold steady.
+ */
+export function computeDiffRollTokens(
+  previous: string | number,
+  next: string | number
+): DiffRollToken[] {
+  const prevStr = String(previous);
+  const nextStr = String(next);
+  const prevNumeric = Number(prevStr.replace(/[^0-9.-]/g, ""));
+  const nextNumeric = Number(nextStr.replace(/[^0-9.-]/g, ""));
+  const direction: 1 | -1 =
+    Number.isFinite(prevNumeric) && Number.isFinite(nextNumeric) && nextNumeric < prevNumeric
+      ? -1
+      : 1;
+
+  const len = nextStr.length;
+  return nextStr.split("").map((char, idx) => {
+    const fromRight = len - 1 - idx;
+    const prevIdx = prevStr.length - 1 - fromRight;
+    const prevChar = prevIdx >= 0 ? prevStr[prevIdx] : undefined;
+    const isDigit = char >= "0" && char <= "9";
+    const changed = prevChar !== char;
+    return {
+      char,
+      isDigit,
+      changed: isDigit ? changed : false,
+      slotKey: `pos-${fromRight}`,
+      direction,
+    };
+  });
+}
+
+export type VelocityTiltSample = {
+  rotateX: number;
+  rotateY: number;
+  glareX: number;
+  glareY: number;
+};
+
+/**
+ * Maps instantaneous pointer/finger velocity (px/sec) into 3D perspective tilt angles
+ * and specular highlight coordinates, clamped safely to avoid jarring flips.
+ */
+export function clampVelocityTilt(
+  vxPxPerSec: number,
+  vyPxPerSec: number,
+  maxDeg = 14
+): VelocityTiltSample {
+  const limit = Math.max(2, maxDeg);
+  const rotateY = clamp(vxPxPerSec / 110, -limit, limit) || 0;
+  const rotateX = clamp(-vyPxPerSec / 110, -limit, limit) || 0;
+  const glareX = clamp(50 + (rotateY / limit) * 28, 16, 84);
+  const glareY = clamp(50 - (rotateX / limit) * 28, 16, 84);
+  return { rotateX, rotateY, glareX, glareY };
+}
+
+export function findClosestDetentIndex(
+  scrollLeft: number,
+  clientWidth: number,
+  itemCenters: number[]
+): number {
+  if (itemCenters.length === 0) return 0;
+  const containerCenter = scrollLeft + clientWidth / 2;
+  let bestIndex = 0;
+  let minDistance = Infinity;
+  for (let i = 0; i < itemCenters.length; i += 1) {
+    const d = Math.abs(containerCenter - itemCenters[i]);
+    if (d < minDistance) {
+      minDistance = d;
+      bestIndex = i;
+    }
+  }
+  return bestIndex;
+}
+
+let sharedHapticAudioCtx: AudioContext | null = null;
+
+/**
+ * Fires a gentle mobile vibration pulse + subtle tactile tick (Web Audio) when
+ * user interaction triggers a detent snap or haptic checkpoint.
+ */
+export function triggerLightHaptic(durationMs = 8): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+  } catch {
+    // ignore media query errors
+  }
+
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    // ignore vibration permission blocks
+  }
+
+  try {
+    const AudioCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtor) return;
+    if (!sharedHapticAudioCtx) {
+      sharedHapticAudioCtx = new AudioCtor();
+    }
+    if (sharedHapticAudioCtx.state === "suspended") {
+      void sharedHapticAudioCtx.resume().catch(() => {});
+    }
+    const now = sharedHapticAudioCtx.currentTime;
+    const osc = sharedHapticAudioCtx.createOscillator();
+    const gain = sharedHapticAudioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(70, now + 0.018);
+    gain.gain.setValueAtTime(0.022, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
+    osc.connect(gain);
+    gain.connect(sharedHapticAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.024);
+  } catch {
+    // audio optional
+  }
+}
+

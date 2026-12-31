@@ -25,6 +25,10 @@ import { NotificationProvider } from "@/components/providers/notification-provid
 import { FocusTimerProvider } from "@/components/providers/focus-timer-provider";
 import { StudyTimeProvider } from "@/components/providers/study-time-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import {
+  StackRecedeProvider,
+  StackRecedeSurface,
+} from "@/components/ui/stack-recede-provider";
 
 const OnboardingModal = dynamic(
   () => import("@/components/auth/onboarding-modal").then((m) => m.OnboardingModal),
@@ -99,53 +103,57 @@ export function DashboardChrome({ children }: { children: React.ReactNode }) {
             <StudyTimeProvider>
               <FocusTimerProvider>
                 <WorkspaceUploadProvider>
-              <PageHeaderProvider>
-                <div
-                  data-section={sectionId}
-                  data-testid="dashboard-chrome"
-                  className="relative flex h-dvh max-h-dvh w-full overflow-hidden bg-[var(--background)]"
-                >
-                  <AmbientGlassCanvas />
-                  <Sidebar />
-                  <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
-                    <DashboardTopBar onOpenMobileSidebar={handleOpenMobileSidebar} />
-                    <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                      <RouteSlideViewport>{children}</RouteSlideViewport>
-                    </main>
-                  </div>
-                  <MobileBottomNav />
-                  <MobileSidebar
-                    isOpen={mobileSidebarOpen}
-                    onClose={handleCloseMobileSidebar}
-                  />
-                  <FeatureErrorBoundary
-                    title="Upload dock unavailable"
-                    description="Your study workspace and background uploads remain unaffected."
-                    resetLabel="Reload upload dock"
-                  >
-                    <BackgroundUploadDock />
-                  </FeatureErrorBoundary>
-                  <FeatureErrorBoundary
-                    title="Onboarding wizard unavailable"
-                    description="You can still access your dashboard and complete your study profile in Settings."
-                    resetLabel="Retry onboarding"
-                  >
-                    <Suspense fallback={null}>
-                      <OnboardingModal />
-                    </Suspense>
-                  </FeatureErrorBoundary>
-                  <FeatureErrorBoundary
-                    title="Welcome screen unavailable"
-                    description="Continue directly to your dashboard."
-                    resetLabel="Dismiss"
-                  >
-                    <Suspense fallback={null}>
-                      <WelcomeBackOverlay />
-                    </Suspense>
-                  </FeatureErrorBoundary>
-                </div>
-              </PageHeaderProvider>
-            </WorkspaceUploadProvider>
+                  <PageHeaderProvider>
+                    <StackRecedeProvider>
+                      <div
+                        data-section={sectionId}
+                        data-testid="dashboard-chrome"
+                        className="relative flex h-dvh max-h-dvh w-full overflow-hidden bg-[var(--background)]"
+                      >
+                        <AmbientGlassCanvas />
+                        <StackRecedeSurface className="relative z-10 flex h-full w-full min-h-0 min-w-0">
+                          <Sidebar />
+                          <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--chrome-main)] transition-colors duration-300">
+                            <DashboardTopBar onOpenMobileSidebar={handleOpenMobileSidebar} />
+                            <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                              <RouteSlideViewport>{children}</RouteSlideViewport>
+                            </main>
+                          </div>
+                          <MobileBottomNav />
+                        </StackRecedeSurface>
+                        <MobileSidebar
+                          isOpen={mobileSidebarOpen}
+                          onClose={handleCloseMobileSidebar}
+                        />
+                        <FeatureErrorBoundary
+                          title="Upload dock unavailable"
+                          description="Your study workspace and background uploads remain unaffected."
+                          resetLabel="Reload upload dock"
+                        >
+                          <BackgroundUploadDock />
+                        </FeatureErrorBoundary>
+                        <FeatureErrorBoundary
+                          title="Onboarding wizard unavailable"
+                          description="You can still access your dashboard and complete your study profile in Settings."
+                          resetLabel="Retry onboarding"
+                        >
+                          <Suspense fallback={null}>
+                            <OnboardingModal />
+                          </Suspense>
+                        </FeatureErrorBoundary>
+                        <FeatureErrorBoundary
+                          title="Welcome screen unavailable"
+                          description="Continue directly to your dashboard."
+                          resetLabel="Dismiss"
+                        >
+                          <Suspense fallback={null}>
+                            <WelcomeBackOverlay />
+                          </Suspense>
+                        </FeatureErrorBoundary>
+                      </div>
+                    </StackRecedeProvider>
+                  </PageHeaderProvider>
+                </WorkspaceUploadProvider>
               </FocusTimerProvider>
             </StudyTimeProvider>
           </NotificationProvider>

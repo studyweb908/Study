@@ -67,3 +67,58 @@ test("computeFlameVitality transitions cleanly across dormant, kindled, blazing,
   assert.equal(computeFlameVitality(7, true).tier, "blazing");
   assert.equal(computeFlameVitality(21, true).tier, "radiant");
 });
+
+import {
+  clampVelocityTilt,
+  computeDiffRollTokens,
+  findClosestDetentIndex,
+} from "./phase1-motion";
+
+test("computeDiffRollTokens only marks changed digits while holding unchanged digits steady", () => {
+  const sameTens = computeDiffRollTokens("$19", "$15");
+  assert.equal(sameTens.length, 3);
+  assert.deepEqual(
+    sameTens.map((t) => ({ char: t.char, changed: t.changed })),
+    [
+      { char: "$", changed: false },
+      { char: "1", changed: false },
+      { char: "5", changed: true },
+    ]
+  );
+  assert.equal(sameTens[2].direction, -1);
+
+  const growDigits = computeDiffRollTokens("₹299", "₹2,499");
+  assert.deepEqual(
+    growDigits.map((t) => ({ char: t.char, changed: t.changed })),
+    [
+      { char: "₹", changed: false },
+      { char: "2", changed: true },
+      { char: ",", changed: false },
+      { char: "4", changed: true },
+      { char: "9", changed: false },
+      { char: "9", changed: false },
+    ]
+  );
+  assert.equal(growDigits[1].direction, 1);
+});
+
+test("clampVelocityTilt maps pointer speed safely within max tilt bounds", () => {
+  const rest = clampVelocityTilt(0, 0, 14);
+  assert.equal(rest.rotateX, 0);
+  assert.equal(rest.rotateY, 0);
+
+  const fastSwipe = clampVelocityTilt(3000, -3000, 14);
+  assert.equal(fastSwipe.rotateY, 14);
+  assert.equal(fastSwipe.rotateX, 14);
+
+  const mildMove = clampVelocityTilt(-550, 220, 14);
+  assert.equal(mildMove.rotateY, -5);
+  assert.equal(mildMove.rotateX, -2);
+});
+
+test("findClosestDetentIndex selects nearest detent center cleanly", () => {
+  assert.equal(findClosestDetentIndex(0, 200, [40, 100, 180, 260]), 1);
+  assert.equal(findClosestDetentIndex(140, 200, [40, 100, 180, 260]), 3);
+  assert.equal(findClosestDetentIndex(0, 200, []), 0);
+});
+

@@ -8,7 +8,9 @@ export type SlidingTabItem<T extends string> = {
   value: T;
   label: string;
   count?: number;
+  badge?: string;
   icon?: LucideIcon;
+  testId?: string;
 };
 
 type SlidingTabsProps<T extends string> = {
@@ -37,7 +39,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "scrollbar-none inline-flex max-w-full min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 sm:gap-1",
+        "glass-layer-1 scrollbar-none inline-flex max-w-full min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto rounded-2xl p-1 sm:gap-1",
         className
       )}
     >
@@ -50,12 +52,13 @@ export function SlidingTabs<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
+            data-testid={item.testId}
             onClick={() => onChange(item.value)}
             className={cn(
               "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:gap-1.5",
               size === "sm"
-                ? "min-h-10 px-2 py-1.5 text-[11px] min-[400px]:px-2.5 sm:min-h-9 sm:px-3 sm:text-xs"
-                : "min-h-10 px-2.5 py-1.5 text-xs sm:min-h-10 sm:px-4 sm:text-sm",
+                ? "min-h-10 px-2.5 py-1.5 text-xs sm:min-h-9 sm:px-3"
+                : "min-h-10 px-3 py-1.5 text-xs sm:min-h-10 sm:px-4 sm:text-sm",
               active
                 ? "text-[var(--primary-fg)]"
                 : "text-muted hover:text-foreground"
@@ -67,17 +70,27 @@ export function SlidingTabs<T extends string>({
                 transition={
                   prefersReduced
                     ? { duration: 0 }
-                    : { type: "spring", stiffness: 480, damping: 36 }
+                    : { type: "spring", visualDuration: 0.3, bounce: 0.18 }
                 }
-                className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
+                className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-[0_4px_14px_-4px_var(--primary-glow),inset_0_1px_0_rgba(255,255,255,0.28)]"
               />
             ) : null}
             {Icon ? <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" /> : null}
             <span className="relative z-10">{item.label}</span>
+            {item.badge ? (
+              <span
+                className={cn(
+                  "relative z-10 text-xs font-bold",
+                  active ? "opacity-90" : "text-emerald-600 dark:text-emerald-400"
+                )}
+              >
+                {item.badge}
+              </span>
+            ) : null}
             {typeof item.count === "number" ? (
               <span
                 className={cn(
-                  "relative z-10 font-mono text-[11px] tabular-nums",
+                  "relative z-10 font-mono text-xs tabular-nums",
                   active ? "opacity-85" : "opacity-65"
                 )}
               >
