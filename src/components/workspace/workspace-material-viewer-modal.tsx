@@ -526,13 +526,13 @@ export function WorkspaceMaterialViewerModal({
                       data-testid={`highlight-card-${hl.id}`}
                       onClick={() => setFocusedHighlightId(hl.id)}
                       className={cn(
-                        "rounded-xl border border-[var(--panel-border)] border-l-4 bg-[var(--surface-solid)] p-3 text-xs transition",
-                        style.cardBorder,
+                        "rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-3 text-xs transition",
                         focusedHighlightId === hl.id && "ring-1 ring-[var(--primary)]/50"
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="rounded-md bg-[var(--panel-subtle)] px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-muted">
+                          <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", style.swatch)} />
                           {style.label}
                         </span>
                         <div className="flex items-center gap-1">

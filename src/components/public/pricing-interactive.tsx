@@ -131,15 +131,14 @@ export function PricingInteractive({
       suffix: "/forever",
       note: "No credit card required",
       icon: Zap,
-      accentBar: "from-emerald-500 to-teal-500",
       iconBg:
         "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
       checkColor: "text-emerald-600 dark:text-emerald-400",
-      borderClass: "border-emerald-500/25",
+      borderClass: "border-[var(--panel-border)]",
       ctaLabel: "Start Free Account",
       ctaHref: "/signup",
       ctaClass:
-        "border border-emerald-500/35 bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400",
+        "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:bg-[var(--panel-hover)]",
       featured: false,
       highlights: [
         "Unlimited Workspaces, saved notes, decks & quizzes",
@@ -160,15 +159,13 @@ export function PricingInteractive({
           ? `Billed $${proAmountUsd * 12} yearly · ${packSeats} ${packSeats === 1 ? "seat" : "seats"}`
           : `Cancel anytime · ${packSeats} ${packSeats === 1 ? "seat" : "seats"}`,
       icon: Sparkles,
-      accentBar: "from-indigo-500 via-violet-500 to-sky-500",
-      iconBg:
-        "bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
-      checkColor: "text-indigo-600 dark:text-indigo-400",
-      borderClass: "border-indigo-500/40 ring-1 ring-indigo-500/25",
+      iconBg: "bg-[var(--accent-soft)] text-[var(--primary)]",
+      checkColor: "text-[var(--primary)]",
+      borderClass: "border-[var(--primary)]/50 ring-1 ring-[var(--primary)]/25",
       ctaLabel: "Open in Study Bag",
       ctaHref: "/signup",
       ctaClass:
-        "bg-indigo-600 text-white shadow-md hover:bg-indigo-700 dark:bg-indigo-500 dark:text-white dark:hover:bg-indigo-400",
+        "bg-[var(--primary)] text-[var(--primary-fg)] shadow-md hover:opacity-92",
       featured: true,
       highlights: [
         "Unlimited Subject Workspaces & document uploads",
@@ -189,15 +186,13 @@ export function PricingInteractive({
           ? `Billed $${squadAmountUsd * 12} yearly · up to ${Math.max(5, packSeats)} seats`
           : `Covers up to ${Math.max(5, packSeats)} linked student accounts`,
       icon: Users,
-      accentBar: "from-rose-500 via-pink-500 to-amber-500",
-      iconBg:
-        "bg-rose-500/12 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
-      checkColor: "text-rose-600 dark:text-rose-400",
-      borderClass: "border-rose-500/25",
+      iconBg: "bg-[var(--panel-subtle)] text-foreground",
+      checkColor: "text-[var(--primary)]",
+      borderClass: "border-[var(--panel-border)]",
       ctaLabel: "Open Squad Bag",
       ctaHref: "/signup",
       ctaClass:
-        "border border-rose-500/35 bg-rose-600 text-white hover:bg-rose-700 dark:bg-rose-500 dark:text-white dark:hover:bg-rose-400",
+        "border border-[var(--panel-border)] bg-[var(--surface-solid)] text-foreground hover:bg-[var(--panel-hover)]",
       featured: false,
       highlights: [
         "Everything in Pro Student for linked seats",
@@ -247,7 +242,7 @@ export function PricingInteractive({
                   setUpiPlanId(likedTiers.squad && !likedTiers.pro ? "squad" : "pro");
                   setUpiModalOpen(true);
                 }}
-                className="glass-layer-1 inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="glass-layer-1 inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-foreground transition-[transform,background-color] duration-150 active:scale-[0.97] hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <ShoppingBag className="h-4 w-4 text-[var(--primary)]" />
                 <span>Study Bag</span>
@@ -289,13 +284,6 @@ export function PricingInteractive({
                   tier.borderClass
                 )}
               >
-                <div
-                  className={cn(
-                    "absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r",
-                    tier.accentBar
-                  )}
-                />
-
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -312,7 +300,7 @@ export function PricingInteractive({
                           {tier.name}
                         </h2>
                         {tier.featured ? (
-                          <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                          <p className="text-xs font-semibold text-[var(--primary)]">
                             Most popular for exam prep
                           </p>
                         ) : null}

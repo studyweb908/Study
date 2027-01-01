@@ -73,10 +73,11 @@ export default function TermsPage() {
       <section className="relative overflow-hidden px-4 pb-8 pt-10 sm:px-6 sm:pb-10 sm:pt-16 lg:px-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/15 via-violet-500/12 to-sky-500/15 blur-3xl"
+          className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full blur-3xl"
+          style={{ background: "radial-gradient(circle at 50% 45%, var(--orb-1), var(--orb-2), transparent 72%)" }}
         />
         <div className="relative mx-auto max-w-4xl">
-          <div className="flex items-center gap-2 text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--primary)]">
             <FileText className="h-4 w-4" />
             <span>Legal &middot; Terms and Conditions</span>
           </div>

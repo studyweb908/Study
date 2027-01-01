@@ -81,10 +81,10 @@ export function SignupForm() {
 
   if (!loading && user) {
     return (
-      <div className="glass-panel rounded-2xl p-8 text-center">
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-foreground" />
-        <p className="mt-3 text-sm text-muted">
-          Account ready. Opening your StudyWeb dashboard...
+      <div className="glass-layer-2 rounded-2xl p-8 text-center">
+        <p className="text-sm font-medium text-foreground">Account ready</p>
+        <p className="mt-1.5 text-xs text-muted">
+          Opening your StudyWeb dashboard…
         </p>
       </div>
     );

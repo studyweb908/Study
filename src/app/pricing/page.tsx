@@ -33,10 +33,11 @@ export default function PricingPage() {
       <section className="relative overflow-hidden px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-16 lg:px-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-gradient-to-r from-indigo-500/15 via-sky-500/12 to-emerald-500/15 blur-3xl"
+          className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[44rem] -translate-x-1/2 rounded-full blur-3xl"
+          style={{ background: "radial-gradient(circle at 50% 45%, var(--orb-1), var(--orb-2), transparent 72%)" }}
         />
         <div className="relative mx-auto max-w-6xl">
-          <p className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+          <p className="text-sm font-semibold text-[var(--primary)]">
             Pricing &middot; Built for students
           </p>
           <h1 className="mt-3 max-w-3xl text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-5xl">
