@@ -21,10 +21,41 @@ export default function PlannerTodayPage() {
 
   useEffect(() => {
     setDraft((prev) => {
+      try {
+        const raw = window.localStorage.getItem("studyweb_planner_draft_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<typeof prev>;
+          if (parsed && typeof parsed === "object" && (parsed.title || parsed.dueDate || parsed.scheduledTime)) {
+            return {
+              ...defaultPlannerAddValues(),
+              ...(typeof parsed.title === "string" ? { title: parsed.title } : {}),
+              ...(typeof parsed.dueDate === "string" && parsed.dueDate ? { dueDate: parsed.dueDate } : {}),
+              ...(typeof parsed.scheduledTime === "string" && parsed.scheduledTime
+                ? { scheduledTime: parsed.scheduledTime }
+                : {}),
+            };
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
       if (prev.dueDate || prev.scheduledTime) return prev;
       return { ...defaultPlannerAddValues(), title: prev.title };
     });
   }, []);
+
+  const handleDraftChange = (next: typeof draft) => {
+    setDraft(next);
+    try {
+      if (next.title || next.dueDate || next.scheduledTime) {
+        window.localStorage.setItem("studyweb_planner_draft_v1", JSON.stringify(next));
+      } else {
+        window.localStorage.removeItem("studyweb_planner_draft_v1");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const doneCount = tasks.filter((t) => t.status === "Done").length;
   const todayProgress =
@@ -41,6 +72,11 @@ export default function PlannerTodayPage() {
         scheduledTime: draft.scheduledTime,
       });
       setDraft(defaultPlannerAddValues());
+      try {
+        window.localStorage.removeItem("studyweb_planner_draft_v1");
+      } catch {
+        // ignore storage errors
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add task");
@@ -74,7 +110,7 @@ export default function PlannerTodayPage() {
             <PlannerAddTaskForm
               className="w-full"
               value={draft}
-              onChange={setDraft}
+              onChange={handleDraftChange}
               onSubmit={() => void addTask()}
               disabled={adding}
             />

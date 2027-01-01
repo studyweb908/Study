@@ -30,6 +30,13 @@ export const BREAK_PRESETS: readonly FocusPreset[] = [
   { id: "long", label: "20m", minutes: 20, mode: "break" },
 ];
 
+export type FocusModeSlot = {
+  durationMinutes: number;
+  remainingSeconds: number;
+  status: FocusTimerStatus;
+  targetEndMs: number | null;
+};
+
 export type FocusTimerSnapshot = {
   mode: FocusMode;
   status: FocusTimerStatus;
@@ -37,7 +44,35 @@ export type FocusTimerSnapshot = {
   remainingSeconds: number;
   targetEndMs: number | null;
   completedSessions: number;
+  slots?: Record<FocusMode, FocusModeSlot>;
 };
+
+function createSlot(mode: FocusMode, durationMinutes?: number): FocusModeSlot {
+  const defaultMins = mode === "break" ? BREAK_TIMER_DEFAULT_MINUTES : FOCUS_TIMER_DEFAULT_MINUTES;
+  const max = getMaxMinutesForMode(mode);
+  const mins = clampMinutes(durationMinutes ?? defaultMins, FOCUS_TIMER_MIN_MINUTES, max);
+  return {
+    durationMinutes: mins,
+    remainingSeconds: mins * 60,
+    status: "idle",
+    targetEndMs: null,
+  };
+}
+
+function buildSlots(snapshot: FocusTimerSnapshot): Record<FocusMode, FocusModeSlot> {
+  const focusSlot = snapshot.slots?.focus ?? createSlot("focus");
+  const breakSlot = snapshot.slots?.break ?? createSlot("break");
+  const activeSlot: FocusModeSlot = {
+    durationMinutes: snapshot.durationMinutes,
+    remainingSeconds: snapshot.remainingSeconds,
+    status: snapshot.status,
+    targetEndMs: snapshot.targetEndMs,
+  };
+  return {
+    focus: snapshot.mode === "focus" ? activeSlot : { ...focusSlot },
+    break: snapshot.mode === "break" ? activeSlot : { ...breakSlot },
+  };
+}
 
 export function clampMinutes(
   minutes: number,
@@ -190,16 +225,20 @@ export function createInitialFocusTimer(
   durationMinutes?: number,
   completedSessions = 0
 ): FocusTimerSnapshot {
-  const defaultMins = mode === "break" ? BREAK_TIMER_DEFAULT_MINUTES : FOCUS_TIMER_DEFAULT_MINUTES;
-  const max = getMaxMinutesForMode(mode);
-  const mins = clampMinutes(durationMinutes ?? defaultMins, FOCUS_TIMER_MIN_MINUTES, max);
+  const focusSlot = createSlot("focus", mode === "focus" ? durationMinutes : undefined);
+  const breakSlot = createSlot("break", mode === "break" ? durationMinutes : undefined);
+  const active = mode === "break" ? breakSlot : focusSlot;
   return {
     mode,
-    status: "idle",
-    durationMinutes: mins,
-    remainingSeconds: mins * 60,
+    status: active.status,
+    durationMinutes: active.durationMinutes,
+    remainingSeconds: active.remainingSeconds,
     targetEndMs: null,
     completedSessions: Math.max(0, Math.floor(completedSessions)),
+    slots: {
+      focus: focusSlot,
+      break: breakSlot,
+    },
   };
 }
 
@@ -210,12 +249,20 @@ export function setFocusDuration(
   if (snapshot.status === "running") return snapshot;
   const max = getMaxMinutesForMode(snapshot.mode);
   const clamped = clampMinutes(nextMinutes, FOCUS_TIMER_MIN_MINUTES, max);
+  const slots = buildSlots(snapshot);
+  slots[snapshot.mode] = {
+    durationMinutes: clamped,
+    remainingSeconds: clamped * 60,
+    status: "idle",
+    targetEndMs: null,
+  };
   return {
     ...snapshot,
     status: "idle",
     durationMinutes: clamped,
     remainingSeconds: clamped * 60,
     targetEndMs: null,
+    slots,
   };
 }
 
@@ -227,11 +274,20 @@ export function startFocusTimer(
     snapshot.status === "paused" && snapshot.remainingSeconds > 0
       ? snapshot.remainingSeconds
       : snapshot.durationMinutes * 60;
+  const targetEndMs = nowMs + secs * 1000;
+  const slots = buildSlots(snapshot);
+  slots[snapshot.mode] = {
+    durationMinutes: snapshot.durationMinutes,
+    remainingSeconds: secs,
+    status: "running",
+    targetEndMs,
+  };
   return {
     ...snapshot,
     status: "running",
     remainingSeconds: secs,
-    targetEndMs: nowMs + secs * 1000,
+    targetEndMs,
+    slots,
   };
 }
 
@@ -244,11 +300,25 @@ export function pauseFocusTimer(
     snapshot.targetEndMs !== null
       ? Math.max(0, Math.ceil((snapshot.targetEndMs - nowMs) / 1000))
       : snapshot.remainingSeconds;
+  const nextStatus: FocusTimerStatus = remaining <= 0 ? "complete" : "paused";
+  const nextCompleted =
+    nextStatus === "complete" && snapshot.mode === "focus"
+      ? snapshot.completedSessions + 1
+      : snapshot.completedSessions;
+  const slots = buildSlots(snapshot);
+  slots[snapshot.mode] = {
+    durationMinutes: snapshot.durationMinutes,
+    remainingSeconds: remaining,
+    status: nextStatus,
+    targetEndMs: null,
+  };
   return {
     ...snapshot,
-    status: remaining <= 0 ? "complete" : "paused",
+    status: nextStatus,
     remainingSeconds: remaining,
     targetEndMs: null,
+    completedSessions: nextCompleted,
+    slots,
   };
 }
 
@@ -260,7 +330,14 @@ export function tickFocusTimer(
     return { next: snapshot, justCompleted: false };
   }
   const remaining = Math.max(0, Math.ceil((snapshot.targetEndMs - nowMs) / 1000));
+  const slots = buildSlots(snapshot);
   if (remaining <= 0) {
+    slots[snapshot.mode] = {
+      durationMinutes: snapshot.durationMinutes,
+      remainingSeconds: 0,
+      status: "complete",
+      targetEndMs: null,
+    };
     return {
       next: {
         ...snapshot,
@@ -271,32 +348,210 @@ export function tickFocusTimer(
           snapshot.mode === "focus"
             ? snapshot.completedSessions + 1
             : snapshot.completedSessions,
+        slots,
       },
       justCompleted: true,
     };
   }
+  slots[snapshot.mode] = {
+    durationMinutes: snapshot.durationMinutes,
+    remainingSeconds: remaining,
+    status: "running",
+    targetEndMs: snapshot.targetEndMs,
+  };
   return {
     next: {
       ...snapshot,
       remainingSeconds: remaining,
+      slots,
     },
     justCompleted: false,
   };
 }
 
 export function resetFocusTimer(snapshot: FocusTimerSnapshot): FocusTimerSnapshot {
+  const slots = buildSlots(snapshot);
+  slots[snapshot.mode] = {
+    durationMinutes: snapshot.durationMinutes,
+    remainingSeconds: snapshot.durationMinutes * 60,
+    status: "idle",
+    targetEndMs: null,
+  };
   return {
     ...snapshot,
     status: "idle",
     remainingSeconds: snapshot.durationMinutes * 60,
     targetEndMs: null,
+    slots,
   };
 }
 
+/**
+ * Switches between Focus and Break tabs while keeping each tab's saved duration,
+ * status, and remaining seconds intact. If the active timer is running when switching
+ * tabs, it auto-pauses cleanly at its exact remaining second so nothing is lost.
+ */
 export function switchFocusMode(
   snapshot: FocusTimerSnapshot,
-  nextMode: FocusMode
+  nextMode: FocusMode,
+  nowMs = Date.now()
 ): FocusTimerSnapshot {
   if (snapshot.mode === nextMode) return snapshot;
-  return createInitialFocusTimer(nextMode, undefined, snapshot.completedSessions);
+
+  const settledCurrent =
+    snapshot.status === "running" ? pauseFocusTimer(snapshot, nowMs) : snapshot;
+  const slots = buildSlots(settledCurrent);
+  const destination = slots[nextMode];
+
+  return {
+    mode: nextMode,
+    status: destination.status,
+    durationMinutes: destination.durationMinutes,
+    remainingSeconds: destination.remainingSeconds,
+    targetEndMs: destination.targetEndMs,
+    completedSessions: settledCurrent.completedSessions,
+    slots,
+  };
+}
+
+function sanitizeSlot(mode: FocusMode, raw: unknown, nowMs: number): {
+  slot: FocusModeSlot;
+  completedWhileAway: boolean;
+} {
+  const fallback = createSlot(mode);
+  if (!raw || typeof raw !== "object") {
+    return { slot: fallback, completedWhileAway: false };
+  }
+  const obj = raw as Partial<FocusModeSlot>;
+  const max = getMaxMinutesForMode(mode);
+  const durationMinutes =
+    typeof obj.durationMinutes === "number"
+      ? clampMinutes(obj.durationMinutes, FOCUS_TIMER_MIN_MINUTES, max)
+      : fallback.durationMinutes;
+  const totalSeconds = durationMinutes * 60;
+
+  if (obj.status === "running" && typeof obj.targetEndMs === "number") {
+    const remaining = Math.max(0, Math.ceil((obj.targetEndMs - nowMs) / 1000));
+    if (remaining > 0) {
+      return {
+        slot: {
+          durationMinutes,
+          remainingSeconds: remaining,
+          status: "running",
+          targetEndMs: obj.targetEndMs,
+        },
+        completedWhileAway: false,
+      };
+    }
+    return {
+      slot: {
+        durationMinutes,
+        remainingSeconds: 0,
+        status: "complete",
+        targetEndMs: null,
+      },
+      completedWhileAway: true,
+    };
+  }
+
+  if (
+    obj.status === "paused" &&
+    typeof obj.remainingSeconds === "number" &&
+    obj.remainingSeconds > 0
+  ) {
+    return {
+      slot: {
+        durationMinutes,
+        remainingSeconds: Math.min(totalSeconds, Math.round(obj.remainingSeconds)),
+        status: "paused",
+        targetEndMs: null,
+      },
+      completedWhileAway: false,
+    };
+  }
+
+  if (obj.status === "complete") {
+    return {
+      slot: {
+        durationMinutes,
+        remainingSeconds: 0,
+        status: "complete",
+        targetEndMs: null,
+      },
+      completedWhileAway: false,
+    };
+  }
+
+  return {
+    slot: {
+      durationMinutes,
+      remainingSeconds: totalSeconds,
+      status: "idle",
+      targetEndMs: null,
+    },
+    completedWhileAway: false,
+  };
+}
+
+/**
+ * Restores persisted focus & break state from localStorage safely, catching up elapsed time
+ * if a countdown finished while away.
+ */
+export function reconcilePersistedFocusTimer(
+  raw: unknown,
+  nowMs = Date.now()
+): { snapshot: FocusTimerSnapshot; completedFocusWhileAway: boolean } {
+  if (!raw || typeof raw !== "object") {
+    return { snapshot: createInitialFocusTimer(), completedFocusWhileAway: false };
+  }
+
+  const parsed = raw as Partial<FocusTimerSnapshot>;
+  const mode: FocusMode = parsed.mode === "break" ? "break" : "focus";
+  const baseCompleted =
+    typeof parsed.completedSessions === "number" && Number.isFinite(parsed.completedSessions)
+      ? Math.max(0, Math.floor(parsed.completedSessions))
+      : 0;
+
+  const rawSlots = parsed.slots && typeof parsed.slots === "object" ? parsed.slots : undefined;
+  const focusSource =
+    mode === "focus"
+      ? {
+          durationMinutes: parsed.durationMinutes ?? rawSlots?.focus?.durationMinutes,
+          remainingSeconds: parsed.remainingSeconds ?? rawSlots?.focus?.remainingSeconds,
+          status: parsed.status ?? rawSlots?.focus?.status,
+          targetEndMs: parsed.targetEndMs ?? rawSlots?.focus?.targetEndMs,
+        }
+      : rawSlots?.focus;
+  const breakSource =
+    mode === "break"
+      ? {
+          durationMinutes: parsed.durationMinutes ?? rawSlots?.break?.durationMinutes,
+          remainingSeconds: parsed.remainingSeconds ?? rawSlots?.break?.remainingSeconds,
+          status: parsed.status ?? rawSlots?.break?.status,
+          targetEndMs: parsed.targetEndMs ?? rawSlots?.break?.targetEndMs,
+        }
+      : rawSlots?.break;
+
+  const focusRes = sanitizeSlot("focus", focusSource, nowMs);
+  const breakRes = sanitizeSlot("break", breakSource, nowMs);
+
+  const completedFocusWhileAway = focusRes.completedWhileAway;
+  const completedSessions = completedFocusWhileAway ? baseCompleted + 1 : baseCompleted;
+  const active = mode === "break" ? breakRes.slot : focusRes.slot;
+
+  return {
+    snapshot: {
+      mode,
+      status: active.status,
+      durationMinutes: active.durationMinutes,
+      remainingSeconds: active.remainingSeconds,
+      targetEndMs: active.targetEndMs,
+      completedSessions,
+      slots: {
+        focus: focusRes.slot,
+        break: breakRes.slot,
+      },
+    },
+    completedFocusWhileAway,
+  };
 }

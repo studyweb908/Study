@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { useFocusTimer } from "@/components/providers/focus-timer-provider";
+import { getFeelTransition } from "@/lib/motion-feel";
 import {
   BREAK_PRESETS,
   FOCUS_PRESETS,
@@ -40,6 +41,10 @@ export function ScrubbableFocusRing({
   const draggingRef = useRef(false);
   const lastSpokenMinuteRef = useRef(timer.durationMinutes);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    lastSpokenMinuteRef.current = timer.durationMinutes;
+  }, [timer.mode, timer.durationMinutes]);
 
   const isFocus = timer.mode === "focus";
   const maxMinutes = getMaxMinutesForMode(timer.mode);
@@ -182,22 +187,32 @@ export function ScrubbableFocusRing({
       >
         {(["focus", "break"] as const).map((mode) => {
           const active = timer.mode === mode;
+          const slot = timer.slots?.[mode];
+          const hasPausedSaved =
+            !active && slot && slot.status === "paused" && slot.remainingSeconds > 0;
           return (
             <button
               key={mode}
               type="button"
               role="tab"
               aria-selected={active}
+              data-testid={`focus-mode-tab-${mode}`}
               onClick={() => switchMode(mode)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  switchMode(mode === "focus" ? "break" : "focus");
+                }
+              }}
               className={cn(
-                "relative whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors",
+                "relative inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                 active ? "text-white" : "text-muted hover:text-foreground"
               )}
             >
               {active ? (
                 <motion.span
                   layoutId={`focus-mode-pill-${gradId}`}
-                  transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                  transition={getFeelTransition(prefersReduced, "snappy")}
                   className={cn(
                     "absolute inset-0 rounded-lg shadow-sm",
                     mode === "focus"
@@ -209,6 +224,14 @@ export function ScrubbableFocusRing({
               <span className="relative z-10">
                 {mode === "focus" ? "Focus" : "Break"}
               </span>
+              {hasPausedSaved ? (
+                <span
+                  data-testid={`focus-mode-saved-${mode}`}
+                  className="relative z-10 rounded-md bg-[var(--surface-solid)] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-foreground"
+                >
+                  {formatFocusClock(slot.remainingSeconds)}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -346,10 +369,13 @@ export function ScrubbableFocusRing({
                   ? "Focusing"
                   : "Resting"
                 : isPaused
-                  ? "Paused"
+                  ? isFocus
+                    ? "Focus paused"
+                    : "Break paused"
                   : "Drag dial"}
           </span>
           <span
+            data-testid="planner-focus-clock"
             className={cn(
               "mt-0.5 font-mono font-bold leading-none tracking-tight tabular-nums text-foreground",
               size === "dock" ? "text-[34px]" : "text-[40px]"
@@ -366,7 +392,7 @@ export function ScrubbableFocusRing({
       </div>
 
       {/* Quick preset chips */}
-      <div className="mt-3 flex items-center justify-center gap-1.5">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
         {presets.map((preset) => {
           const active = timer.durationMinutes === preset.minutes && !isRunning && !isPaused;
           return (
@@ -380,7 +406,7 @@ export function ScrubbableFocusRing({
                 void playDialTickSound(preset.minutes / maxMinutes);
               }}
               className={cn(
-                "whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums transition-colors disabled:opacity-45",
+                "min-h-11 min-w-11 whitespace-nowrap rounded-xl border px-3 py-1 font-mono text-xs font-semibold tabular-nums transition-colors active:scale-[0.97] motion-reduce:active:scale-100 disabled:opacity-45",
                 active
                   ? "border-[var(--primary)]/50 bg-[var(--section-tint)] text-[var(--primary)]"
                   : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted hover:text-foreground"
@@ -399,7 +425,7 @@ export function ScrubbableFocusRing({
           onClick={toggleRun}
           data-testid={size === "dock" ? "dock-focus-toggle" : "planner-focus-toggle"}
           className={cn(
-            "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold text-white shadow-sm transition-transform active:scale-[0.98]",
+            "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-semibold text-white shadow-sm transition-transform active:scale-[0.97] motion-reduce:active:scale-100",
             isFocus
               ? "bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-105"
               : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105"
@@ -413,7 +439,15 @@ export function ScrubbableFocusRing({
           ) : (
             <>
               <Play className="h-3.5 w-3.5" />
-              {isPaused ? "Resume" : isComplete ? "Run again" : "Start focus"}
+              {isPaused
+                ? isFocus
+                  ? "Resume focus"
+                  : "Resume break"
+                : isComplete
+                  ? "Run again"
+                  : isFocus
+                    ? "Start focus"
+                    : "Start break"}
             </>
           )}
         </button>
@@ -421,9 +455,10 @@ export function ScrubbableFocusRing({
         <button
           type="button"
           onClick={reset}
-          aria-label="Reset focus timer"
+          aria-label={`Reset ${isFocus ? "focus" : "break"} timer`}
+          data-testid="planner-focus-reset"
           disabled={timer.status === "idle" && timer.remainingSeconds === totalSeconds}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition-colors hover:bg-[var(--panel-hover)] hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition-colors hover:bg-[var(--panel-hover)] hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-40"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>

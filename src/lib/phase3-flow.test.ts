@@ -10,6 +10,7 @@ import {
   formatFocusClock,
   minutesFromAngle,
   pauseFocusTimer,
+  reconcilePersistedFocusTimer,
   resetFocusTimer,
   setFocusDuration,
   startFocusTimer,
@@ -55,7 +56,7 @@ test("describeArcPath handles empty and non-empty arcs", () => {
   assert.match(path, / A 80 80 0 0 1 /);
 });
 
-test("focus timer lifecycle runs, pauses, completes, resets, and switches mode", () => {
+test("focus timer lifecycle runs, pauses, completes, resets, and preserves each tab on switch", () => {
   const initial = createInitialFocusTimer("focus", 25, 1);
   assert.equal(initial.status, "idle");
   assert.equal(initial.remainingSeconds, 1500);
@@ -72,24 +73,73 @@ test("focus timer lifecycle runs, pauses, completes, resets, and switches mode",
   // Duration cannot be scrubbed while actively running
   assert.equal(setFocusDuration(running, 15).durationMinutes, 40);
 
-  const paused = pauseFocusTimer(running, t0 + 600_000);
+  // Direct pause holds exact remaining seconds, then switching modes saves progress per tab
+  const paused = pauseFocusTimer(running, t0 + 300_000);
   assert.equal(paused.status, "paused");
-  assert.equal(paused.remainingSeconds, 1800);
+  assert.equal(paused.remainingSeconds, 2100);
 
-  const resumed = startFocusTimer(paused, t0 + 700_000);
-  const doneTick = tickFocusTimer(resumed, t0 + 700_000 + 1800_000);
+  const resumedRun = startFocusTimer(paused, t0 + 310_000);
+  // Switching from running focus to break pauses focus cleanly and preserves remaining time
+  const brk = switchFocusMode(resumedRun, "break", t0 + 610_000);
+  assert.equal(brk.mode, "break");
+  assert.equal(brk.status, "idle");
+  assert.equal(brk.durationMinutes, 5);
+  assert.equal(brk.slots?.focus.status, "paused");
+  assert.equal(brk.slots?.focus.durationMinutes, 40);
+  assert.equal(brk.slots?.focus.remainingSeconds, 1800);
+
+  // Edit break duration to 15m, start & pause at 10m remaining
+  const brkCustom = setFocusDuration(brk, 15);
+  const brkRun = startFocusTimer(brkCustom, t0 + 610_000);
+  const backToFocus = switchFocusMode(brkRun, "focus", t0 + 610_000 + 300_000);
+
+  // Returning to focus restores 40m paused at 1800s (30:00) instead of resetting!
+  assert.equal(backToFocus.mode, "focus");
+  assert.equal(backToFocus.status, "paused");
+  assert.equal(backToFocus.durationMinutes, 40);
+  assert.equal(backToFocus.remainingSeconds, 1800);
+  // Break tab stays paused at 10m (600s) and 15m duration
+  assert.equal(backToFocus.slots?.break.status, "paused");
+  assert.equal(backToFocus.slots?.break.durationMinutes, 15);
+  assert.equal(backToFocus.slots?.break.remainingSeconds, 600);
+
+  // Complete focus from saved paused time
+  const resumed = startFocusTimer(backToFocus, t0 + 950_000);
+  const doneTick = tickFocusTimer(resumed, t0 + 950_000 + 1800_000);
   assert.equal(doneTick.justCompleted, true);
   assert.equal(doneTick.next.status, "complete");
   assert.equal(doneTick.next.completedSessions, 2);
 
+  // Resetting focus keeps break tab's saved progress intact
   const reset = resetFocusTimer(doneTick.next);
   assert.equal(reset.status, "idle");
   assert.equal(reset.remainingSeconds, 2400);
+  assert.equal(reset.slots?.break.status, "paused");
+  assert.equal(reset.slots?.break.remainingSeconds, 600);
+});
 
-  const brk = switchFocusMode(reset, "break");
-  assert.equal(brk.mode, "break");
-  assert.equal(brk.durationMinutes, 5);
-  assert.equal(brk.completedSessions, 2);
+test("reconcilePersistedFocusTimer preserves both tabs and counts completed sessions while away", () => {
+  const t0 = 1_700_000_000_000;
+  const focus = setFocusDuration(createInitialFocusTimer("focus", 25, 2), 30);
+  const running = startFocusTimer(focus, t0);
+  const onBreak = switchFocusMode(running, "break", t0 + 300_000); // focus paused at 1500s
+  const breakRunning = startFocusTimer(setFocusDuration(onBreak, 10), t0 + 305_000);
+
+  // Simulate returning 2 minutes later (break still has 8 minutes left, focus stays paused at 25:00)
+  const restored = reconcilePersistedFocusTimer(breakRunning, t0 + 305_000 + 120_000);
+  assert.equal(restored.snapshot.mode, "break");
+  assert.equal(restored.snapshot.status, "running");
+  assert.equal(restored.snapshot.remainingSeconds, 480);
+  assert.equal(restored.snapshot.slots?.focus.status, "paused");
+  assert.equal(restored.snapshot.slots?.focus.durationMinutes, 30);
+  assert.equal(restored.snapshot.slots?.focus.remainingSeconds, 1500);
+
+  // Simulate focus completing while closed/away
+  const focusOnly = startFocusTimer(createInitialFocusTimer("focus", 15, 2), t0);
+  const afterFinish = reconcilePersistedFocusTimer(focusOnly, t0 + 16 * 60_000);
+  assert.equal(afterFinish.completedFocusWhileAway, true);
+  assert.equal(afterFinish.snapshot.status, "complete");
+  assert.equal(afterFinish.snapshot.completedSessions, 3);
 });
 
 test("computeEndTimeLabel behaves deterministically", () => {

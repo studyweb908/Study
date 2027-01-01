@@ -43,8 +43,32 @@ export default function PlannerPage() {
   } = usePlannerTasks();
   const { timer } = useFocusTimer();
   const [mounted, setMounted] = useState(false);
+  const [draftOverride, setDraftOverride] = useState<ReturnType<
+    typeof defaultPlannerAddValues
+  > | null>(null);
+
   useEffect(() => {
     setMounted(true);
+    try {
+      const raw = window.localStorage.getItem("studyweb_planner_draft_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<
+          ReturnType<typeof defaultPlannerAddValues>
+        >;
+        if (parsed && typeof parsed === "object" && (parsed.title || parsed.dueDate || parsed.scheduledTime)) {
+          setDraftOverride({
+            ...defaultPlannerAddValues(),
+            ...(typeof parsed.title === "string" ? { title: parsed.title } : {}),
+            ...(typeof parsed.dueDate === "string" && parsed.dueDate ? { dueDate: parsed.dueDate } : {}),
+            ...(typeof parsed.scheduledTime === "string" && parsed.scheduledTime
+              ? { scheduledTime: parsed.scheduledTime }
+              : {}),
+          });
+        }
+      }
+    } catch {
+      // ignore draft restore errors
+    }
   }, []);
 
   useEffect(() => {
@@ -61,12 +85,22 @@ export default function PlannerPage() {
     () => (mounted ? defaultPlannerAddValues() : EMPTY_PLANNER_ADD_VALUES),
     [mounted]
   );
-  const [draftOverride, setDraftOverride] = useState<ReturnType<
-    typeof defaultPlannerAddValues
-  > | null>(null);
   const draft = draftOverride ?? defaultDraft;
   const [adding, setAdding] = useState(false);
   const [page, setPage] = useState(1);
+
+  const handleDraftChange = (next: ReturnType<typeof defaultPlannerAddValues>) => {
+    setDraftOverride(next);
+    try {
+      if (next.title || next.dueDate || next.scheduledTime) {
+        window.localStorage.setItem("studyweb_planner_draft_v1", JSON.stringify(next));
+      } else {
+        window.localStorage.removeItem("studyweb_planner_draft_v1");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const doneCount = tasks.filter((t) => t.status === "Done").length;
   const inProgressCount = tasks.filter((t) => t.status === "In Progress").length;
@@ -97,6 +131,11 @@ export default function PlannerPage() {
         scheduledTime: draft.scheduledTime,
       });
       setDraftOverride(defaultPlannerAddValues());
+      try {
+        window.localStorage.removeItem("studyweb_planner_draft_v1");
+      } catch {
+        // ignore storage errors
+      }
       setPage(1);
       await load();
     } catch (err) {
@@ -183,7 +222,7 @@ export default function PlannerPage() {
               <PlannerAddTaskForm
                 className="w-full"
                 value={draft}
-                onChange={setDraftOverride}
+                onChange={handleDraftChange}
                 onSubmit={() => void addTask()}
                 disabled={adding}
               />

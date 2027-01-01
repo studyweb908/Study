@@ -14,6 +14,7 @@ import { useStudyTime } from "@/components/providers/study-time-provider";
 import {
   createInitialFocusTimer,
   pauseFocusTimer,
+  reconcilePersistedFocusTimer,
   resetFocusTimer,
   setFocusDuration,
   startFocusTimer,
@@ -38,50 +39,21 @@ type FocusTimerContextValue = {
 
 const FocusTimerContext = createContext<FocusTimerContextValue | null>(null);
 
-function loadPersistedTimer(): FocusTimerSnapshot {
-  if (typeof window === "undefined") return createInitialFocusTimer();
+function loadPersistedTimer(): {
+  snapshot: FocusTimerSnapshot;
+  completedFocusWhileAway: boolean;
+} {
+  if (typeof window === "undefined") {
+    return { snapshot: createInitialFocusTimer(), completedFocusWhileAway: false };
+  }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialFocusTimer();
-    const parsed = JSON.parse(raw) as Partial<FocusTimerSnapshot>;
-    const mode: FocusMode = parsed.mode === "break" ? "break" : "focus";
-    const base = createInitialFocusTimer(
-      mode,
-      typeof parsed.durationMinutes === "number" ? parsed.durationMinutes : undefined,
-      typeof parsed.completedSessions === "number" ? parsed.completedSessions : 0
-    );
-    if (parsed.status === "running" && typeof parsed.targetEndMs === "number") {
-      const remaining = Math.max(0, Math.ceil((parsed.targetEndMs - Date.now()) / 1000));
-      if (remaining > 0) {
-        return {
-          ...base,
-          status: "running",
-          remainingSeconds: remaining,
-          targetEndMs: parsed.targetEndMs,
-        };
-      }
-      return {
-        ...base,
-        status: "idle",
-        remainingSeconds: base.durationMinutes * 60,
-        targetEndMs: null,
-      };
+    if (!raw) {
+      return { snapshot: createInitialFocusTimer(), completedFocusWhileAway: false };
     }
-    if (
-      parsed.status === "paused" &&
-      typeof parsed.remainingSeconds === "number" &&
-      parsed.remainingSeconds > 0
-    ) {
-      return {
-        ...base,
-        status: "paused",
-        remainingSeconds: Math.min(base.durationMinutes * 60, Math.round(parsed.remainingSeconds)),
-        targetEndMs: null,
-      };
-    }
-    return base;
+    return reconcilePersistedFocusTimer(JSON.parse(raw), Date.now());
   } catch {
-    return createInitialFocusTimer();
+    return { snapshot: createInitialFocusTimer(), completedFocusWhileAway: false };
   }
 }
 
@@ -94,9 +66,13 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setTimer(loadPersistedTimer());
+    const restored = loadPersistedTimer();
+    setTimer(restored.snapshot);
     setHydrated(true);
-  }, []);
+    if (restored.completedFocusWhileAway) {
+      void flushStudyTime();
+    }
+  }, [flushStudyTime]);
 
   useEffect(() => {
     if (!hydrated || typeof window === "undefined") return;
@@ -106,6 +82,34 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
       // Ignore storage write errors
     }
   }, [timer, hydrated]);
+
+  // Catch up elapsed time accurately when returning from other browser tabs or apps,
+  // and sync state across multiple open tabs via storage events.
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined") return;
+
+    const catchUpVisible = () => {
+      if (document.visibilityState === "visible") {
+        setTimer((prev) => tickFocusTimer(prev, Date.now()).next);
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) {
+        const restored = loadPersistedTimer();
+        setTimer(restored.snapshot);
+      }
+    };
+
+    document.addEventListener("visibilitychange", catchUpVisible);
+    window.addEventListener("focus", catchUpVisible);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      document.removeEventListener("visibilitychange", catchUpVisible);
+      window.removeEventListener("focus", catchUpVisible);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [hydrated]);
 
   useEffect(() => {
     if (timer.status !== "running") return;
@@ -166,7 +170,7 @@ export function FocusTimerProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const switchMode = useCallback((mode: FocusMode) => {
-    setTimer((prev) => switchFocusMode(prev, mode));
+    setTimer((prev) => switchFocusMode(prev, mode, Date.now()));
   }, []);
 
   const value = useMemo<FocusTimerContextValue>(
