@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { getFeelTransition, MOTION_FEEL } from "@/lib/motion-feel";
@@ -62,6 +62,7 @@ export function SlidingTabs<T extends string>({
   size = "md",
 }: SlidingTabsProps<T>) {
   const prefersReduced = useReducedMotion();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   return (
     <LayoutGroup id={`group-${layoutId}`}>
@@ -73,17 +74,35 @@ export function SlidingTabs<T extends string>({
           className
         )}
       >
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const active = item.value === value;
           const Icon = item.icon;
           return (
             <button
               key={item.value}
+              ref={(node) => {
+                tabRefs.current[idx] = node;
+              }}
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
               data-testid={item.testId}
               onClick={() => onChange(item.value)}
+              onKeyDown={(e) => {
+                if (items.length === 0) return;
+                let targetIdx: number | null = null;
+                if (e.key === "ArrowRight") targetIdx = (idx + 1) % items.length;
+                else if (e.key === "ArrowLeft")
+                  targetIdx = (idx - 1 + items.length) % items.length;
+                else if (e.key === "Home") targetIdx = 0;
+                else if (e.key === "End") targetIdx = items.length - 1;
+                if (targetIdx !== null && items[targetIdx]) {
+                  e.preventDefault();
+                  onChange(items[targetIdx].value);
+                  tabRefs.current[targetIdx]?.focus();
+                }
+              }}
               className={cn(
                 "relative inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl font-medium transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:gap-1.5",
                 size === "sm"
