@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { HoldToPayButton } from "@/components/ui/hold-to-pay-button";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -108,13 +109,13 @@ export function ConfirmDialog({
                 aria-label="Close dialog"
                 disabled={confirming}
                 onClick={onCancel}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-40 sm:h-8 sm:w-8"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground active:scale-[0.97] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:items-start sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -122,28 +123,42 @@ export function ConfirmDialog({
                 data-testid="confirm-dialog-cancel"
                 disabled={confirming}
                 onClick={onCancel}
-                className="w-full sm:w-auto"
+                className="min-h-12 w-full sm:w-auto"
               >
                 {cancelLabel}
               </Button>
-              <Button
-                type="button"
-                variant={destructive ? "danger" : "default"}
-                size="sm"
-                data-testid="confirm-dialog-submit"
-                disabled={confirming}
-                onClick={() => void onConfirm()}
-                className="w-full sm:w-auto"
-              >
-                {confirming ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Working…
-                  </>
-                ) : (
-                  confirmLabel
-                )}
-              </Button>
+              {destructive ? (
+                <HoldToPayButton
+                  variant="danger"
+                  label={`Hold to ${confirmLabel}`}
+                  hint="Hold 1 second to confirm · keyboard users press Enter twice"
+                  loadingLabel="Deleting…"
+                  successLabel="Done"
+                  disabled={confirming}
+                  onConfirm={onConfirm}
+                  data-testid="confirm-dialog-submit"
+                  className="w-full sm:min-w-[190px] sm:w-auto"
+                />
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  data-testid="confirm-dialog-submit"
+                  disabled={confirming}
+                  onClick={() => void onConfirm()}
+                  className="min-h-11 w-full sm:w-auto"
+                >
+                  {confirming ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Working…
+                    </>
+                  ) : (
+                    confirmLabel
+                  )}
+                </Button>
+              )}
             </div>
           </motion.div>
         </div>
