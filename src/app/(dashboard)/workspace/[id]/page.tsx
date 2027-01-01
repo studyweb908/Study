@@ -24,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { DetailPanelSkeleton, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
+import { SlidingTabContent } from "@/components/ui/sliding-tabs";
+import { MOTION_FEEL } from "@/lib/motion-feel";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
@@ -82,12 +84,18 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   const [data, setData] = useState<WorkspaceDetailPayload | null>(() => workspacesApi.peekGet(id));
   const [loading, setLoading] = useState(() => !workspacesApi.peekGet(id));
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<WorkspaceResourceSection>(() => {
-    if (tabParam && VALID_TAB_VALUES.has(tabParam)) {
-      return tabParam === "notes" ? "overview" : tabParam;
-    }
-    return "overview";
-  });
+  const [{ tab: activeTab, direction: tabDirection }, setTabState] = useState<{
+    tab: WorkspaceResourceSection;
+    direction: 1 | -1;
+  }>(() => ({
+    tab:
+      tabParam && VALID_TAB_VALUES.has(tabParam)
+        ? tabParam === "notes"
+          ? "overview"
+          : tabParam
+        : "overview",
+    direction: 1,
+  }));
 
   const [selectedResourceId, setSelectedResourceId] = useState<string | undefined>(itemParam);
   const [urlMaterialId, setUrlMaterialId] = useState<string | undefined>(materialParam);
@@ -148,9 +156,10 @@ function WorkspaceDetailContent({ id }: { id: string }) {
     if (!tabParam && !itemParam && !materialParam) return;
     queueMicrotask(() => {
       if (tabParam && VALID_TAB_VALUES.has(tabParam)) {
-        setActiveTab(tabParam === "notes" ? "overview" : tabParam);
+        const resolved = tabParam === "notes" ? "overview" : tabParam;
+        setTabState((prev) => ({ ...prev, tab: resolved }));
       } else if (materialParam) {
-        setActiveTab("overview");
+        setTabState((prev) => ({ ...prev, tab: "overview" }));
       }
       if (itemParam) {
         setSelectedResourceId(itemParam);
@@ -171,7 +180,14 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   const switchTab = useCallback(
     (next: WorkspaceResourceSection, resourceId?: string) => {
       const resolved: WorkspaceResourceSection = next === "notes" ? "overview" : next;
-      setActiveTab(resolved);
+      setTabState((prev) => {
+        if (prev.tab === resolved) return prev;
+        const prevIdx = PRIMARY_TABS.findIndex((t) => t.value === prev.tab);
+        const nextIdx = PRIMARY_TABS.findIndex((t) => t.value === resolved);
+        const dir: 1 | -1 =
+          prevIdx >= 0 && nextIdx >= 0 ? (nextIdx >= prevIdx ? 1 : -1) : prev.direction;
+        return { tab: resolved, direction: dir };
+      });
       if (resolved === "study-desk") {
         setUrlMaterialId(resourceId);
       }
@@ -315,7 +331,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                     aria-selected={active}
                     onClick={() => switchTab(tab.value)}
                     className={cn(
-                      "relative inline-flex min-h-10 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
+                      "relative inline-flex min-h-11 shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:text-sm",
                       active
                         ? "text-[var(--primary-fg)]"
                         : "text-muted hover:text-foreground"
@@ -324,7 +340,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                     {active ? (
                       <motion.span
                         layoutId="workspace-tab-pill"
-                        transition={{ type: "spring", visualDuration: 0.3, bounce: 0.18 }}
+                        transition={MOTION_FEEL.springSnappy}
                         className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-[0_4px_14px_-4px_var(--primary-glow),inset_0_1px_0_rgba(255,255,255,0.28)]"
                       />
                     ) : null}
@@ -353,7 +369,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
           </div>
         ) : null}
 
-        <div className="min-w-0">
+        <SlidingTabContent activeKey={activeTab} direction={tabDirection}>
             <FeatureErrorBoundary
               key={`boundary-${activeTab}`}
               title="This workspace section encountered an error"
@@ -458,7 +474,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 />
               ) : null}
             </FeatureErrorBoundary>
-        </div>
+        </SlidingTabContent>
       </div>
 
       <WorkspaceCreateModal

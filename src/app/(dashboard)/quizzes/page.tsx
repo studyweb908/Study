@@ -29,7 +29,11 @@ import {
   QuizRowSkeletonList,
   SkeletonHandoff,
 } from "@/components/ui/skeleton-handoff";
-import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import {
+  SlidingTabContent,
+  SlidingTabs,
+  useSlidingTabState,
+} from "@/components/ui/sliding-tabs";
 import { ProgressRing } from "@/components/charts/lazy-charts";
 import { useAuth } from "@/components/providers/auth-provider";
 import {
@@ -95,7 +99,10 @@ export default function QuizzesPage() {
     "fill_blank",
     "match",
   ]);
-  const [filter, setFilter] = useState<QuizFilter>("all");
+  const [filter, filterDir, setFilter] = useSlidingTabState<QuizFilter>(
+    "all",
+    ["all", "pending", "completed"]
+  );
   const [mobileQuizTab, setMobileQuizTab] = useState<"create" | "saved">("create");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -569,10 +576,11 @@ export default function QuizzesPage() {
                 />
               </div>
 
-              <SkeletonHandoff
-                loading={loading}
-                skeleton={<QuizRowSkeletonList count={4} />}
-              >
+              <SlidingTabContent activeKey={filter} direction={filterDir}>
+                <SkeletonHandoff
+                  loading={loading}
+                  skeleton={<QuizRowSkeletonList count={4} />}
+                >
                 {filteredQuizzes.length === 0 ? (
                   <div className="py-8 text-center">
                     <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
@@ -787,7 +795,8 @@ export default function QuizzesPage() {
                     })}
                   </div>
                 )}
-              </SkeletonHandoff>
+                </SkeletonHandoff>
+              </SlidingTabContent>
             </GlassCard>
           </div>
         </div>

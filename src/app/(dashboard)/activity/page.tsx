@@ -21,10 +21,11 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { QuizRowSkeletonList, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
-import { SlidingTabs } from "@/components/ui/sliding-tabs";
+import { SlidingTabContent, SlidingTabs, useSlidingTabState } from "@/components/ui/sliding-tabs";
 import { progressApi } from "@/lib/api";
 
 const PAGE_SIZE = 10;
+const ACTIVITY_TAB_ORDER = ["all", "notes", "quizzes", "flashcards", "planner"] as const;
 
 type ActivityCategory = "all" | "notes" | "quizzes" | "flashcards" | "planner";
 
@@ -131,7 +132,10 @@ export default function ActivityPage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<ActivityCategory>("all");
+  const [category, categoryDir, setCategory] = useSlidingTabState<ActivityCategory>(
+    "all",
+    ACTIVITY_TAB_ORDER
+  );
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
@@ -277,10 +281,11 @@ export default function ActivityPage() {
             </div>
           </div>
 
-          <SkeletonHandoff
-            loading={loading}
-            skeleton={<QuizRowSkeletonList count={5} />}
-          >
+          <SlidingTabContent activeKey={category} direction={categoryDir}>
+            <SkeletonHandoff
+              loading={loading}
+              skeleton={<QuizRowSkeletonList count={5} />}
+            >
             {filteredItems.length === 0 ? (
               <div className="py-10 text-center">
                 <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
@@ -364,7 +369,8 @@ export default function ActivityPage() {
                 ) : null}
               </>
             )}
-          </SkeletonHandoff>
+            </SkeletonHandoff>
+          </SlidingTabContent>
         </GlassCard>
       </div>
 
