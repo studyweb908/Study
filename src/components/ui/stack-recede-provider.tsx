@@ -13,7 +13,6 @@ import {
   animate,
   motion,
   motionValue,
-  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
   useTransform,
@@ -105,7 +104,7 @@ export function useStackRecedeControls() {
 
 /**
  * Wraps the active screen root so any opened modal bag/sheet scales the underlying screen
- * cleanly to 0.92 with rounded depth corners and a dimmed finish, tracking finger drag 1:1.
+ * cleanly to 0.92 with rounded depth corners and a dimmed finish using pure transform + opacity.
  */
 export function StackRecedeSurface({
   children,
@@ -122,22 +121,10 @@ export function StackRecedeSurface({
     [0, 1],
     prefersReduced ? [1, 1] : [1, 0.92]
   );
-  const radiusPx = useTransform(
+  const dimOpacity = useTransform(
     recedeDepth,
     [0, 1],
-    prefersReduced ? [0, 0] : [0, 24]
-  );
-  const borderRadius = useMotionTemplate`${radiusPx}px`;
-  const brightness = useTransform(
-    recedeDepth,
-    [0, 1],
-    prefersReduced ? [1, 1] : [1, 0.72]
-  );
-  const filter = useMotionTemplate`brightness(${brightness})`;
-  const opacity = useTransform(
-    recedeDepth,
-    [0, 1],
-    prefersReduced ? [1, 0.76] : [1, 1]
+    [0, prefersReduced ? 0.22 : 0.28]
   );
 
   return (
@@ -147,17 +134,19 @@ export function StackRecedeSurface({
       style={{
         transformOrigin: "50% 18%",
         scale,
-        borderRadius,
-        filter,
-        opacity,
       }}
       className={cn(
-        "min-h-0 flex-1 overflow-x-clip will-change-transform",
-        receded && "pointer-events-none overflow-hidden select-none",
+        "relative min-h-0 flex-1 overflow-x-clip will-change-transform",
+        receded && "pointer-events-none overflow-hidden select-none rounded-[24px]",
         className
       )}
     >
       {children}
+      <motion.div
+        aria-hidden="true"
+        style={{ opacity: dimOpacity }}
+        className="pointer-events-none absolute inset-0 z-40 rounded-[inherit] bg-black"
+      />
     </motion.div>
   );
 }
