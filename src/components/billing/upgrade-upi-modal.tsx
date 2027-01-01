@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+} from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -24,7 +31,11 @@ import {
 } from "@/components/ui/haptic-detent-picker";
 import { HoldToPayButton } from "@/components/ui/hold-to-pay-button";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
-import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
+import {
+  useRegisterStackSheet,
+  useStackRecedeControls,
+} from "@/components/ui/stack-recede-provider";
+import { MOTION_FEEL, getFeelTransition } from "@/lib/motion-feel";
 import {
   ApiError,
   billingApi,
@@ -93,6 +104,24 @@ export function UpgradeUpiModal({
   const [hasSession, setHasSession] = useState(true);
 
   useRegisterStackSheet(open);
+  const { setDragDismissFraction, snapBackOpen } = useStackRecedeControls();
+  const dragY = useMotionValue(0);
+  const dragControls = useDragControls();
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const requestClose = useCallback(() => {
+    if (submitting) return;
+    if (typeof window !== "undefined" && pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+    }
+    onCloseRef.current();
+  }, [submitting]);
 
   const upiId = (process.env.NEXT_PUBLIC_UPI_ID || "").trim();
   const payeeName =
@@ -104,6 +133,7 @@ export function UpgradeUpiModal({
 
   useEffect(() => {
     if (!open) return;
+    dragY.set(0);
     setPlanId(initialPlanId);
     setCycle(initialCycle);
     setSeats(initialSeats);
@@ -113,18 +143,45 @@ export function UpgradeUpiModal({
     setUtr("");
     setNote("");
     setHasSession(Boolean(getToken()));
-  }, [open, initialPlanId, initialCycle, initialSeats]);
+  }, [open, initialPlanId, initialCycle, initialSeats, dragY]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || typeof window === "undefined") return;
+    const currentState =
+      window.history.state && typeof window.history.state === "object"
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    if (currentState.studyBagSheet !== true) {
+      try {
+        window.history.pushState(
+          { ...currentState, studyBagSheet: true },
+          ""
+        );
+        pushedHistoryRef.current = true;
+      } catch {
+        pushedHistoryRef.current = false;
+      }
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !submitting) {
-        onClose();
+        e.preventDefault();
+        requestClose();
+      }
+    };
+    const onPopState = () => {
+      pushedHistoryRef.current = false;
+      if (!submitting) {
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, submitting, onClose]);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [open, submitting, requestClose]);
 
   const baseAmountInr = getPlanAmountInr(planId, cycle);
   const amountInr = Math.round(baseAmountInr * computePackMultiplier(seats, planId));
@@ -220,14 +277,44 @@ export function UpgradeUpiModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            onClick={() => {
-              if (!submitting) onClose();
-            }}
+            transition={{ duration: MOTION_FEEL.skeletonCrossfadeSec }}
+            onClick={requestClose}
             className="fixed inset-0 bg-black/55 backdrop-blur-xs"
           />
 
           <motion.div
+            data-testid="study-bag-card"
+            drag={submitting ? false : "y"}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 480 }}
+            dragElastic={{ top: 0.04, bottom: 0.35 }}
+            dragMomentum={false}
+            style={prefersReduced ? undefined : { y: dragY }}
+            onPointerDown={(e) => {
+              if (submitting) return;
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('button, input, textarea, select, a, [role="radiogroup"], [role="tablist"]')) {
+                return;
+              }
+              dragControls.start(e);
+            }}
+            onDrag={(_, info) => {
+              if (prefersReduced) return;
+              const fraction = Math.max(0, Math.min(1, info.offset.y / 280));
+              setDragDismissFraction(fraction);
+            }}
+            onDragEnd={(_, info) => {
+              const shouldDismiss =
+                !submitting && (info.velocity.y > 420 || info.offset.y > 140);
+              if (shouldDismiss) {
+                setDragDismissFraction(1);
+                requestClose();
+                return;
+              }
+              snapBackOpen();
+              animate(dragY, 0, getFeelTransition(prefersReduced, "sheet"));
+            }}
             initial={
               prefersReduced ? { opacity: 0 } : { opacity: 0, y: 42, scale: 0.97 }
             }
@@ -235,24 +322,26 @@ export function UpgradeUpiModal({
               prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }
             }
             exit={
-              prefersReduced ? { opacity: 0 } : { opacity: 0, y: 36, scale: 0.97 }
-            }
-            transition={
               prefersReduced
-                ? { duration: 0.14 }
-                : { type: "spring", stiffness: 360, damping: 32, mass: 0.85 }
+                ? { opacity: 0, transition: { duration: 0.16 } }
+                : {
+                    opacity: 0,
+                    y: 48,
+                    transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
+                  }
             }
-            className="glass-layer-3 relative z-10 w-full max-w-lg overflow-hidden rounded-t-3xl border border-[var(--section-border)] bg-[var(--surface-solid)] shadow-2xl sm:my-auto sm:rounded-3xl"
+            transition={getFeelTransition(prefersReduced, "sheet")}
+            className="glass-layer-3 relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[var(--section-border)] bg-[var(--surface-solid)] shadow-2xl sm:my-auto sm:rounded-3xl"
           >
             {/* Mobile Sheet Grabber */}
-            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-              <span className="h-1 w-10 rounded-full bg-[var(--panel-border)]" />
+            <div className="flex shrink-0 cursor-grab justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1.5 w-12 rounded-full bg-[var(--panel-border)]" />
             </div>
 
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-5 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-5 py-4">
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]">
                   <ShoppingBag className="h-5 w-5" />
                 </span>
                 <div>
@@ -263,7 +352,7 @@ export function UpgradeUpiModal({
                     Study Bag &amp; Upgrade
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    Configure seats, review amount, and hold Pay for 1s to confirm.
+                    Drag down to dismiss, or hold Pay for 1s to confirm.
                   </p>
                 </div>
               </div>
@@ -272,14 +361,14 @@ export function UpgradeUpiModal({
                 aria-label="Close upgrade bag sheet"
                 data-testid="close-bag-sheet"
                 disabled={submitting}
-                onClick={onClose}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                onClick={requestClose}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="max-h-[82dvh] space-y-4 overflow-y-auto overscroll-contain p-5">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
               {/* Sliding Tabs for Plan & Billing Cadence */}
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <SlidingTabs<"pro" | "squad">
@@ -321,7 +410,7 @@ export function UpgradeUpiModal({
               </div>
 
               {/* Live Diff-Roll Amount Banner */}
-              <div className="glass-layer-1 flex items-center justify-between rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3.5">
+              <div className="glass-layer-1 flex items-center justify-between rounded-2xl border border-[var(--primary)]/25 bg-[var(--primary-soft)] px-4 py-3.5">
                 <div>
                   <p className="text-xs font-medium text-muted">
                     Bag total ({seats} {seats === 1 ? "seat" : "seats"})
@@ -333,7 +422,7 @@ export function UpgradeUpiModal({
                 <DiffNumberRoll
                   value={formattedInr}
                   data-testid="bag-amount-roll"
-                  className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400"
+                  className="text-2xl font-extrabold text-[var(--primary)]"
                 />
               </div>
 
@@ -387,7 +476,7 @@ export function UpgradeUpiModal({
                         variant="secondary"
                         size="sm"
                         onClick={() => void handleCopyUpi()}
-                        className="h-9 gap-1.5 text-xs"
+                        className="min-h-11 gap-1.5 text-xs"
                       >
                         {copied ? (
                           <>
@@ -404,7 +493,7 @@ export function UpgradeUpiModal({
 
                       <a
                         href={upiUri}
-                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90 active:scale-[0.97]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         Open UPI App

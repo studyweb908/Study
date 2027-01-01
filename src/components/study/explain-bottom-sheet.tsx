@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { animate, motion, useMotionValue, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
@@ -17,9 +17,13 @@ import {
   buildLocalConceptScaffolding,
   type ExplainConceptInput,
 } from "@/lib/study-engagement";
+import { getFeelTransition } from "@/lib/motion-feel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
+import {
+  useRegisterStackSheet,
+  useStackRecedeControls,
+} from "@/components/ui/stack-recede-provider";
 import { cn } from "@/lib/utils";
 
 type TutorMessage = {
@@ -90,6 +94,8 @@ function ExplainSheetSession({
   titleId: string;
 }) {
   const prefersReduced = Boolean(useReducedMotion());
+  const { setDragDismissFraction, snapBackOpen } = useStackRecedeControls();
+  const dragY = useMotionValue(0);
   const scaffold = buildLocalConceptScaffolding(concept);
 
   const [messages, setMessages] = useState<TutorMessage[]>(() => [
@@ -193,15 +199,34 @@ function ExplainSheetSession({
 
   return (
     <motion.div
-      initial={prefersReduced ? false : { opacity: 0, y: 22 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={
-        prefersReduced
-          ? { duration: 0 }
-          : { type: "spring", stiffness: 380, damping: 30 }
-      }
+      drag="y"
+      dragConstraints={{ top: 0, bottom: 420 }}
+      dragElastic={{ top: 0.04, bottom: 0.35 }}
+      dragMomentum={false}
+      style={prefersReduced ? undefined : { y: dragY }}
+      onDrag={(_, info) => {
+        if (prefersReduced) return;
+        setDragDismissFraction(Math.max(0, Math.min(1, info.offset.y / 260)));
+      }}
+      onDragEnd={(_, info) => {
+        if (info.velocity.y > 420 || info.offset.y > 125) {
+          setDragDismissFraction(1);
+          onClose();
+          return;
+        }
+        snapBackOpen();
+        animate(dragY, 0, getFeelTransition(prefersReduced, "sheet"));
+      }}
+      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 22 }}
+      animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
+      transition={getFeelTransition(prefersReduced, "sheet")}
       className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:rounded-3xl"
     >
+      {/* Mobile Sheet Grabber */}
+      <div className="flex cursor-grab justify-center pt-2.5 sm:hidden" aria-hidden="true">
+        <span className="h-1.5 w-12 rounded-full bg-[var(--panel-border)]" />
+      </div>
+
       {/* Header */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--panel-divider)] px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-start gap-2.5">
@@ -224,7 +249,7 @@ function ExplainSheetSession({
           type="button"
           onClick={onClose}
           aria-label="Close explanation sheet"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:text-foreground"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -380,9 +405,18 @@ export function ExplainBottomSheet({
   onClose,
 }: ExplainBottomSheetProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pushedHistoryRef = useRef(false);
   const titleId = useId();
 
   useRegisterStackSheet(Boolean(open && concept));
+
+  const requestCloseDialog = useCallback(() => {
+    if (typeof window !== "undefined" && pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+    }
+    dialogRef.current?.close();
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -392,9 +426,38 @@ export function ExplainBottomSheet({
       if (!dialog.open) {
         dialog.showModal();
       }
+      if (typeof window !== "undefined") {
+        const currentState =
+          window.history.state && typeof window.history.state === "object"
+            ? (window.history.state as Record<string, unknown>)
+            : {};
+        if (currentState.studyExplainSheet !== true) {
+          try {
+            window.history.pushState(
+              { ...currentState, studyExplainSheet: true },
+              ""
+            );
+            pushedHistoryRef.current = true;
+          } catch {
+            pushedHistoryRef.current = false;
+          }
+        }
+      }
     } else if (dialog.open) {
       dialog.close();
     }
+  }, [open, concept]);
+
+  useEffect(() => {
+    if (!open || !concept || typeof window === "undefined") return;
+    const onPopState = () => {
+      pushedHistoryRef.current = false;
+      if (dialogRef.current?.open) {
+        dialogRef.current.close();
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, [open, concept]);
 
   useEffect(() => {
@@ -461,7 +524,7 @@ export function ExplainBottomSheet({
           workspaceId={workspaceId}
           continueLabel={continueLabel}
           onContinue={onContinue}
-          onClose={() => dialogRef.current?.close()}
+          onClose={requestCloseDialog}
           titleId={titleId}
         />
       ) : null}

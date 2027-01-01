@@ -9,21 +9,41 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import {
+  animate,
+  motion,
+  motionValue,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
+import { getFeelTransition } from "@/lib/motion-feel";
 import { cn } from "@/lib/utils";
+
+const fallbackRecedeDepth = motionValue(0);
 
 type StackRecedeContextValue = {
   receded: boolean;
+  recedeDepth: MotionValue<number>;
   setLayerOpen: (id: string, open: boolean) => void;
+  setDragDismissFraction: (fraction: number) => void;
+  snapBackOpen: () => void;
 };
 
 const StackRecedeContext = createContext<StackRecedeContextValue>({
   receded: false,
+  recedeDepth: fallbackRecedeDepth,
   setLayerOpen: () => {},
+  setDragDismissFraction: () => {},
+  snapBackOpen: () => {},
 });
 
 export function StackRecedeProvider({ children }: { children: ReactNode }) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const prefersReduced = useReducedMotion();
+  const recedeDepth = useMotionValue(0);
 
   const setLayerOpen = useCallback((id: string, open: boolean) => {
     setOpenIds((prev) => {
@@ -38,8 +58,31 @@ export function StackRecedeProvider({ children }: { children: ReactNode }) {
 
   const receded = Object.keys(openIds).length > 0;
 
+  useEffect(() => {
+    const controls = animate(
+      recedeDepth,
+      receded ? 1 : 0,
+      getFeelTransition(prefersReduced, "sheet")
+    );
+    return () => controls.stop();
+  }, [receded, prefersReduced, recedeDepth]);
+
+  const setDragDismissFraction = useCallback(
+    (fraction: number) => {
+      const clamped = Math.max(0, Math.min(1, fraction));
+      recedeDepth.set(1 - clamped);
+    },
+    [recedeDepth]
+  );
+
+  const snapBackOpen = useCallback(() => {
+    animate(recedeDepth, 1, getFeelTransition(prefersReduced, "sheet"));
+  }, [recedeDepth, prefersReduced]);
+
   return (
-    <StackRecedeContext.Provider value={{ receded, setLayerOpen }}>
+    <StackRecedeContext.Provider
+      value={{ receded, recedeDepth, setLayerOpen, setDragDismissFraction, snapBackOpen }}
+    >
       {children}
     </StackRecedeContext.Provider>
   );
@@ -55,9 +98,14 @@ export function useRegisterStackSheet(open: boolean) {
   }, [id, open, setLayerOpen]);
 }
 
+export function useStackRecedeControls() {
+  const { setDragDismissFraction, snapBackOpen } = useContext(StackRecedeContext);
+  return { setDragDismissFraction, snapBackOpen };
+}
+
 /**
  * Wraps the active screen root so any opened modal bag/sheet scales the underlying screen
- * cleanly to 0.92 with rounded depth corners and a dimmed finish.
+ * cleanly to 0.92 with rounded depth corners and a dimmed finish, tracking finger drag 1:1.
  */
 export function StackRecedeSurface({
   children,
@@ -66,36 +114,43 @@ export function StackRecedeSurface({
   children: ReactNode;
   className?: string;
 }) {
-  const { receded } = useContext(StackRecedeContext);
+  const { receded, recedeDepth } = useContext(StackRecedeContext);
   const prefersReduced = useReducedMotion();
+
+  const scale = useTransform(
+    recedeDepth,
+    [0, 1],
+    prefersReduced ? [1, 1] : [1, 0.92]
+  );
+  const radiusPx = useTransform(
+    recedeDepth,
+    [0, 1],
+    prefersReduced ? [0, 0] : [0, 24]
+  );
+  const borderRadius = useMotionTemplate`${radiusPx}px`;
+  const brightness = useTransform(
+    recedeDepth,
+    [0, 1],
+    prefersReduced ? [1, 1] : [1, 0.72]
+  );
+  const filter = useMotionTemplate`brightness(${brightness})`;
+  const opacity = useTransform(
+    recedeDepth,
+    [0, 1],
+    prefersReduced ? [1, 0.76] : [1, 1]
+  );
 
   return (
     <motion.div
       data-testid="stack-recede-surface"
       data-receded={receded ? "true" : "false"}
-      animate={
-        receded
-          ? prefersReduced
-            ? { opacity: 0.72 }
-            : {
-                scale: 0.92,
-                borderRadius: "24px",
-                filter: "brightness(0.72)",
-              }
-          : prefersReduced
-            ? { opacity: 1 }
-            : {
-                scale: 1,
-                borderRadius: "0px",
-                filter: "brightness(1)",
-              }
-      }
-      transition={
-        prefersReduced
-          ? { duration: 0.15 }
-          : { type: "spring", stiffness: 360, damping: 32, mass: 0.85 }
-      }
-      style={{ transformOrigin: "50% 18%" }}
+      style={{
+        transformOrigin: "50% 18%",
+        scale,
+        borderRadius,
+        filter,
+        opacity,
+      }}
       className={cn(
         "min-h-0 flex-1 overflow-x-clip will-change-transform",
         receded && "pointer-events-none overflow-hidden select-none",
