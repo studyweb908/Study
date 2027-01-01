@@ -25,6 +25,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
+import { DetailPanelSkeleton } from "@/components/ui/skeleton-handoff";
 import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
@@ -823,7 +824,7 @@ function QuizAttemptContent() {
   if (!quiz && !error) {
     return (
       <PageShell inset>
-        <p className="text-sm text-muted">Loading quiz…</p>
+        <DetailPanelSkeleton />
       </PageShell>
     );
   }

@@ -17,6 +17,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { ActivitySubNav } from "@/components/activity/activity-subnav";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
+import { QuizRowSkeletonList, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
 import { aiApi, progressApi, type ProgressPayload } from "@/lib/api";
 import { buildWeakTopicTutorHref } from "@/lib/weak-topics";
 
@@ -105,103 +106,106 @@ export default function WeakTopicsPage() {
             </Button>
           </div>
 
-          {loading ? (
-            <p className="py-4 text-sm text-muted">Loading weak topics…</p>
-          ) : topics.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-600 dark:text-emerald-400" />
-              <p className="text-sm font-medium text-foreground">
-                {quizzesCompleted > 0
-                  ? "All recent quiz topics are mastered (70%+)"
-                  : "Complete quizzes to identify weak topics"}
-              </p>
-              <p className="max-w-md text-xs text-muted">
-                {quizzesCompleted > 0
-                  ? "Any quiz where your latest score drops below 70% will automatically appear here with a one-click focus drill."
-                  : "Take a quiz from any workspace and missed topics will show up here for targeted drills."}
-              </p>
-            </div>
-          ) : (
-            <ul className="space-y-4">
-              {topics.map((t) => {
-                const isLaunching = launchingId === t.quizId;
-                return (
-                  <li
-                    key={t.quizId}
-                    className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4"
-                  >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/quizzes/${t.quizId}`}
-                          prefetch={false}
-                          className="line-clamp-2 break-words font-semibold text-foreground underline-offset-4 hover:underline sm:truncate"
-                        >
-                          {t.topic}
-                        </Link>
-                        <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-muted">
-                          {t.workspaceName ? (
-                            <span className="inline-flex items-center gap-1">
-                              <FolderKanban className="h-3 w-3" />
-                              {t.workspaceName}
-                            </span>
-                          ) : null}
-                          {t.attemptCount ? (
-                            <span className="font-mono tabular-nums">
-                              {t.attemptCount} {t.attemptCount === 1 ? "attempt" : "attempts"}
-                            </span>
-                          ) : null}
-                          {t.difficulty ? <span>{t.difficulty}</span> : null}
+          <SkeletonHandoff
+            loading={loading}
+            skeleton={<QuizRowSkeletonList count={3} />}
+          >
+            {topics.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+                <CheckCircle2 className="h-7 w-7 text-emerald-600 dark:text-emerald-400" />
+                <p className="text-sm font-medium text-foreground">
+                  {quizzesCompleted > 0
+                    ? "All recent quiz topics are mastered (70%+)"
+                    : "Complete quizzes to identify weak topics"}
+                </p>
+                <p className="max-w-md text-xs text-muted">
+                  {quizzesCompleted > 0
+                    ? "Any quiz where your latest score drops below 70% will automatically appear here with a one-click focus drill."
+                    : "Take a quiz from any workspace and missed topics will show up here for targeted drills."}
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-4">
+                {topics.map((t) => {
+                  const isLaunching = launchingId === t.quizId;
+                  return (
+                    <li
+                      key={t.quizId}
+                      className="rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-4"
+                    >
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/quizzes/${t.quizId}`}
+                            prefetch={false}
+                            className="line-clamp-2 break-words font-semibold text-foreground underline-offset-4 hover:underline sm:truncate"
+                          >
+                            {t.topic}
+                          </Link>
+                          <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-muted">
+                            {t.workspaceName ? (
+                              <span className="inline-flex items-center gap-1">
+                                <FolderKanban className="h-3 w-3" />
+                                {t.workspaceName}
+                              </span>
+                            ) : null}
+                            {t.attemptCount ? (
+                              <span className="font-mono tabular-nums">
+                                {t.attemptCount} {t.attemptCount === 1 ? "attempt" : "attempts"}
+                              </span>
+                            ) : null}
+                            {t.difficulty ? <span>{t.difficulty}</span> : null}
+                          </div>
                         </div>
+                        <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
+                          {t.score}%
+                        </span>
                       </div>
-                      <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
-                        {t.score}%
-                      </span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-solid)]/70">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${topicBarColor(t.score)}`}
-                        style={{ width: `${Math.max(4, t.score)}%` }}
-                      />
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-10 gap-1.5 text-xs sm:h-8"
-                        disabled={Boolean(launchingId)}
-                        onClick={() => void startPracticeDrill(t)}
-                      >
-                        {isLaunching ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            Building drill…
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="h-3.5 w-3.5" />
-                            Practice drill
-                          </>
-                        )}
-                      </Button>
-                      <Button asChild size="sm" variant="outline" className="h-10 gap-1.5 text-xs sm:h-8">
-                        <Link href={`/quizzes/${t.quizId}`} prefetch={false}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Retake quiz
-                        </Link>
-                      </Button>
-                      <Button asChild size="sm" variant="ghost" className="h-10 gap-1.5 text-xs sm:h-8">
-                        <Link href={buildWeakTopicTutorHref(t)} prefetch={false}>
-                          <Bot className="h-3.5 w-3.5" />
-                          Ask AI Tutor
-                        </Link>
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-solid)]/70">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${topicBarColor(t.score)}`}
+                          style={{ width: `${Math.max(4, t.score)}%` }}
+                        />
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="min-h-11 gap-1.5 text-xs"
+                          disabled={Boolean(launchingId)}
+                          onClick={() => void startPracticeDrill(t)}
+                        >
+                          {isLaunching ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Building drill…
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Practice drill
+                            </>
+                          )}
+                        </Button>
+                        <Button asChild size="sm" variant="outline" className="min-h-11 gap-1.5 text-xs">
+                          <Link href={`/quizzes/${t.quizId}`} prefetch={false}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Retake quiz
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm" variant="ghost" className="min-h-11 gap-1.5 text-xs">
+                          <Link href={buildWeakTopicTutorHref(t)} prefetch={false}>
+                            <Bot className="h-3.5 w-3.5" />
+                            Ask AI Tutor
+                          </Link>
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </SkeletonHandoff>
         </GlassCard>
       </div>
     </PageShell>

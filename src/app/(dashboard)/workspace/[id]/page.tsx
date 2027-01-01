@@ -23,6 +23,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
+import { DetailPanelSkeleton, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
 import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
@@ -198,7 +199,9 @@ function WorkspaceDetailContent({ id }: { id: string }) {
   if (loading) {
     return (
       <PageShell inset header={<TopBar title="Workspace" subtitle="Loading workspace…" />}>
-        <div className="py-16 text-center text-sm text-muted">Loading workspace…</div>
+        <SkeletonHandoff loading skeleton={<DetailPanelSkeleton />}>
+          <div />
+        </SkeletonHandoff>
       </PageShell>
     );
   }
@@ -499,7 +502,9 @@ export default function WorkspaceDetailPage({
     <Suspense
       fallback={
         <PageShell inset header={<TopBar title="Workspace" subtitle="Loading workspace…" />}>
-          <div className="py-16 text-center text-sm text-muted">Loading workspace…</div>
+          <SkeletonHandoff loading skeleton={<DetailPanelSkeleton />}>
+            <div />
+          </SkeletonHandoff>
         </PageShell>
       }
     >

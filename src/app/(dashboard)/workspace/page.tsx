@@ -30,6 +30,7 @@ import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
 import { PortalPopover } from "@/components/ui/portal-popover";
 import {
   SkeletonHandoff,
+  StaggeredCardReveal,
   WorkspaceCardSkeletonGrid,
 } from "@/components/ui/skeleton-handoff";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
@@ -375,7 +376,7 @@ export default function WorkspacesPage() {
             </GlassCard>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {workspaces.map((ws) => {
+              {workspaces.map((ws, idx) => {
                 const color = getWorkspaceColor(ws.color);
                 const menuOpen = openMenuId === ws.id;
                 const totalItems =
@@ -384,16 +385,16 @@ export default function WorkspacesPage() {
                   (ws.counts?.quizzes ?? 0) +
                   (ws.counts?.flashcards ?? 0);
                 return (
-                  <GlassCard
-                    key={ws.id}
-                    layer={2}
-                    interactive
-                    onClick={() => router.push(`/workspace/${ws.id}`)}
-                    className={cn(
-                      "group relative cursor-pointer h-full p-4 sm:p-6",
-                      menuOpen && "z-30"
-                    )}
-                  >
+                  <StaggeredCardReveal key={ws.id} index={idx}>
+                    <GlassCard
+                      layer={2}
+                      interactive
+                      onClick={() => router.push(`/workspace/${ws.id}`)}
+                      className={cn(
+                        "group relative cursor-pointer h-full p-4 sm:p-6",
+                        menuOpen && "z-30"
+                      )}
+                    >
                     <div className="flex items-start justify-between gap-4">
                       <div
                         className={cn(
@@ -466,7 +467,8 @@ export default function WorkspacesPage() {
                         Open <ArrowRight className="h-3 w-3" />
                       </span>
                     </div>
-                  </GlassCard>
+                    </GlassCard>
+                  </StaggeredCardReveal>
                 );
               })}
             </div>

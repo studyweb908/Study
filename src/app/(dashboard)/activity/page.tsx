@@ -20,6 +20,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { QuizRowSkeletonList, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { progressApi } from "@/lib/api";
 
@@ -276,91 +277,94 @@ export default function ActivityPage() {
             </div>
           </div>
 
-          {loading ? (
-            <p className="py-6 text-center text-sm text-muted">Loading activity…</p>
-          ) : filteredItems.length === 0 ? (
-            <div className="py-10 text-center">
-              <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
-                <ActivityIcon className="h-5 w-5" />
-              </div>
-              <p className="text-sm font-medium text-foreground">
-                {items.length === 0 ? "No activity yet" : "No matching activity"}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {items.length === 0
-                  ? "Events appear automatically as you upload notes, take quizzes, and finish tasks."
-                  : "Try clearing your search or switching category filters."}
-              </p>
-            </div>
-          ) : (
-            <>
-              <ul className="divide-y divide-[var(--panel-divider)]">
-                {pageItems.map((item) => {
-                  const dest = resolveActivityDestination(item);
-                  return (
-                    <li
-                      key={item.id || `${item.action}-${item.time}`}
-                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
-                          <ActivityCategoryIcon item={item} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 break-words text-sm font-medium text-foreground sm:truncate">
-                            {item.action}
-                          </p>
-                          <p className="line-clamp-2 break-words text-xs text-muted sm:truncate">
-                            {item.subject}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        <span className="font-mono text-xs tabular-nums text-muted">
-                          {timeAgo(item.time)}
-                        </span>
-                        <Link
-                          href={dest.href}
-                          prefetch={false}
-                          title={`Open ${dest.label}`}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-[11px] font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
-                        >
-                          <span className="hidden sm:inline">{dest.label}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {filteredItems.length > PAGE_SIZE ? (
-                <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-3.5">
-                  <span className="mr-1 font-mono text-xs tabular-nums text-muted">
-                    Page {page} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+          <SkeletonHandoff
+            loading={loading}
+            skeleton={<QuizRowSkeletonList count={5} />}
+          >
+            {filteredItems.length === 0 ? (
+              <div className="py-10 text-center">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted">
+                  <ActivityIcon className="h-5 w-5" />
                 </div>
-              ) : null}
-            </>
-          )}
+                <p className="text-sm font-medium text-foreground">
+                  {items.length === 0 ? "No activity yet" : "No matching activity"}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  {items.length === 0
+                    ? "Events appear automatically as you upload notes, take quizzes, and finish tasks."
+                    : "Try clearing your search or switching category filters."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <ul className="divide-y divide-[var(--panel-divider)]">
+                  {pageItems.map((item) => {
+                    const dest = resolveActivityDestination(item);
+                    return (
+                      <li
+                        key={item.id || `${item.action}-${item.time}`}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground">
+                            <ActivityCategoryIcon item={item} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 break-words text-sm font-medium text-foreground sm:truncate">
+                              {item.action}
+                            </p>
+                            <p className="line-clamp-2 break-words text-xs text-muted sm:truncate">
+                              {item.subject}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <span className="font-mono text-xs tabular-nums text-muted">
+                            {timeAgo(item.time)}
+                          </span>
+                          <Link
+                            href={dest.href}
+                            prefetch={false}
+                            title={`Open ${dest.label}`}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-xs font-medium text-foreground transition hover:bg-[var(--panel-hover)]"
+                          >
+                            <span className="hidden sm:inline">{dest.label}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {filteredItems.length > PAGE_SIZE ? (
+                  <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--panel-divider)] pt-3.5">
+                    <span className="mr-1 font-mono text-xs tabular-nums text-muted">
+                      Page {page} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Previous page"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next page"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </SkeletonHandoff>
         </GlassCard>
       </div>
 

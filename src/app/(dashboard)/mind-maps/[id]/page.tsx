@@ -7,6 +7,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DetailPanelSkeleton, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
 import { MindMapViewer } from "@/components/mind-map/mind-map-viewer";
 import { mindMapsApi, type MindMapRecord } from "@/lib/api";
 
@@ -45,7 +46,7 @@ export default function MindMapDetailPage() {
   if (error && !map) {
     return (
       <PageShell inset header={<TopBarMini title="Mind map" />}>
-        <Link href="/mind-maps" prefetch={false} className="text-sm text-violet-300 hover:underline">
+        <Link href="/mind-maps" prefetch={false} className="text-sm text-[var(--primary)] hover:underline">
           ← Back to mind maps
         </Link>
         <p className="mt-3 text-sm text-red-400">{error}</p>
@@ -56,7 +57,9 @@ export default function MindMapDetailPage() {
   if (!map) {
     return (
       <PageShell inset>
-        <p className="text-sm text-muted">Loading mind map...</p>
+        <SkeletonHandoff loading skeleton={<DetailPanelSkeleton />}>
+          <div />
+        </SkeletonHandoff>
       </PageShell>
     );
   }
