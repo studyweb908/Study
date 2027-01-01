@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image, { type StaticImageData } from "next/image";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
+import { MOTION_FEEL, getFeelTransition } from "@/lib/motion-feel";
 import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
 import { VelocityTiltPhoto } from "@/components/ui/velocity-tilt-photo";
 
@@ -20,7 +21,8 @@ type SharedPhotoModalProps = {
 
 /**
  * Shared element expanded photo screen:
- * Morphs from the tapped thumbnail/card via matching Framer Motion layoutId + View Transitions,
+ * Morphs from the tapped thumbnail/card via matching Framer Motion layoutId,
+ * pushes a reversible history state so browser Back closes back to the exact scroll position,
  * recedes background to 0.92, and lets users tilt the expanded photo by swipe/pointer speed.
  */
 export function SharedPhotoModal({
@@ -34,21 +36,79 @@ export function SharedPhotoModal({
 }: SharedPhotoModalProps) {
   const prefersReduced = useReducedMotion();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const savedScrollYRef = useRef<number>(0);
+  const pushedHistoryRef = useRef<boolean>(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useRegisterStackSheet(open);
 
+  const restoreScrollPosition = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const targetY = savedScrollYRef.current;
+    window.requestAnimationFrame(() => {
+      if (Math.abs(window.scrollY - targetY) > 1) {
+        window.scrollTo({ top: targetY, behavior: "auto" });
+      }
+    });
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (typeof window !== "undefined" && pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      window.history.back();
+      onCloseRef.current();
+      restoreScrollPosition();
+      return;
+    }
+    onCloseRef.current();
+    restoreScrollPosition();
+  }, [restoreScrollPosition]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || typeof window === "undefined") return;
+
+    savedScrollYRef.current = window.scrollY;
+    const currentState =
+      window.history.state && typeof window.history.state === "object"
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    if (currentState.studySharedPhoto !== layoutId) {
+      try {
+        window.history.pushState(
+          { ...currentState, studySharedPhoto: layoutId },
+          ""
+        );
+        pushedHistoryRef.current = true;
+      } catch {
+        pushedHistoryRef.current = false;
+      }
+    }
+
     const timer = window.setTimeout(() => closeButtonRef.current?.focus(), 40);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        requestClose();
+      }
     };
+    const onPopState = () => {
+      pushedHistoryRef.current = false;
+      onCloseRef.current();
+      restoreScrollPosition();
+    };
+
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("popstate", onPopState);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("popstate", onPopState);
     };
-  }, [open, onClose]);
+  }, [open, layoutId, requestClose, restoreScrollPosition]);
 
   if (typeof document === "undefined") return null;
 
@@ -66,8 +126,8 @@ export function SharedPhotoModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
+            transition={{ duration: MOTION_FEEL.skeletonCrossfadeSec }}
+            onClick={requestClose}
             className="fixed inset-0 bg-black/72 backdrop-blur-sm"
           />
 
@@ -84,27 +144,26 @@ export function SharedPhotoModal({
               <button
                 ref={closeButtonRef}
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 aria-label="Close expanded photo"
                 data-testid="shared-photo-close"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <VelocityTiltPhoto
-              maxDeg={14}
+              maxDeg={MOTION_FEEL.maxTiltDeg}
               data-testid="expanded-velocity-photo"
               className="w-full"
             >
               <motion.div
                 layoutId={prefersReduced ? undefined : layoutId}
-                transition={
-                  prefersReduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 320, damping: 28, mass: 0.85 }
-                }
+                initial={prefersReduced ? { opacity: 0 } : undefined}
+                animate={prefersReduced ? { opacity: 1 } : undefined}
+                exit={prefersReduced ? { opacity: 0 } : undefined}
+                transition={getFeelTransition(prefersReduced, "sheet")}
                 className="glass-layer-3 relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-white/20 shadow-2xl"
               >
                 {typeof src === "string" ? (
@@ -126,8 +185,8 @@ export function SharedPhotoModal({
               </motion.div>
             </VelocityTiltPhoto>
 
-            <p className="text-xs font-medium text-white/70">
-              Drag or swipe across the photo to tilt with speed · Release or press Esc to close
+            <p className="text-xs font-medium text-white/75">
+              Drag or swipe across the photo to tilt with speed · Release, press Esc, or Back to close
             </p>
           </div>
         </div>

@@ -301,7 +301,7 @@ export function MaterialMediaPreviewPane({
       <div className={cn("flex h-full min-h-[260px] flex-col items-center justify-center gap-3 p-4 sm:p-6", className)}>
         {effectiveSrc ? (
           <>
-            <VelocityTiltPhoto maxDeg={13} className="w-full max-w-2xl">
+            <VelocityTiltPhoto maxDeg={12} className="w-full max-w-2xl">
               <motion.button
                 type="button"
                 layoutId={prefersReduced ? undefined : layoutKey}
@@ -329,7 +329,7 @@ export function MaterialMediaPreviewPane({
               <button
                 type="button"
                 onClick={() => setPhotoExpanded(true)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground hover:border-[var(--primary)]/50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground active:scale-[0.97] motion-reduce:active:scale-100 hover:border-[var(--primary)]/50"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
                 Inspect with velocity tilt
@@ -338,7 +338,7 @@ export function MaterialMediaPreviewPane({
                 href={effectiveSrc}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground hover:border-[var(--primary)]/50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-medium text-foreground active:scale-[0.97] motion-reduce:active:scale-100 hover:border-[var(--primary)]/50"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Open full image

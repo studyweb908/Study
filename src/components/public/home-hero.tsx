@@ -16,15 +16,7 @@ export function HomeHero() {
   const prefersReduced = useReducedMotion();
 
   const openExpandedPhoto = () => {
-    if (
-      typeof document !== "undefined" &&
-      "startViewTransition" in document &&
-      typeof (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition === "function"
-    ) {
-      setPhotoExpanded(true);
-    } else {
-      setPhotoExpanded(true);
-    }
+    setPhotoExpanded(true);
   };
 
   return (
