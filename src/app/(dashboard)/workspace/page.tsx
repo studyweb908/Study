@@ -40,7 +40,7 @@ import {
   formatRelativeTime,
   getWorkspaceColor,
 } from "@/components/workspace/workspace-theme";
-import { workspacesApi } from "@/lib/api";
+import { authApi, workspacesApi } from "@/lib/api";
 import type {
   WorkspaceCardSummary,
   WorkspaceDashboardOverview,
@@ -74,18 +74,51 @@ export default function WorkspacesPage() {
     } catch {
       // ignore
     }
+    let cancelled = false;
+    authApi
+      .me()
+      .then(({ user }) => {
+        if (cancelled) return;
+        const remote = (user?.preferences as Record<string, unknown> | undefined)?.favoriteWorkspaces;
+        if (remote && typeof remote === "object") {
+          setLikedIds(remote as Record<string, boolean>);
+          try {
+            localStorage.setItem("studyweb_liked_workspaces", JSON.stringify(remote));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // ignore network errors during background hydration
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const toggleWorkspaceLike = (wsId: string, next: boolean) => {
-    setLikedIds((prev) => {
-      const updated = { ...prev, [wsId]: next };
+  const toggleWorkspaceLike = async (wsId: string, next: boolean) => {
+    const prevMap = likedIds;
+    const updated = { ...prevMap, [wsId]: next };
+    setLikedIds(updated);
+    try {
+      localStorage.setItem("studyweb_liked_workspaces", JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+    try {
+      await authApi.updateProfile({
+        preferences: { favoriteWorkspaces: updated },
+      });
+    } catch {
+      setLikedIds(prevMap);
       try {
-        localStorage.setItem("studyweb_liked_workspaces", JSON.stringify(updated));
+        localStorage.setItem("studyweb_liked_workspaces", JSON.stringify(prevMap));
       } catch {
         // ignore
       }
-      return updated;
-    });
+      throw new Error("Could not save favorite.");
+    }
   };
 
   const [search, setSearch] = useState("");
@@ -424,7 +457,7 @@ export default function WorkspacesPage() {
                               menuAnchorRef.current = e.currentTarget;
                               setOpenMenuId(menuOpen ? null : ws.id);
                             }}
-                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:w-8"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
                           >
                             <MoreVertical className="h-4 w-4" />
                           </button>

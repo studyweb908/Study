@@ -38,6 +38,7 @@ import { ProgressRing } from "@/components/charts/lazy-charts";
 import { useAuth } from "@/components/providers/auth-provider";
 import {
   aiApi,
+  authApi,
   progressApi,
   quizzesApi,
   workspacesApi,
@@ -125,18 +126,51 @@ export default function QuizzesPage() {
     } catch {
       // ignore
     }
+    let cancelled = false;
+    authApi
+      .me()
+      .then(({ user }) => {
+        if (cancelled) return;
+        const remote = (user?.preferences as Record<string, unknown> | undefined)?.favoriteQuizzes;
+        if (remote && typeof remote === "object") {
+          setLikedQuizIds(remote as Record<string, boolean>);
+          try {
+            localStorage.setItem("studyweb_liked_quizzes", JSON.stringify(remote));
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => {
+        // ignore network errors during background hydration
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const toggleQuizLike = (quizId: string, next: boolean) => {
-    setLikedQuizIds((prev) => {
-      const updated = { ...prev, [quizId]: next };
+  const toggleQuizLike = async (quizId: string, next: boolean) => {
+    const prevMap = likedQuizIds;
+    const updated = { ...prevMap, [quizId]: next };
+    setLikedQuizIds(updated);
+    try {
+      localStorage.setItem("studyweb_liked_quizzes", JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+    try {
+      await authApi.updateProfile({
+        preferences: { favoriteQuizzes: updated },
+      });
+    } catch {
+      setLikedQuizIds(prevMap);
       try {
-        localStorage.setItem("studyweb_liked_quizzes", JSON.stringify(updated));
+        localStorage.setItem("studyweb_liked_quizzes", JSON.stringify(prevMap));
       } catch {
         // ignore
       }
-      return updated;
-    });
+      throw new Error("Could not save favorite.");
+    }
   };
 
   const load = useCallback(async () => {
