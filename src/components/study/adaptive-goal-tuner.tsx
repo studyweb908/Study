@@ -142,7 +142,7 @@ export function AdaptiveGoalTuner({
           disabled={saving}
           onChange={(e) => {
             const nextVal = Number(e.target.value);
-            if (nextVal !== sliderMinutes && nextVal % 5 === 0) {
+            if (nextVal !== sliderMinutes) {
               triggerLightHaptic(5);
             }
             setEditedMinutes(nextVal);

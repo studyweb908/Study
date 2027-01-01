@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { getFeelTransition } from "@/lib/motion-feel";
 import { findClosestDetentIndex, triggerLightHaptic } from "@/lib/phase1-motion";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +25,8 @@ type HapticDetentPickerProps<T extends string | number> = {
  * Scroll-snap detent selector following Modern Web Guidance scroll-snap-realtime-feedback:
  * - Native `scrollsnapchanging` + `scrollsnapchange` listeners where supported
  * - RAF + geometric distance + `scrollend` fallback for Safari/Firefox
- * - Light haptic tick (`navigator.vibrate(8)` + tactile click) + crisp spring scale on every snapped size
+ * - Light haptic tick (`navigator.vibrate(8)` where available) + crisp spring snap so Safari iPhone feels tactile without vibrate()
+ * - Fast flicks always settle cleanly onto a discrete detent value
  */
 export function HapticDetentPicker<T extends string | number>({
   items,
@@ -38,6 +40,7 @@ export function HapticDetentPicker<T extends string | number>({
   const trackRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [pendingValue, setPendingValue] = useState<T | null>(null);
+  const [snapPulseKey, setSnapPulseKey] = useState(0);
   const lastHapticValueRef = useRef<T>(value);
   const onChangeRef = useRef(onChange);
   const valueRef = useRef(value);
@@ -65,15 +68,24 @@ export function HapticDetentPicker<T extends string | number>({
       const target = items[index];
       if (!target) return;
       setPendingValue(null);
+      const btn = itemRefs.current[index];
+      if (btn && typeof btn.scrollIntoView === "function") {
+        btn.scrollIntoView({
+          behavior: prefersReduced ? "auto" : "smooth",
+          block: "nearest",
+          inline: "center",
+        });
+      }
       if (target.value !== valueRef.current) {
         if (withHaptic) {
           triggerLightHaptic(8);
         }
         lastHapticValueRef.current = target.value;
+        setSnapPulseKey((k) => k + 1);
         onChangeRef.current(target.value);
       }
     },
-    [items]
+    [items, prefersReduced]
   );
 
   useEffect(() => {
@@ -132,13 +144,13 @@ export function HapticDetentPicker<T extends string | number>({
       }
       if (settleTimer !== null) window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
-        commitIndex(computeClosestIndex(), false);
+        commitIndex(computeClosestIndex(), true);
       }, 110);
     };
 
     const onScrollEnd = () => {
       if (settleTimer !== null) window.clearTimeout(settleTimer);
-      commitIndex(computeClosestIndex(), false);
+      commitIndex(computeClosestIndex(), true);
     };
 
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -153,7 +165,10 @@ export function HapticDetentPicker<T extends string | number>({
   }, [items, computeClosestIndex, commitIndex]);
 
   const selectDetent = (item: HapticDetentItem<T>, index: number) => {
-    triggerLightHaptic(9);
+    if (item.value !== value) {
+      triggerLightHaptic(9);
+      setSnapPulseKey((k) => k + 1);
+    }
     lastHapticValueRef.current = item.value;
     setPendingValue(null);
     onChange(item.value);
@@ -211,7 +226,7 @@ export function HapticDetentPicker<T extends string | number>({
                 }
               }}
               className={cn(
-                "relative flex min-h-10 shrink-0 snap-center flex-col items-center justify-center rounded-xl px-3.5 py-1.5 text-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
+                "relative flex min-h-11 min-w-11 shrink-0 snap-center snap-always flex-col items-center justify-center rounded-xl px-3.5 py-1.5 text-center transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]",
                 active
                   ? "text-[var(--primary-fg)]"
                   : isPending
@@ -221,18 +236,20 @@ export function HapticDetentPicker<T extends string | number>({
             >
               {active ? (
                 <motion.span
-                  layoutId={`detent-pill-${listId}`}
-                  transition={
-                    prefersReduced
-                      ? { duration: 0 }
-                      : { type: "spring", visualDuration: 0.26, bounce: 0.22 }
-                  }
+                  layoutId={prefersReduced ? undefined : `detent-pill-${listId}`}
+                  transition={getFeelTransition(prefersReduced, "snappy")}
                   className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-[0_4px_14px_-4px_var(--primary-glow),inset_0_1px_0_rgba(255,255,255,0.28)]"
                 />
               ) : null}
-              <span className="relative z-10 flex items-center gap-1 whitespace-nowrap text-xs font-semibold">
+              <motion.span
+                key={prefersReduced ? "label-reduced" : `label-${snapPulseKey}`}
+                initial={prefersReduced || !active ? false : { scale: 0.94 }}
+                animate={{ scale: 1 }}
+                transition={getFeelTransition(prefersReduced, "snappy")}
+                className="relative z-10 flex items-center gap-1 whitespace-nowrap text-xs font-semibold"
+              >
                 {item.label}
-              </span>
+              </motion.span>
               {item.sublabel ? (
                 <span
                   className={cn(

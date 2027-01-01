@@ -231,6 +231,12 @@ export function DailyStudyGoalSection() {
             value={sliderMinutes}
             disabled={saving}
             onChange={(e) => {
+              const nextVal = Number(e.target.value);
+              if (nextVal !== sliderMinutes) {
+                if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+                  navigator.vibrate(5);
+                }
+              }
               setDraftMinutes(e.target.value);
               setErrorMessage("");
               setStatusMessage("");
