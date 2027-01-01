@@ -9,6 +9,7 @@ import {
   useReducedMotion,
   useSpring,
 } from "framer-motion";
+import { MOTION_FEEL } from "@/lib/motion-feel";
 import { clampVelocityTilt } from "@/lib/phase1-motion";
 import { cn } from "@/lib/utils";
 
@@ -25,12 +26,13 @@ type VelocityTiltPhotoProps = {
 
 /**
  * Velocity-responsive 3D photo frame:
- * Tracks pointer/touch speed (dx/dt, dy/dt), tilts the photo dynamically proportional
- * to finger speed with a live specular sheen, and springs smoothly back flat on rest/release.
+ * Tracks pointer/touch speed (dx/dt, dy/dt), subtly follows the finger (<= 6px),
+ * tilts proportionally (at most 12deg) with a live specular sheen, and springs
+ * smoothly back flat on rest/release while keeping vertical page touch-scroll smooth.
  */
 export function VelocityTiltPhoto({
   children,
-  maxDeg = 13,
+  maxDeg = MOTION_FEEL.maxTiltDeg,
   className,
   onClick,
   role,
@@ -39,16 +41,21 @@ export function VelocityTiltPhoto({
   "data-testid": testId,
 }: VelocityTiltPhotoProps) {
   const prefersReduced = useReducedMotion();
+  const cappedMaxDeg = Math.min(MOTION_FEEL.maxTiltDeg, Math.max(2, maxDeg));
   const lastSampleRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
   const targetRotateX = useMotionValue(0);
   const targetRotateY = useMotionValue(0);
+  const targetOffsetX = useMotionValue(0);
+  const targetOffsetY = useMotionValue(0);
   const targetGlareX = useMotionValue(50);
   const targetGlareY = useMotionValue(50);
 
-  const rotateX = useSpring(targetRotateX, { stiffness: 260, damping: 18, mass: 0.75 });
-  const rotateY = useSpring(targetRotateY, { stiffness: 260, damping: 18, mass: 0.75 });
+  const rotateX = useSpring(targetRotateX, MOTION_FEEL.springSnappy);
+  const rotateY = useSpring(targetRotateY, MOTION_FEEL.springSnappy);
+  const x = useSpring(targetOffsetX, MOTION_FEEL.springSnappy);
+  const y = useSpring(targetOffsetY, MOTION_FEEL.springSnappy);
   const glareX = useSpring(targetGlareX, { stiffness: 220, damping: 24 });
   const glareY = useSpring(targetGlareY, { stiffness: 220, damping: 24 });
 
@@ -62,6 +69,8 @@ export function VelocityTiltPhoto({
     lastSampleRef.current = null;
     targetRotateX.set(0);
     targetRotateY.set(0);
+    targetOffsetX.set(0);
+    targetOffsetY.set(0);
     targetGlareX.set(50);
     targetGlareY.set(50);
   };
@@ -83,9 +92,13 @@ export function VelocityTiltPhoto({
       const dtSec = Math.max(0.008, (now - prev.t) / 1000);
       const vx = (e.clientX - prev.x) / dtSec;
       const vy = (e.clientY - prev.y) / dtSec;
-      const sample = clampVelocityTilt(vx, vy, maxDeg);
-      targetRotateX.set(sample.rotateX);
+      const isVerticalTouchScroll =
+        e.pointerType === "touch" && Math.abs(vy) > Math.abs(vx) * 1.4;
+      const sample = clampVelocityTilt(vx, vy, cappedMaxDeg);
+      targetRotateX.set(isVerticalTouchScroll ? sample.rotateX * 0.25 : sample.rotateX);
       targetRotateY.set(sample.rotateY);
+      targetOffsetX.set(sample.followX);
+      targetOffsetY.set(isVerticalTouchScroll ? sample.followY * 0.25 : sample.followY);
       targetGlareX.set(sample.glareX);
       targetGlareY.set(sample.glareY);
     }
@@ -98,6 +111,8 @@ export function VelocityTiltPhoto({
     idleTimerRef.current = window.setTimeout(() => {
       targetRotateX.set(0);
       targetRotateY.set(0);
+      targetOffsetX.set(0);
+      targetOffsetY.set(0);
       targetGlareX.set(50);
       targetGlareY.set(50);
     }, 95);
@@ -105,7 +120,7 @@ export function VelocityTiltPhoto({
 
   return (
     <div
-      className={cn("[perspective:960px]", className)}
+      className={cn("touch-pan-y [perspective:960px]", className)}
       onPointerMove={handlePointerMove}
       onPointerUp={resetTilt}
       onPointerLeave={resetTilt}
@@ -133,6 +148,8 @@ export function VelocityTiltPhoto({
             : {
                 rotateX,
                 rotateY,
+                x,
+                y,
                 transformStyle: "preserve-3d",
               }
         }

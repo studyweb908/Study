@@ -102,16 +102,20 @@ test("computeDiffRollTokens only marks changed digits while holding unchanged di
   assert.equal(growDigits[1].direction, 1);
 });
 
-test("clampVelocityTilt maps pointer speed safely within max tilt bounds", () => {
-  const rest = clampVelocityTilt(0, 0, 14);
+test("clampVelocityTilt maps pointer speed safely within 12deg max tilt and 6px follow bounds", () => {
+  const rest = clampVelocityTilt(0, 0, 12);
   assert.equal(rest.rotateX, 0);
   assert.equal(rest.rotateY, 0);
+  assert.equal(rest.followX, 0);
+  assert.equal(rest.followY, 0);
 
-  const fastSwipe = clampVelocityTilt(3000, -3000, 14);
-  assert.equal(fastSwipe.rotateY, 14);
-  assert.equal(fastSwipe.rotateX, 14);
+  const fastSwipe = clampVelocityTilt(3000, -3000, 18);
+  assert.equal(fastSwipe.rotateY, 12);
+  assert.equal(fastSwipe.rotateX, 12);
+  assert.equal(fastSwipe.followX, 6);
+  assert.equal(fastSwipe.followY, -6);
 
-  const mildMove = clampVelocityTilt(-550, 220, 14);
+  const mildMove = clampVelocityTilt(-550, 220, 12);
   assert.equal(mildMove.rotateY, -5);
   assert.equal(mildMove.rotateX, -2);
 });

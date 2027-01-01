@@ -198,25 +198,30 @@ export function computeDiffRollTokens(
 export type VelocityTiltSample = {
   rotateX: number;
   rotateY: number;
+  followX: number;
+  followY: number;
   glareX: number;
   glareY: number;
 };
 
 /**
  * Maps instantaneous pointer/finger velocity (px/sec) into 3D perspective tilt angles
- * and specular highlight coordinates, clamped safely to avoid jarring flips.
+ * (capped strictly at 12deg), subtle positional follow (<= 6px), and specular highlight
+ * coordinates.
  */
 export function clampVelocityTilt(
   vxPxPerSec: number,
   vyPxPerSec: number,
-  maxDeg = 14
+  maxDeg = 12
 ): VelocityTiltSample {
-  const limit = Math.max(2, maxDeg);
+  const limit = Math.min(12, Math.max(2, maxDeg));
   const rotateY = clamp(vxPxPerSec / 110, -limit, limit) || 0;
   const rotateX = clamp(-vyPxPerSec / 110, -limit, limit) || 0;
+  const followX = clamp(vxPxPerSec / 260, -6, 6) || 0;
+  const followY = clamp(vyPxPerSec / 260, -6, 6) || 0;
   const glareX = clamp(50 + (rotateY / limit) * 28, 16, 84);
   const glareY = clamp(50 - (rotateX / limit) * 28, 16, 84);
-  return { rotateX, rotateY, glareX, glareY };
+  return { rotateX, rotateY, followX, followY, glareX, glareY };
 }
 
 export function findClosestDetentIndex(
