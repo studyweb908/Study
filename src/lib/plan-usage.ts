@@ -19,6 +19,7 @@ export type UpiUpgradeRequest = {
   billingCycle: BillingCadence;
   amountInr: number;
   status: UpiRequestStatus;
+  idempotencyKey?: string;
   note?: string;
   submittedAt: string;
 };
@@ -112,6 +113,9 @@ export function sanitizeUpiRequests(raw: unknown): UpiUpgradeRequest[] {
           ? Math.round(amountNum)
           : getPlanAmountInr(planId, billingCycle),
       status,
+      ...(typeof obj.idempotencyKey === "string" && obj.idempotencyKey.trim()
+        ? { idempotencyKey: obj.idempotencyKey.trim().slice(0, 96) }
+        : {}),
       ...(typeof obj.note === "string" && obj.note.trim()
         ? { note: obj.note.trim().slice(0, 140) }
         : {}),

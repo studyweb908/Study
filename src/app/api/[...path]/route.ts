@@ -2439,7 +2439,13 @@ Rules:
           planId?: unknown;
           billingCycle?: unknown;
           note?: unknown;
+          idempotencyKey?: unknown;
         };
+        const rawIdemKey =
+          req.headers.get("idempotency-key") ||
+          (typeof body.idempotencyKey === "string" ? body.idempotencyKey : "");
+        const idempotencyKey = rawIdemKey.trim().slice(0, 96);
+
         const verdict = validateUpiUtr(typeof body.utr === "string" ? body.utr : "");
         if (!verdict.valid) {
           return NextResponse.json(
@@ -2449,15 +2455,39 @@ Rules:
         }
         const currentPrefs = (latestUser.preferences || {}) as Record<string, unknown>;
         const existing = sanitizeUpiRequests(currentPrefs._upiRequests);
+
+        if (idempotencyKey && existing.some((r) => r.idempotencyKey === idempotencyKey)) {
+          return NextResponse.json(
+            { message: "This payment order has already been submitted. Duplicate orders are refused." },
+            { status: 409 }
+          );
+        }
         if (existing.some((r) => r.utr === verdict.cleaned)) {
           return NextResponse.json(
             { message: "This UTR reference has already been submitted for verification." },
-            { status: 400 }
+            { status: 409 }
           );
         }
         const planId: "pro" | "squad" = body.planId === "squad" ? "squad" : "pro";
         const billingCycle: BillingCadence =
           body.billingCycle === "annual" ? "annual" : "monthly";
+        if (
+          existing.some(
+            (r) =>
+              r.status === "pending_verification" &&
+              r.planId === planId &&
+              r.billingCycle === billingCycle
+          )
+        ) {
+          return NextResponse.json(
+            {
+              message:
+                "An order for this plan and billing cycle is already pending verification.",
+            },
+            { status: 409 }
+          );
+        }
+
         const request: UpiUpgradeRequest = {
           id: crypto.randomUUID(),
           utr: verdict.cleaned,
@@ -2466,6 +2496,7 @@ Rules:
           billingCycle,
           amountInr: getPlanAmountInr(planId, billingCycle),
           status: "pending_verification",
+          ...(idempotencyKey ? { idempotencyKey } : {}),
           ...(typeof body.note === "string" && body.note.trim()
             ? { note: body.note.trim().slice(0, 140) }
             : {}),

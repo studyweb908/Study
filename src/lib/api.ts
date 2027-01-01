@@ -883,11 +883,15 @@ export const billingApi = {
     planId: "pro" | "squad";
     billingCycle: BillingCadence;
     note?: string;
+    idempotencyKey?: string;
   }) =>
     api<{ request: UpiUpgradeRequest; usage: PlanUsageSummary }>(
       "/billing/upi-request",
       {
         method: "POST",
+        headers: body.idempotencyKey
+          ? { "Idempotency-Key": body.idempotencyKey }
+          : undefined,
         body: JSON.stringify(body),
       }
     ),

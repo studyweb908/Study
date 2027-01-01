@@ -108,6 +108,9 @@ export function UpgradeUpiModal({
   const dragY = useMotionValue(0);
   const dragControls = useDragControls();
   const pushedHistoryRef = useRef(false);
+  const orderKeyRef = useRef<string>("");
+  const pendingUtrRef = useRef<{ utr: string; usage: PlanUsageSummary } | null>(null);
+  const pendingPreviewRef = useRef(false);
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -134,6 +137,12 @@ export function UpgradeUpiModal({
   useEffect(() => {
     if (!open) return;
     dragY.set(0);
+    orderKeyRef.current =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `order-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    pendingUtrRef.current = null;
+    pendingPreviewRef.current = false;
     setPlanId(initialPlanId);
     setCycle(initialCycle);
     setSeats(initialSeats);
@@ -225,8 +234,9 @@ export function UpgradeUpiModal({
     if (hasSession && utr.trim().length > 0) {
       const verdict = validateUpiUtr(utr);
       if (!verdict.valid) {
-        setError(verdict.error || "Please enter a valid UPI UTR reference.");
-        return false;
+        const msg = verdict.error || "Please enter a valid UPI UTR reference.";
+        setError(msg);
+        throw new Error(msg);
       }
       setSubmitting(true);
       try {
@@ -234,20 +244,20 @@ export function UpgradeUpiModal({
           utr: verdict.cleaned,
           planId,
           billingCycle: cycle,
+          idempotencyKey: orderKeyRef.current || undefined,
           note:
             note.trim() ||
             (seats > 1 ? `Study Pack (${seats} seats)` : undefined),
         });
-        setSubmittedUtr(res.request.utr);
-        onSubmitted?.(res.usage);
+        pendingUtrRef.current = { utr: res.request.utr, usage: res.usage };
         return true;
       } catch (err) {
-        if (err instanceof ApiError) {
-          setError(err.message);
-        } else {
-          setError("Could not submit UTR right now. Please try again.");
-        }
-        return false;
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : "Could not submit UTR right now. Please try again.";
+        setError(msg);
+        throw new Error(msg);
       } finally {
         setSubmitting(false);
       }
@@ -257,8 +267,22 @@ export function UpgradeUpiModal({
     setSubmitting(true);
     await new Promise((r) => setTimeout(r, 420));
     setSubmitting(false);
-    setPreviewReserved(true);
+    pendingPreviewRef.current = true;
     return true;
+  }
+
+  function handleSuccessComplete() {
+    if (pendingUtrRef.current) {
+      const { utr: doneUtr, usage } = pendingUtrRef.current;
+      pendingUtrRef.current = null;
+      setSubmittedUtr(doneUtr);
+      onSubmitted?.(usage);
+      return;
+    }
+    if (pendingPreviewRef.current) {
+      pendingPreviewRef.current = false;
+      setPreviewReserved(true);
+    }
   }
 
   if (!mounted) return null;
@@ -649,6 +673,7 @@ export function UpgradeUpiModal({
                           : `Hold to Pay ${formattedInr}`
                       }
                       onConfirm={handleConfirmHoldPay}
+                      onSuccessComplete={handleSuccessComplete}
                     />
                   </div>
                 </div>

@@ -57,6 +57,7 @@ export function HoldToPayButton({
   const midpointHapticFiredRef = useRef(false);
   const noticeTimerRef = useRef<number | null>(null);
   const armTimerRef = useRef<number | null>(null);
+  const successTimerRef = useRef<number | null>(null);
   const inFlightRef = useRef(false);
 
   const clearTimers = useCallback(() => {
@@ -71,6 +72,10 @@ export function HoldToPayButton({
     if (armTimerRef.current !== null) {
       window.clearTimeout(armTimerRef.current);
       armTimerRef.current = null;
+    }
+    if (successTimerRef.current !== null) {
+      window.clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
     }
   }, []);
 
@@ -99,7 +104,10 @@ export function HoldToPayButton({
       void playDuolingoCheckmarkResolveSound();
       triggerLightHaptic(18);
       if (onSuccessComplete) {
-        window.setTimeout(() => onSuccessComplete(), 750);
+        successTimerRef.current = window.setTimeout(() => {
+          successTimerRef.current = null;
+          onSuccessComplete();
+        }, 650);
       }
     } catch (err) {
       setPhase("error");

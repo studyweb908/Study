@@ -63,7 +63,7 @@ test("Demo Test Mode toggle unlocks unlimited quotas while keeping baseTier accu
   assert.equal(summary.remaining.ai, null);
 });
 
-test("Pending UPI UTR request never auto-unlocks Pro tier", () => {
+test("Pending UPI UTR request preserves idempotencyKey and never auto-unlocks Pro tier", () => {
   const prefs = {
     plan: "free",
     _upiRequests: [
@@ -75,6 +75,7 @@ test("Pending UPI UTR request never auto-unlocks Pro tier", () => {
         billingCycle: "monthly",
         amountInr: 299,
         status: "pending_verification",
+        idempotencyKey: "order_key_12345",
         submittedAt: "2026-12-27T05:00:00.000Z",
       },
     ],
@@ -84,6 +85,7 @@ test("Pending UPI UTR request never auto-unlocks Pro tier", () => {
   assert.equal(summary.pendingUpgrade, true);
   assert.equal(summary.upiRequests.length, 1);
   assert.equal(summary.upiRequests[0]?.status, "pending_verification");
+  assert.equal(summary.upiRequests[0]?.idempotencyKey, "order_key_12345");
 });
 
 test("UTR validator and UPI URI builder format valid payloads", () => {
