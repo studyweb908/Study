@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   CalendarClock,
@@ -98,6 +98,7 @@ const SAMPLE_FLASHCARDS = [
 
 export function ProductPreviewSection() {
   const { user } = useAuth();
+  const prefersReduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState<SandboxTab>("tutor");
   const [tabDirection, setTabDirection] = useState<1 | -1>(1);
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
@@ -156,7 +157,7 @@ export function ProductPreviewSection() {
   return (
     <section
       id="live-preview"
-      className="relative overflow-hidden border-y border-[var(--panel-divider)] px-4 py-12 sm:px-6 sm:py-16 md:py-24 lg:px-8"
+      className="relative overflow-hidden border-y border-[var(--panel-divider)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
     >
       {/* Lightweight CSS ambient illumination behind the glass stage */}
       <div
@@ -169,12 +170,12 @@ export function ProductPreviewSection() {
       />
 
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end md:gap-6">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end md:gap-6">
           <div className="max-w-xl">
-            <p className="text-sm font-semibold text-[var(--primary)]">
+            <p className="type-caption font-mono font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
               Interactive Preview
             </p>
-            <h2 className="font-display mt-2 text-balance text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+            <h2 className="type-display font-display mt-2 text-balance font-semibold text-foreground">
               Try how StudyWeb works before creating an account.
             </h2>
           </div>
@@ -196,7 +197,7 @@ export function ProductPreviewSection() {
                   data-testid={`preview-tab-${tab.id}`}
                   onClick={() => selectTab(tab.id)}
                   className={cn(
-                    "relative inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-10 sm:px-3.5 sm:text-sm",
+                    "type-body relative inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 font-semibold transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:px-3.5",
                     selected
                       ? "text-[var(--primary-fg)]"
                       : "text-muted hover:text-foreground"
@@ -205,7 +206,11 @@ export function ProductPreviewSection() {
                   {selected ? (
                     <motion.span
                       layoutId="preview-tab-pill"
-                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      transition={
+                        prefersReduced
+                          ? { duration: 0.14 }
+                          : { type: "spring", stiffness: 460, damping: 34 }
+                      }
                       className="absolute inset-0 rounded-xl bg-[var(--primary)] shadow-sm"
                     />
                   ) : null}
@@ -219,42 +224,50 @@ export function ProductPreviewSection() {
 
         <div
           role="tabpanel"
-          className="mt-6 grid items-stretch gap-5 sm:mt-8 sm:gap-8 lg:grid-cols-12"
+          className="mt-6 grid items-stretch gap-5 sm:gap-8 lg:grid-cols-12"
         >
-          <div className="glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-7 lg:col-span-5">
+          <div className="glass-panel flex min-w-0 flex-col justify-between rounded-3xl p-5 sm:p-7 lg:col-span-5">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={current.id}
-                initial={{ opacity: 0, x: tabDirection * 18 }}
+                initial={
+                  prefersReduced
+                    ? { opacity: 0 }
+                    : { opacity: 0, x: tabDirection * 18 }
+                }
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: tabDirection * -14 }}
+                exit={
+                  prefersReduced
+                    ? { opacity: 0 }
+                    : { opacity: 0, x: tabDirection * -14 }
+                }
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
                 <p
                   className={cn(
-                    "font-mono text-xs font-semibold uppercase tracking-[0.12em]",
+                    "type-caption font-mono font-semibold uppercase tracking-[0.12em]",
                     current.accentClass
                   )}
                 >
                   {current.label}
                 </p>
-                <h3 className="mt-2.5 text-2xl font-semibold tracking-tight text-foreground">
+                <h3 className="type-title mt-2.5 font-semibold text-foreground">
                   {current.title}
                 </h3>
-                <p className="mt-3 text-base leading-relaxed text-muted">
+                <p className="type-body mt-3 text-muted">
                   {current.summary}
                 </p>
               </motion.div>
             </AnimatePresence>
 
-            <div className="mt-8 border-t border-[var(--panel-divider)] pt-6">
+            <div className="mt-6 border-t border-[var(--panel-divider)] pt-5">
               <Link
                 href={
                   user
                     ? current.route
                     : `/signup?next=${encodeURIComponent(current.route)}`
                 }
-                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 text-sm font-semibold text-[var(--primary-fg)] shadow-sm transition-opacity duration-150 hover:opacity-90"
+                className="type-body inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--primary)] px-5 font-semibold text-[var(--primary-fg)] shadow-sm transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100"
               >
                 {user
                   ? `Open ${current.label}`
@@ -264,7 +277,7 @@ export function ProductPreviewSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div
               data-testid="interactive-preview-stage"
               className="glass-stage relative h-full overflow-hidden rounded-3xl p-4 sm:p-7"
@@ -273,31 +286,39 @@ export function ProductPreviewSection() {
                 {activeTab === "tutor" ? (
                   <motion.div
                     key="tutor"
-                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * 24 }
+                    }
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * -18 }
+                    }
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-4"
                   >
                     <div className="glass-card rounded-2xl p-4">
-                      <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+                      <p className="type-caption font-mono font-medium uppercase tracking-wider text-muted">
                         Your question
                       </p>
-                      <p className="mt-1.5 text-sm font-semibold text-foreground sm:text-base">
+                      <p className="type-body mt-1.5 font-semibold text-foreground">
                         How does the proton gradient drive ATP synthesis in
                         cellular respiration?
                       </p>
                     </div>
                     <div className="glass-card rounded-2xl border-[var(--section-border)] p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="type-caption flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-sky-700 dark:text-sky-300">
                           StudyWeb AI Tutor
                         </span>
-                        <span className="font-mono text-[11px] text-muted">
+                        <span className="font-mono text-muted">
                           Source: Biology Ch. 4 Slides
                         </span>
                       </div>
-                      <p className="mt-2.5 text-sm leading-relaxed text-foreground">
+                      <p className="type-body mt-2.5 text-foreground">
                         Electrons moving along the electron transport chain pump
                         H+ ions into the intermembrane space. As protons flow back
                         through{" "}
@@ -314,19 +335,27 @@ export function ProductPreviewSection() {
                 {activeTab === "quiz" ? (
                   <motion.div
                     key="quiz"
-                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * 24 }
+                    }
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * -18 }
+                    }
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-4"
                   >
-                    <div className="flex items-center justify-between font-mono text-xs text-muted">
+                    <div className="type-caption flex items-center justify-between font-mono text-muted">
                       <span>Question 1 of 5</span>
                       <span className="text-blue-700 dark:text-blue-300">
                         Biology Practice
                       </span>
                     </div>
-                    <p className="text-base font-semibold text-foreground">
+                    <p className="type-body font-semibold text-foreground">
                       Which stage of cellular respiration produces the largest
                       share of ATP?
                     </p>
@@ -344,7 +373,7 @@ export function ProductPreviewSection() {
                             type="button"
                             onClick={() => setQuizChoice(idx)}
                             className={cn(
-                              "flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium transition-all duration-150",
+                              "type-body flex min-h-12 items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-left font-medium transition-all duration-150",
                               picked && correct
                                 ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
                                 : picked && !correct
@@ -354,7 +383,7 @@ export function ProductPreviewSection() {
                           >
                             <span>{opt}</span>
                             {picked ? (
-                              <span className="shrink-0 font-mono text-xs font-semibold">
+                              <span className="type-caption shrink-0 font-mono font-semibold">
                                 {correct ? "Correct" : "Review hint"}
                               </span>
                             ) : null}
@@ -363,7 +392,7 @@ export function ProductPreviewSection() {
                       })}
                     </div>
                     {quizChoice !== null && quizChoice !== 2 ? (
-                      <p className="rounded-xl border border-blue-500/20 bg-blue-500/8 px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
+                      <p className="type-caption rounded-xl border border-blue-500/20 bg-blue-500/8 px-3.5 py-2.5 text-foreground">
                         Hint: Glycolysis and the Krebs Cycle yield 2 ATP each — look for the final membrane-gradient stage that generates ~28–32 ATP.
                       </p>
                     ) : null}
@@ -373,13 +402,21 @@ export function ProductPreviewSection() {
                 {activeTab === "flashcard" ? (
                   <motion.div
                     key="flashcard"
-                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * 24 }
+                    }
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * -18 }
+                    }
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-4"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="type-caption flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-medium text-emerald-700 dark:text-emerald-300">
                         Card {cardIndex + 1} of {SAMPLE_FLASHCARDS.length}
                       </span>
@@ -395,57 +432,89 @@ export function ProductPreviewSection() {
                         data-testid="preview-flashcard-3d"
                         aria-pressed={cardFlipped}
                         onClick={() => setCardFlipped((f) => !f)}
-                        animate={{ rotateY: cardFlipped ? 180 : 0 }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 260,
-                          damping: 24,
-                        }}
-                        className="preserve-3d relative block min-h-[236px] w-full cursor-pointer rounded-2xl text-left touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[218px]"
+                        animate={
+                          prefersReduced
+                            ? undefined
+                            : { rotateY: cardFlipped ? 180 : 0 }
+                        }
+                        transition={
+                          prefersReduced
+                            ? { duration: 0.14 }
+                            : {
+                                type: "spring",
+                                stiffness: 260,
+                                damping: 24,
+                              }
+                        }
+                        className="preserve-3d relative block min-h-[220px] w-full cursor-pointer rounded-2xl text-left touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:min-h-[218px]"
                       >
-                        {/* Front Face */}
-                        <div className="backface-hidden glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/25 p-4 sm:p-6">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                              Prompt
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-muted">
-                              <RotateCw className="h-3.5 w-3.5" />
-                              Tap to flip
-                            </span>
-                          </div>
-                          <p className="font-display my-2.5 text-base font-medium leading-relaxed text-foreground sm:my-3 sm:text-xl">
-                            {currentCard.prompt}
-                          </p>
-                          <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                            <span className="truncate">{currentCard.subject}</span>
-                            {isCardMastered ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
-                                <Check className="h-3.5 w-3.5" />
-                                Known
+                        {prefersReduced ? (
+                          <div className="glass-card flex h-full min-h-[220px] flex-col justify-between rounded-2xl border-emerald-500/35 p-4 sm:p-6">
+                            <div className="type-caption flex items-center justify-between gap-2">
+                              <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                {cardFlipped ? "Answer" : "Prompt"}
                               </span>
-                            ) : null}
+                              <span className="inline-flex items-center gap-1.5 text-muted">
+                                <RotateCw className="h-3.5 w-3.5" />
+                                {cardFlipped ? "Flip back" : "Tap to flip"}
+                              </span>
+                            </div>
+                            <p className="type-title font-display my-2.5 font-medium text-foreground">
+                              {cardFlipped
+                                ? currentCard.answer
+                                : currentCard.prompt}
+                            </p>
+                            <span className="type-caption truncate text-muted">
+                              {currentCard.subject}
+                            </span>
                           </div>
-                        </div>
+                        ) : (
+                          <>
+                            {/* Front Face */}
+                            <div className="backface-hidden glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/25 p-4 sm:p-6">
+                              <div className="type-caption flex items-center justify-between gap-2">
+                                <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                  Prompt
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-muted">
+                                  <RotateCw className="h-3.5 w-3.5" />
+                                  Tap to flip
+                                </span>
+                              </div>
+                              <p className="type-title font-display my-2.5 font-medium text-foreground">
+                                {currentCard.prompt}
+                              </p>
+                              <div className="type-caption flex items-center justify-between gap-2 text-muted">
+                                <span className="truncate">{currentCard.subject}</span>
+                                {isCardMastered ? (
+                                  <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                                    <Check className="h-3.5 w-3.5" />
+                                    Known
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
 
-                        {/* Back Face */}
-                        <div className="backface-hidden rotate-y-180 glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/45 bg-emerald-500/8 p-4 sm:p-6">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                              Answer
-                            </span>
-                            <span className="inline-flex items-center gap-1.5 text-muted">
-                              <RotateCw className="h-3.5 w-3.5" />
-                              Flip back
-                            </span>
-                          </div>
-                          <p className="font-display my-2.5 text-sm font-medium leading-relaxed text-foreground sm:my-3 sm:text-lg">
-                            {currentCard.answer}
-                          </p>
-                          <span className="truncate text-xs text-muted">
-                            {currentCard.subject}
-                          </span>
-                        </div>
+                            {/* Back Face */}
+                            <div className="backface-hidden rotate-y-180 glass-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-2xl border-emerald-500/45 bg-emerald-500/8 p-4 sm:p-6">
+                              <div className="type-caption flex items-center justify-between gap-2">
+                                <span className="font-mono font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                  Answer
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-muted">
+                                  <RotateCw className="h-3.5 w-3.5" />
+                                  Flip back
+                                </span>
+                              </div>
+                              <p className="type-body font-display my-2.5 font-medium text-foreground">
+                                {currentCard.answer}
+                              </p>
+                              <span className="type-caption truncate text-muted">
+                                {currentCard.subject}
+                              </span>
+                            </div>
+                          </>
+                        )}
                       </motion.button>
                     </div>
 
@@ -456,7 +525,7 @@ export function ProductPreviewSection() {
                           type="button"
                           onClick={() => stepCard(-1)}
                           aria-label="Previous sample flashcard"
-                          className="glass-card inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40 sm:h-9 sm:w-9"
+                          className="glass-card inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
                         >
                           <ChevronLeft className="h-4 w-4" />
                         </button>
@@ -464,7 +533,7 @@ export function ProductPreviewSection() {
                           type="button"
                           onClick={() => stepCard(1)}
                           aria-label="Next sample flashcard"
-                          className="glass-card inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40 sm:h-9 sm:w-9"
+                          className="glass-card inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-foreground transition-colors hover:border-emerald-500/40"
                         >
                           <ChevronRight className="h-4 w-4" />
                         </button>
@@ -474,14 +543,14 @@ export function ProductPreviewSection() {
                         <button
                           type="button"
                           onClick={() => stepCard(1)}
-                          className="glass-card inline-flex min-h-10 items-center rounded-xl px-3 text-xs font-semibold text-muted transition-colors hover:text-foreground sm:min-h-9"
+                          className="type-caption glass-card inline-flex min-h-11 items-center rounded-xl px-3.5 font-semibold text-muted transition-colors hover:text-foreground"
                         >
                           Review again
                         </button>
                         <button
                           type="button"
                           onClick={markCardKnown}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 sm:min-h-9"
+                          className="type-caption inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 font-semibold text-white transition-opacity hover:opacity-90"
                         >
                           <Check className="h-3.5 w-3.5" />
                           Got it
@@ -494,13 +563,21 @@ export function ProductPreviewSection() {
                 {activeTab === "plan" ? (
                   <motion.div
                     key="plan"
-                    initial={{ opacity: 0, x: tabDirection * 24 }}
+                    initial={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * 24 }
+                    }
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: tabDirection * -18 }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: tabDirection * -18 }
+                    }
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                     className="space-y-3"
                   >
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="type-caption flex items-center justify-between">
                       <span className="font-medium text-muted">
                         Today&apos;s Focus Blocks
                       </span>
@@ -516,7 +593,7 @@ export function ProductPreviewSection() {
                         onClick={() => togglePlan(item.id)}
                         className="glass-card flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-left transition-colors duration-150 hover:border-cyan-500/40"
                       >
-                        <span className="flex items-center gap-3 text-sm font-medium">
+                        <span className="type-body flex items-center gap-3 font-medium">
                           {item.done ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                           ) : (
@@ -532,7 +609,7 @@ export function ProductPreviewSection() {
                             {item.label}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                        <span className="type-caption shrink-0 font-mono tabular-nums text-muted">
                           {item.time}
                         </span>
                       </button>

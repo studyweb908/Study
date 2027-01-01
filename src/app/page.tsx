@@ -7,9 +7,10 @@ import { HomeHero } from "@/components/public/home-hero";
 import {
   FeatureShowcaseSection,
   FinalCtaSection,
-  HomeHowItWorksSection,
   PricingAndPoliciesSection,
+  WorkflowProofSection,
 } from "@/components/public/home-sections";
+import { MobileStickyCta } from "@/components/public/mobile-sticky-cta";
 import { ProductPreviewSection } from "@/components/public/product-preview";
 import { FaqAccordion } from "@/components/public/faq-accordion";
 import {
@@ -87,24 +88,26 @@ export default function HomePage() {
         <HomeHero />
         <FeatureShowcaseSection />
         <ProductPreviewSection />
-        <HomeHowItWorksSection />
+        <WorkflowProofSection />
         <PricingAndPoliciesSection />
 
         <section
           id="faq"
-          className="border-t border-[var(--panel-divider)] px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+          className="border-t border-[var(--panel-divider)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
         >
           <div className="mx-auto max-w-4xl">
-            <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <p className="text-sm font-semibold text-[var(--primary)]">FAQ</p>
-                <h2 className="font-display mt-2 text-balance text-3xl font-semibold tracking-[-0.02em] text-foreground sm:text-4xl">
+                <p className="type-caption font-mono font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
+                  FAQ
+                </p>
+                <h2 className="type-display font-display mt-2 text-balance font-semibold text-foreground">
                   Frequently asked questions.
                 </h2>
               </div>
               <Link
                 href="/faq"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--primary)] hover:underline"
+                className="type-body inline-flex min-h-11 items-center gap-1.5 font-semibold text-[var(--primary)] hover:underline"
               >
                 View all questions
                 <ArrowRight className="h-4 w-4" />
@@ -115,6 +118,7 @@ export default function HomePage() {
         </section>
 
         <FinalCtaSection />
+        <MobileStickyCta />
       </PublicShell>
     </HomeAuthRedirect>
   );
