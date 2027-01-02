@@ -7,9 +7,9 @@ import "./globals.css";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
+  weight: ["600", "700"],
   variable: "--font-fraunces",
   display: "swap",
-  axes: ["opsz"],
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -22,6 +22,7 @@ const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
   display: "swap",
+  preload: false,
 });
 
 const nunito = Nunito({
@@ -29,6 +30,7 @@ const nunito = Nunito({
   weight: ["600", "700", "800", "900"],
   variable: "--font-duo",
   display: "swap",
+  preload: false,
 });
 
 const siteUrl = getSiteBaseUrl();

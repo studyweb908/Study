@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, use, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -26,18 +27,79 @@ import { FeatureErrorBoundary } from "@/components/ui/error-boundary";
 import { DetailPanelSkeleton, SkeletonHandoff } from "@/components/ui/skeleton-handoff";
 import { SlidingTabContent } from "@/components/ui/sliding-tabs";
 import { MOTION_FEEL } from "@/lib/motion-feel";
-import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
-import { WorkspaceExportDrawer } from "@/components/workspace/workspace-export-drawer";
 import { WorkspaceOverviewSection } from "@/components/workspace/workspace-overview-section";
-import { WorkspaceStudyDesk } from "@/components/workspace/workspace-study-desk";
-import { WorkspaceSummariesSection } from "@/components/workspace/workspace-summaries-section";
-import { WorkspaceQuizzesSection } from "@/components/workspace/workspace-quizzes-section";
-import { WorkspaceFlashcardsSection } from "@/components/workspace/workspace-flashcards-section";
-import { WorkspacePlannerSection } from "@/components/workspace/workspace-planner-section";
-import { WorkspaceMindMapsSection } from "@/components/workspace/workspace-mindmaps-section";
-import { WorkspaceProgressSection } from "@/components/workspace/workspace-progress-section";
-import { WorkspaceHistorySection } from "@/components/workspace/workspace-history-section";
 import { workspacesApi } from "@/lib/api";
+
+const WorkspaceCreateModal = dynamic(
+  () =>
+    import("@/components/workspace/workspace-create-modal").then(
+      (m) => m.WorkspaceCreateModal
+    ),
+  { ssr: false }
+);
+const WorkspaceExportDrawer = dynamic(
+  () =>
+    import("@/components/workspace/workspace-export-drawer").then(
+      (m) => m.WorkspaceExportDrawer
+    ),
+  { ssr: false }
+);
+const WorkspaceStudyDesk = dynamic(
+  () =>
+    import("@/components/workspace/workspace-study-desk").then(
+      (m) => m.WorkspaceStudyDesk
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceSummariesSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-summaries-section").then(
+      (m) => m.WorkspaceSummariesSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceQuizzesSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-quizzes-section").then(
+      (m) => m.WorkspaceQuizzesSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceFlashcardsSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-flashcards-section").then(
+      (m) => m.WorkspaceFlashcardsSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspacePlannerSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-planner-section").then(
+      (m) => m.WorkspacePlannerSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceMindMapsSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-mindmaps-section").then(
+      (m) => m.WorkspaceMindMapsSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceProgressSection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-progress-section").then(
+      (m) => m.WorkspaceProgressSection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
+const WorkspaceHistorySection = dynamic(
+  () =>
+    import("@/components/workspace/workspace-history-section").then(
+      (m) => m.WorkspaceHistorySection
+    ),
+  { loading: () => <DetailPanelSkeleton /> }
+);
 import { STUDYWEB_WORKSPACE_UPLOAD_COMPLETED_EVENT } from "@/lib/workspace-uploads";
 import type {
   WorkspaceDetailPayload,

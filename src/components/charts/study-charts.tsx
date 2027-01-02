@@ -271,3 +271,30 @@ export function ProgressRing({ value, label = "Overall" }: { value: number; labe
     </div>
   );
 }
+
+export function WorkspaceScoreBarChart({
+  data,
+}: {
+  data: { label: string; score: number }[];
+}) {
+  return (
+    <SafeChartBox className="h-[220px] w-full min-w-0">
+      <ResponsiveContainer width="100%" minWidth={0} height="100%">
+        <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
+          <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} tickLine={false} />
+          <YAxis
+            domain={[0, 100]}
+            width={36}
+            stroke="var(--muted)"
+            fontSize={11}
+            tickLine={false}
+            axisLine={false}
+          />
+          <Tooltip contentStyle={tooltipStyle} />
+          <Bar dataKey="score" fill="var(--chart-bar)" radius={[6, 6, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </SafeChartBox>
+  );
+}

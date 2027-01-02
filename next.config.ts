@@ -4,12 +4,21 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   compress: true,
   devIndicators: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 31536000,
+  },
   experimental: {
     optimizePackageImports: [
       "lucide-react",
       "framer-motion",
       "recharts",
       "@radix-ui/react-dropdown-menu",
+      "@radix-ui/react-slot",
+      "react-markdown",
+      "remark-gfm",
+      "clsx",
+      "tailwind-merge",
     ],
   },
   allowedDevOrigins: [
@@ -35,6 +44,15 @@ const nextConfig: NextConfig = {
     ].join("; ");
 
     return [
+      {
+        source: "/assets/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
       {
         source: "/(.*)",
         headers: [

@@ -40,3 +40,8 @@ export const GroupProgressOverview = dynamic(
   () => import("./study-charts").then((m) => m.GroupProgressOverview),
   { ssr: false, loading: () => <ChartSkeleton className="h-44 w-full" /> }
 );
+
+export const WorkspaceScoreBarChart = dynamic(
+  () => import("./study-charts").then((m) => m.WorkspaceScoreBarChart),
+  { ssr: false, loading: () => <ChartSkeleton className="h-[220px] w-full" /> }
+);

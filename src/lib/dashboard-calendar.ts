@@ -228,12 +228,22 @@ function getStartOfMondayWeek(date: Date): Date {
   return d;
 }
 
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+function formatValidDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function computeStreakSummary(
   activityMap: Map<string, DayActivitySummary>,
   now = new Date()
 ): StreakSummary {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const todayKey = toLocalDateKey(today)!;
+  const todayKey = formatValidDateKey(today);
+  const todayTime = today.getTime();
 
   const activeKeys = new Set<string>();
   for (const [key, summary] of activityMap.entries()) {
@@ -257,7 +267,7 @@ export function computeStreakSummary(
 
   let currentStreak = 0;
   while (true) {
-    const key = toLocalDateKey(cursor)!;
+    const key = formatValidDateKey(cursor);
     if (!activeKeys.has(key)) break;
     currentStreak += 1;
     cursor.setDate(cursor.getDate() - 1);
@@ -267,18 +277,24 @@ export function computeStreakSummary(
   const sortedDates = [...activeKeys].sort();
   let longestStreak = 0;
   let running = 0;
-  let prevTime: number | null = null;
+  let prevDayEpoch: number | null = null;
   const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
   for (const key of sortedDates) {
-    const current = parseLocalDateKey(key).getTime();
-    if (prevTime !== null && Math.round((current - prevTime) / ONE_DAY_MS) === 1) {
+    const dayEpoch = Math.floor(
+      Date.UTC(
+        Number(key.slice(0, 4)),
+        Number(key.slice(5, 7)) - 1,
+        Number(key.slice(8, 10))
+      ) / ONE_DAY_MS
+    );
+    if (prevDayEpoch !== null && dayEpoch - prevDayEpoch === 1) {
       running += 1;
     } else {
       running = 1;
     }
     if (running > longestStreak) longestStreak = running;
-    prevTime = current;
+    prevDayEpoch = dayEpoch;
   }
 
   const monthPrefix = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-`;
@@ -288,25 +304,26 @@ export function computeStreakSummary(
   }
 
   const monday = getStartOfMondayWeek(today);
-  const weekDays: WeekStreakDay[] = Array.from({ length: 7 }, (_, i) => {
+  const weekDays: WeekStreakDay[] = new Array(7);
+  for (let i = 0; i < 7; i++) {
     const d = new Date(monday);
     d.setDate(monday.getDate() + i);
-    const key = toLocalDateKey(d)!;
+    const key = formatValidDateKey(d);
     const summary = activityMap.get(key);
     const count = summary?.activityCount ?? 0;
     const isDayActive = activeKeys.has(key);
-    const shortLabel = d.toLocaleDateString("en-US", { weekday: "short" });
-    return {
+    const shortLabel = WEEKDAY_SHORT[d.getDay()];
+    weekDays[i] = {
       dateKey: key,
       shortLabel,
       dayLetter: shortLabel.slice(0, 1),
       dayNumber: d.getDate(),
       isToday: key === todayKey,
-      isFuture: d.getTime() > today.getTime(),
+      isFuture: d.getTime() > todayTime,
       active: isDayActive,
       count,
     };
-  });
+  }
 
   return {
     currentStreak,

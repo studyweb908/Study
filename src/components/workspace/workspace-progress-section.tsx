@@ -1,15 +1,6 @@
 "use client";
 
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
   Activity,
   Award,
   BookOpen,
@@ -19,8 +10,11 @@ import {
   Layers,
   Sparkles,
 } from "lucide-react";
-import { ProgressRing, WeeklyActivityChart } from "@/components/charts/lazy-charts";
-import { SafeChartBox } from "@/components/charts/study-charts";
+import {
+  ProgressRing,
+  WeeklyActivityChart,
+  WorkspaceScoreBarChart,
+} from "@/components/charts/lazy-charts";
 import { GlassCard } from "@/components/ui/glass-card";
 import type { WorkspaceProgressMetrics } from "@/lib/workspace-types";
 
@@ -165,31 +159,7 @@ export function WorkspaceProgressSection({
               </p>
             </div>
           ) : (
-            <SafeChartBox className="h-[220px] w-full min-w-0">
-              <ResponsiveContainer width="100%" minWidth={0} height="100%">
-                <BarChart data={quizScoreHistory} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke="var(--panel-divider)" vertical={false} />
-                  <XAxis dataKey="label" stroke="var(--muted)" fontSize={11} tickLine={false} />
-                  <YAxis
-                    domain={[0, 100]}
-                    width={36}
-                    stroke="var(--muted)"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "var(--surface-solid)",
-                      border: "1px solid var(--border)",
-                      borderRadius: 12,
-                      fontSize: 12,
-                    }}
-                  />
-                  <Bar dataKey="score" fill="var(--chart-bar)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </SafeChartBox>
+            <WorkspaceScoreBarChart data={quizScoreHistory} />
           )}
         </GlassCard>
       </div>

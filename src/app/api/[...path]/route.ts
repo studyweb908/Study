@@ -914,14 +914,6 @@ function buildGroupDetail(group: DbGroupRow, membersMap: Map<string, DbUser>): G
   };
 }
 
-function sameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
 async function handleRequest(
   req: NextRequest,
   context: { params: Promise<{ path?: string[] }> }
@@ -2740,12 +2732,39 @@ Rules:
         });
 
         const now = new Date();
+        const weekdayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
         const days = Array.from({ length: 7 }, (_, i) => {
           const d = new Date(now);
           d.setDate(now.getDate() - (6 - i));
-          return d;
+          const key = toLocalDateKey(d) || "";
+          return {
+            key,
+            label: weekdayShort[d.getDay()],
+          };
         });
-        const dayLabel = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short" });
+        const activityCountByDay = new Map<string, number>();
+        for (const a of activities) {
+          const key = toLocalDateKey(a.time);
+          if (key) {
+            activityCountByDay.set(key, (activityCountByDay.get(key) ?? 0) + 1);
+          }
+        }
+        const attemptCountByDay = new Map<string, number>();
+        const attemptScoreSumByDay = new Map<string, number>();
+        for (const a of attempts) {
+          if (!a.takenAt) continue;
+          const key = toLocalDateKey(a.takenAt);
+          if (!key) continue;
+          attemptCountByDay.set(key, (attemptCountByDay.get(key) ?? 0) + 1);
+          attemptScoreSumByDay.set(key, (attemptScoreSumByDay.get(key) ?? 0) + a.score);
+        }
+        const cardsCountByDay = new Map<string, number>();
+        for (const f of sets) {
+          const key = toLocalDateKey(f.createdAt);
+          if (key) {
+            cardsCountByDay.set(key, (cardsCountByDay.get(key) ?? 0) + f.cards.length);
+          }
+        }
         const recordedStudyTimeMap = pruneStudyTimeByDate(
           user.preferences?.studyTimeByDate,
           90,
@@ -2783,53 +2802,43 @@ Rules:
           activityDates: activities.map((a) => a.time),
           weakTopicDetails,
           trends: {
-            studyHours: days.map((day) => {
-              const key = toLocalDateKey(day);
+            studyHours: days.map(({ key, label }) => {
               const recordedHours = key
                 ? Math.round(((recordedStudyTimeMap[key] ?? 0) / 3600) * 10) / 10
                 : 0;
-              const legacyHours =
-                Math.round(
-                  activities.filter((a) => sameDay(day, new Date(a.time))).length * 0.4 * 10
-                ) / 10;
+              const actCount = key ? (activityCountByDay.get(key) ?? 0) : 0;
+              const legacyHours = Math.round(actCount * 0.4 * 10) / 10;
               return {
-                day: dayLabel(day),
+                day: label,
                 value: Math.max(legacyHours, recordedHours),
               };
             }),
-            quizzesCompleted: days.map((day) => ({
-              day: dayLabel(day),
-              value: attempts.filter((a) => a.takenAt && sameDay(day, new Date(a.takenAt))).length,
+            quizzesCompleted: days.map(({ key, label }) => ({
+              day: label,
+              value: key ? (attemptCountByDay.get(key) ?? 0) : 0,
             })),
-            flashcardsStudied: days.map((day) => ({
-              day: dayLabel(day),
-              value: sets
-                .filter((f) => sameDay(day, new Date(f.createdAt)))
-                .reduce((s, f) => s + f.cards.length, 0),
+            flashcardsStudied: days.map(({ key, label }) => ({
+              day: label,
+              value: key ? (cardsCountByDay.get(key) ?? 0) : 0,
             })),
-            averageScore: days.map((day) => {
-              const dayAttempts = attempts.filter(
-                (a) => a.takenAt && sameDay(day, new Date(a.takenAt))
-              );
+            averageScore: days.map(({ key, label }) => {
+              const count = key ? (attemptCountByDay.get(key) ?? 0) : 0;
+              const scoreSum = key ? (attemptScoreSumByDay.get(key) ?? 0) : 0;
               return {
-                day: dayLabel(day),
-                value: dayAttempts.length
-                  ? Math.round(dayAttempts.reduce((s, a) => s + a.score, 0) / dayAttempts.length)
-                  : 0,
+                day: label,
+                value: count ? Math.round(scoreSum / count) : 0,
               };
             }),
-            activity: days.map((day) => ({
-              day: dayLabel(day),
-              value: activities.filter((a) => sameDay(day, new Date(a.time))).length,
+            activity: days.map(({ key, label }) => ({
+              day: label,
+              value: key ? (activityCountByDay.get(key) ?? 0) : 0,
             })),
-            studyTime: days.map((day) => {
-              const key = toLocalDateKey(day);
+            studyTime: days.map(({ key, label }) => {
               const recordedMins = key ? Math.round((recordedStudyTimeMap[key] ?? 0) / 60) : 0;
-              const legacyMins = Math.round(
-                activities.filter((a) => sameDay(day, new Date(a.time))).length * 25
-              );
+              const actCount = key ? (activityCountByDay.get(key) ?? 0) : 0;
+              const legacyMins = Math.round(actCount * 25);
               return {
-                day: dayLabel(day),
+                day: label,
                 value: Math.max(legacyMins, recordedMins),
               };
             }),

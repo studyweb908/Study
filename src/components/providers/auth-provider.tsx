@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   AUTH_UNAUTHORIZED_EVENT,
@@ -20,7 +21,14 @@ import {
 } from "@/lib/api";
 import { emitAuthToast } from "@/lib/auth-toast";
 import { getWelcomeBackStorageKey } from "@/lib/onboarding-profile";
-import { LogoutConfirmModal } from "@/components/auth/logout-confirm-modal";
+
+const LogoutConfirmModal = dynamic(
+  () =>
+    import("@/components/auth/logout-confirm-modal").then(
+      (m) => m.LogoutConfirmModal
+    ),
+  { ssr: false }
+);
 
 const USER_CACHE_KEY = "studyweb_user_cache";
 
@@ -321,12 +329,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
-      <LogoutConfirmModal
-        open={logoutModalOpen}
-        userEmail={user?.email}
-        onCancel={() => setLogoutModalOpen(false)}
-        onConfirm={handleConfirmLogout}
-      />
+      {logoutModalOpen ? (
+        <LogoutConfirmModal
+          open={logoutModalOpen}
+          userEmail={user?.email}
+          onCancel={() => setLogoutModalOpen(false)}
+          onConfirm={handleConfirmLogout}
+        />
+      ) : null}
     </AuthContext.Provider>
   );
 }
