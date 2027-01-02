@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -21,8 +22,12 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";
-import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
+
+const QuizPerformanceOverlay = dynamic(
+  () => import("@/components/quizzes/quiz-performance-overlay").then((m) => m.QuizPerformanceOverlay),
+  { ssr: false }
+);
 import { useAuth } from "@/components/providers/auth-provider";
 import { formatRelativeTime } from "@/components/workspace/workspace-theme";
 import { workspacesApi } from "@/lib/api";
@@ -569,7 +574,7 @@ export function WorkspaceQuizzesSection({
                     value={selectedChatId}
                     onChange={(e) => setSelectedChatId(e.target.value)}
                     aria-label="Workspace quiz previous AI chat context"
-                    className="h-9 rounded-lg border border-[var(--panel-border)] bg-[var(--input-bg)] px-2.5 text-xs text-foreground sm:h-8 sm:w-64"
+                    className="h-11 w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base text-foreground sm:h-8 sm:w-64 sm:rounded-lg sm:px-2.5 sm:text-xs"
                   >
                     <option value="">None (workspace materials only)</option>
                     {chatOptions.map((c) => (

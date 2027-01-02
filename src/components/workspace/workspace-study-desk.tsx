@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,9 +24,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ChatMarkdown } from "@/components/chat/chat-markdown";
-import { LectureRecorderPanel } from "@/components/workspace/lecture-recorder-panel";
 import { MaterialMediaPreviewPane } from "@/components/workspace/material-media-preview";
+
+const LectureRecorderPanel = dynamic(
+  () => import("@/components/workspace/lecture-recorder-panel").then((m) => m.LectureRecorderPanel),
+  { ssr: false }
+);
 import { ApiError, aiApi, workspacesApi } from "@/lib/api";
 import { classifyMaterialPreview } from "@/lib/media-preview";
 import { removeHighlight, upsertHighlight } from "@/lib/material-highlights";
@@ -86,7 +92,7 @@ export function WorkspaceStudyDesk({
   );
 
   const [desktopPreset, setDesktopPreset] = useState<DesktopSplitPreset>("balanced");
-  const [mobileMode, setMobileMode] = useState<MobilePaneMode>("split");
+  const [mobileMode, setMobileMode] = useState<MobilePaneMode>("reader");
   const [readerSubMode, setReaderSubMode] = useState<ReaderSubMode>("media");
   const [recorderOpen, setRecorderOpen] = useState(false);
 
@@ -465,34 +471,21 @@ export function WorkspaceStudyDesk({
               ))}
             </div>
 
-            {/* Mobile switcher pills */}
-            <div
-              role="group"
-              aria-label="Mobile Study Desk view"
-              className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-1 lg:hidden"
-            >
-              {(
-                [
-                  { id: "reader", label: "Reader" },
-                  { id: "split", label: "Split" },
-                  { id: "notes", label: "Notes" },
-                ] as const
-              ).map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  data-testid={`desk-mobile-${mode.id}`}
-                  onClick={() => setMobileMode(mode.id)}
-                  className={cn(
-                    "min-h-9 rounded-lg px-2 text-xs font-semibold transition",
-                    mobileMode === mode.id
-                      ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
-                >
-                  {mode.label}
-                </button>
-              ))}
+            {/* Mobile switcher SlidingTabs (< 1024px) */}
+            <div className="w-full lg:hidden">
+              <SlidingTabs<MobilePaneMode>
+                layoutId="study-desk-mobile-mode"
+                value={mobileMode}
+                onChange={setMobileMode}
+                size="sm"
+                ariaLabel="Mobile Study Desk view"
+                className="w-full [&>button]:flex-1"
+                items={[
+                  { value: "reader", label: "Source", testId: "desk-mobile-reader" },
+                  { value: "notes", label: "Notes", testId: "desk-mobile-notes" },
+                  { value: "split", label: "Split", testId: "desk-mobile-split" },
+                ]}
+              />
             </div>
 
             <Button
@@ -501,7 +494,7 @@ export function WorkspaceStudyDesk({
               variant={recorderOpen ? "default" : "outline"}
               data-testid="study-desk-record-toggle"
               onClick={() => setRecorderOpen((prev) => !prev)}
-              className="h-9 gap-1.5 text-xs"
+              className="h-11 gap-1.5 text-xs sm:h-9"
             >
               <Mic className="h-3.5 w-3.5" />
               {recorderOpen ? "Hide Recorder" : "Record Lecture"}
@@ -513,7 +506,7 @@ export function WorkspaceStudyDesk({
               data-testid="study-desk-drill-weak"
               disabled={drillingQuiz || notes.length === 0}
               onClick={() => void handleDrillWeakConcepts()}
-              className="h-9 gap-1.5 text-xs"
+              className="h-11 gap-1.5 text-xs sm:h-9"
             >
               {drillingQuiz ? (
                 <>
@@ -619,7 +612,7 @@ export function WorkspaceStudyDesk({
                   data-testid="study-desk-source-select"
                   value={selectedSource?.id || ""}
                   onChange={(e) => setSelectedSourceId(e.target.value)}
-                  className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 text-xs font-medium text-foreground outline-none focus:border-[var(--primary)]"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base font-medium text-foreground outline-none focus:border-[var(--primary)] sm:h-9 sm:px-2.5 sm:text-xs"
                 >
                   {sourceMaterials.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -644,7 +637,7 @@ export function WorkspaceStudyDesk({
                     type="button"
                     onClick={() => setReaderSubMode("media")}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11px] font-medium transition",
+                      "min-h-11 rounded-lg px-3 py-1 text-xs font-medium transition sm:min-h-0 sm:px-2.5 sm:text-[11px]",
                       readerSubMode === "media"
                         ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
                         : "text-muted hover:text-foreground"
@@ -657,7 +650,7 @@ export function WorkspaceStudyDesk({
                     data-testid="study-desk-sections-tab"
                     onClick={() => setReaderSubMode("sections")}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11px] font-medium transition",
+                      "min-h-11 rounded-lg px-3 py-1 text-xs font-medium transition sm:min-h-0 sm:px-2.5 sm:text-[11px]",
                       readerSubMode === "sections"
                         ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
                         : "text-muted hover:text-foreground"
@@ -696,7 +689,7 @@ export function WorkspaceStudyDesk({
                                   `\n> **${card.heading}:** ${card.body.replace(/\s+/g, " ").trim().slice(0, 240)}\n`
                                 )
                               }
-                              className="h-7 gap-1 px-2 text-[11px]"
+                              className="h-11 gap-1 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                             >
                               <Quote className="h-3 w-3" />
                               Insert quote
@@ -713,7 +706,7 @@ export function WorkspaceStudyDesk({
                                   card.heading
                                 )
                               }
-                              className="h-7 gap-1 px-2 text-[11px] text-amber-700 hover:bg-amber-500/12 dark:text-amber-300"
+                              className="h-11 gap-1 px-3 text-xs text-amber-700 hover:bg-amber-500/12 dark:text-amber-300 sm:h-7 sm:px-2 sm:text-[11px]"
                             >
                               <Flag className="h-3 w-3" />
                               Needs Review
@@ -752,7 +745,7 @@ export function WorkspaceStudyDesk({
                   data-testid="study-desk-note-select"
                   value={selectedNote?.id || ""}
                   onChange={(e) => setSelectedNoteId(e.target.value)}
-                  className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 text-xs font-medium text-foreground outline-none focus:border-[var(--primary)]"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-base font-medium text-foreground outline-none focus:border-[var(--primary)] sm:h-9 sm:px-2.5 sm:text-xs"
                 >
                   {editableNotes.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -767,7 +760,7 @@ export function WorkspaceStudyDesk({
                   data-testid="study-desk-new-note"
                   disabled={creatingNote}
                   onClick={() => void handleCreateStudyNote()}
-                  className="h-9 shrink-0 gap-1 px-2.5 text-xs"
+                  className="h-11 shrink-0 gap-1 px-3 text-xs sm:h-9 sm:px-2.5"
                 >
                   {creatingNote ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -786,7 +779,7 @@ export function WorkspaceStudyDesk({
                       type="button"
                       onClick={() => setNoteMode(m)}
                       className={cn(
-                        "rounded-lg px-2.5 py-1 text-[11px] font-medium capitalize transition",
+                        "min-h-11 rounded-lg px-3 py-1 text-xs font-medium capitalize transition sm:min-h-0 sm:px-2.5 sm:text-[11px]",
                         noteMode === m
                           ? "bg-[var(--surface-solid)] text-foreground shadow-xs"
                           : "text-muted hover:text-foreground"
@@ -807,7 +800,7 @@ export function WorkspaceStudyDesk({
                     onClick={() =>
                       void persistDraftNote(selectedNote.id, draftTitle, draftContent)
                     }
-                    className="h-8 gap-1 px-2.5 text-xs"
+                    className="h-11 gap-1 px-3 text-xs sm:h-8 sm:px-2.5"
                   >
                     {saveState === "saving" ? (
                       <>

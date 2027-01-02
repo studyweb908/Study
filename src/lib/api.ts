@@ -879,6 +879,7 @@ export const progressApi = {
 };
 
 export const billingApi = {
+  peekUsage: () => peekCachedApi<{ usage: PlanUsageSummary }>("/billing/usage"),
   getUsage: () => api<{ usage: PlanUsageSummary }>("/billing/usage"),
   submitUpiRequest: (body: {
     utr: string;
@@ -909,6 +910,7 @@ export const billingApi = {
 };
 
 export const summariesApi = {
+  peekList: () => peekCachedApi<{ summaries: SavedAiSummaryItem[] }>("/summaries"),
   list: () => api<{ summaries: SavedAiSummaryItem[] }>("/summaries"),
   save: (item: SavedAiSummaryItem) =>
     api<{ summary: SavedAiSummaryItem; summaries: SavedAiSummaryItem[] }>(

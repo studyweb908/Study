@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +28,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
+import { MobileActionSheet, type MobileActionSheetItem } from "@/components/ui/mobile-action-sheet";
 import { PortalPopover } from "@/components/ui/portal-popover";
 import {
   SkeletonHandoff,
@@ -34,8 +36,15 @@ import {
   WorkspaceCardSkeletonGrid,
 } from "@/components/ui/skeleton-handoff";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
-import { WorkspaceCreateModal } from "@/components/workspace/workspace-create-modal";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
+
+const WorkspaceCreateModal = dynamic(
+  () =>
+    import("@/components/workspace/workspace-create-modal").then(
+      (m) => m.WorkspaceCreateModal
+    ),
+  { ssr: false }
+);
 import {
   formatRelativeTime,
   getWorkspaceColor,
@@ -56,10 +65,17 @@ export default function WorkspacesPage() {
   const importInputRef = useRef<HTMLInputElement>(null);
   const menuAnchorRef = useRef<HTMLButtonElement | null>(null);
 
-  const [overview, setOverview] = useState<WorkspaceDashboardOverview | null>(null);
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
-  const [subjects, setSubjects] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = workspacesApi.peekList({ archived: "active" });
+  const [overview, setOverview] = useState<WorkspaceDashboardOverview | null>(
+    () => initialCache?.overview ?? null
+  );
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(
+    () => initialCache?.workspaces ?? []
+  );
+  const [subjects, setSubjects] = useState<string[]>(
+    () => initialCache?.subjects ?? []
+  );
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
@@ -131,6 +147,7 @@ export default function WorkspacesPage() {
   const [editingWorkspace, setEditingWorkspace] = useState<WorkspaceRecord | null>(null);
   const [importing, setImporting] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [mobileActionWs, setMobileActionWs] = useState<WorkspaceCardSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceCardSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -282,7 +299,7 @@ export default function WorkspacesPage() {
               type="button"
               variant="outline"
               size="sm"
-              className="h-10 sm:h-8"
+              className="h-11 sm:h-8"
               disabled={importing}
               onClick={() => importInputRef.current?.click()}
             >
@@ -296,7 +313,7 @@ export default function WorkspacesPage() {
             <Button
               type="button"
               size="sm"
-              className="h-10 sm:h-8"
+              className="h-11 sm:h-8"
               onClick={() => {
                 setModalMode("create");
                 setEditingWorkspace(null);
@@ -450,10 +467,15 @@ export default function WorkspacesPage() {
                           <button
                             type="button"
                             aria-label={`Workspace actions for ${ws.name}`}
-                            aria-expanded={menuOpen}
+                            aria-expanded={menuOpen || mobileActionWs?.id === ws.id}
                             aria-haspopup="menu"
+                            data-testid={`workspace-actions-trigger-${ws.id}`}
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (typeof window !== "undefined" && window.innerWidth < 640) {
+                                setMobileActionWs(ws);
+                                return;
+                              }
                               menuAnchorRef.current = e.currentTarget;
                               setOpenMenuId(menuOpen ? null : ws.id);
                             }}
@@ -582,6 +604,86 @@ export default function WorkspacesPage() {
           </PortalPopover>
         );
       })()}
+
+      <MobileActionSheet
+        open={Boolean(mobileActionWs)}
+        title={mobileActionWs?.name ?? "Workspace"}
+        subtitle={mobileActionWs?.subject || "Workspace actions"}
+        onClose={() => setMobileActionWs(null)}
+        testId="workspace-row-action-sheet"
+        items={
+          mobileActionWs
+            ? ([
+                {
+                  id: "edit",
+                  label: "Edit details",
+                  icon: Edit3,
+                  onSelect: () => {
+                    setModalMode("edit");
+                    setEditingWorkspace(mobileActionWs);
+                    setModalOpen(true);
+                  },
+                },
+                {
+                  id: "export",
+                  label: "Export ZIP",
+                  icon: Download,
+                  onSelect: () => {
+                    void workspacesApi
+                      .exportWorkspace(mobileActionWs.id, mobileActionWs.name)
+                      .then(() => setNotice(`Exported "${mobileActionWs.name}" as a ZIP archive.`))
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : "Failed to export workspace.")
+                      );
+                  },
+                },
+                {
+                  id: "duplicate",
+                  label: "Duplicate",
+                  icon: Copy,
+                  onSelect: () => {
+                    void workspacesApi
+                      .duplicate(mobileActionWs.id)
+                      .then(async () => {
+                        setNotice(`Duplicated "${mobileActionWs.name}".`);
+                        await loadWorkspaces();
+                      })
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : "Failed to duplicate workspace.")
+                      );
+                  },
+                },
+                {
+                  id: "archive",
+                  label: mobileActionWs.archived ? "Restore" : "Archive",
+                  icon: mobileActionWs.archived ? ArchiveRestore : Archive,
+                  onSelect: () => {
+                    void workspacesApi
+                      .update(mobileActionWs.id, { archived: !mobileActionWs.archived })
+                      .then(async () => {
+                        setNotice(
+                          mobileActionWs.archived
+                            ? `Restored "${mobileActionWs.name}".`
+                            : `Archived "${mobileActionWs.name}".`
+                        );
+                        await loadWorkspaces();
+                      })
+                      .catch((err) =>
+                        setError(err instanceof Error ? err.message : "Failed to update workspace.")
+                      );
+                  },
+                },
+                {
+                  id: "delete",
+                  label: "Delete workspace",
+                  icon: Trash2,
+                  tone: "danger",
+                  onSelect: () => setDeleteTarget(mobileActionWs),
+                },
+              ] satisfies MobileActionSheetItem[])
+            : []
+        }
+      />
 
       <WorkspaceCreateModal
         open={modalOpen}

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -31,11 +32,21 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
-import { LectureRecorderPanel } from "@/components/workspace/lecture-recorder-panel";
 import { WorkspaceIconGlyph } from "@/components/workspace/workspace-icon-glyph";
-import { WorkspaceMaterialViewerModal } from "@/components/workspace/workspace-material-viewer-modal";
 import { MaterialPreviewThumbnail } from "@/components/workspace/material-media-preview";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
+
+const LectureRecorderPanel = dynamic(
+  () => import("@/components/workspace/lecture-recorder-panel").then((m) => m.LectureRecorderPanel),
+  { ssr: false }
+);
+const WorkspaceMaterialViewerModal = dynamic(
+  () =>
+    import("@/components/workspace/workspace-material-viewer-modal").then(
+      (m) => m.WorkspaceMaterialViewerModal
+    ),
+  { ssr: false }
+);
 import {
   formatRelativeTime,
   getWorkspaceColor,

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -13,8 +14,19 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { MindMapCanvas, MindMapOutline } from "@/components/mind-map/mind-map-canvas";
-import { MindMapNodeDetailModal } from "@/components/mind-map/mind-map-node-detail";
+
+const MindMapCanvas = dynamic(
+  () => import("@/components/mind-map/mind-map-canvas").then((m) => m.MindMapCanvas),
+  { ssr: false }
+);
+const MindMapOutline = dynamic(
+  () => import("@/components/mind-map/mind-map-canvas").then((m) => m.MindMapOutline),
+  { ssr: false }
+);
+const MindMapNodeDetailModal = dynamic(
+  () => import("@/components/mind-map/mind-map-node-detail").then((m) => m.MindMapNodeDetailModal),
+  { ssr: false }
+);
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Input, Textarea } from "@/components/ui/input";

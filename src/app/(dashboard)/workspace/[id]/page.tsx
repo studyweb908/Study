@@ -329,7 +329,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
               type="button"
               variant="ghost"
               size="sm"
-              className="min-h-10 shrink-0 px-2.5 sm:px-3"
+              className="min-h-11 shrink-0 px-2.5 sm:min-h-10 sm:px-3"
               onClick={() => router.push("/workspace")}
             >
               <ArrowLeft className="h-4 w-4" />
@@ -343,7 +343,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 variant="outline"
                 size="sm"
                 data-testid="workspace-export-trigger"
-                className="min-h-10"
+                className="min-h-11 sm:min-h-10"
                 onClick={() => setExportOpen(true)}
               >
                 <Download className="h-3.5 w-3.5" />
@@ -353,7 +353,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-10"
+                className="min-h-11 sm:min-h-10"
                 onClick={() => setEditOpen(true)}
               >
                 <Edit3 className="h-3.5 w-3.5" />
@@ -364,7 +364,7 @@ function WorkspaceDetailContent({ id }: { id: string }) {
                 variant="outline"
                 size="sm"
                 data-testid="workspace-delete-trigger"
-                className="min-h-10 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300"
+                className="min-h-11 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 sm:min-h-10"
                 onClick={() => setDeleteOpen(true)}
               >
                 <Trash2 className="h-3.5 w-3.5" />

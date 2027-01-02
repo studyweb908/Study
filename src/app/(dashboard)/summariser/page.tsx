@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -115,10 +116,14 @@ export default function SummariserPage() {
   const [mobileTab, setMobileTab] = useState<"source" | "brief" | "saved">("source");
   const [sourceCollapsed, setSourceCollapsed] = useState(false);
 
-  const [savedSummaries, setSavedSummaries] = useState<SavedAiSummaryItem[]>([]);
+  const [savedSummaries, setSavedSummaries] = useState<SavedAiSummaryItem[]>(
+    () => summariesApi.peekList()?.summaries ?? []
+  );
   const [savedSearch, setSavedSearch] = useState("");
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
-  const [usage, setUsage] = useState<PlanUsageSummary | null>(null);
+  const [usage, setUsage] = useState<PlanUsageSummary | null>(
+    () => billingApi.peekUsage()?.usage ?? null
+  );
   const [quotaBlocked, setQuotaBlocked] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -129,13 +134,18 @@ export default function SummariserPage() {
 
   useEffect(() => {
     let active = true;
+    const warmRemote = summariesApi.peekList()?.summaries;
     const offlineSnapshot = loadOfflineSummariesSnapshot(user?.id);
     const localHistory = readLocalAiSummaries(user?.id);
     const cachedItems =
-      offlineSnapshot && offlineSnapshot.summaries.length > 0
-        ? offlineSnapshot.summaries
-        : localHistory;
-    setSavedSummaries(cachedItems);
+      warmRemote && warmRemote.length > 0
+        ? warmRemote
+        : offlineSnapshot && offlineSnapshot.summaries.length > 0
+          ? offlineSnapshot.summaries
+          : localHistory;
+    if (cachedItems.length > 0) {
+      setSavedSummaries(cachedItems);
+    }
 
     const syncFromServer = () => {
       if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -485,7 +495,7 @@ export default function SummariserPage() {
               <button
                 type="button"
                 onClick={handleUndoDelete}
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-2.5 py-1 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90"
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-1 text-xs font-semibold text-[var(--primary-fg)] transition hover:opacity-90 sm:min-h-0 sm:px-2.5"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Undo
@@ -494,7 +504,7 @@ export default function SummariserPage() {
                 type="button"
                 aria-label="Dismiss undo notice"
                 onClick={() => setDeletedUndo(null)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:text-foreground"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted hover:text-foreground sm:h-6 sm:w-6"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -502,56 +512,26 @@ export default function SummariserPage() {
           </div>
         ) : null}
 
-        <div
-          role="tablist"
-          aria-label="Summariser view"
-          className="mb-2.5 grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 lg:hidden"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === "source"}
-            onClick={() => setMobileTab("source")}
-            className={cn(
-              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
-              mobileTab === "source"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                : "text-muted hover:text-foreground"
-            )}
-          >
-            <FileText className="h-3.5 w-3.5 shrink-0" />
-            Source
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === "brief"}
-            onClick={() => setMobileTab("brief")}
-            className={cn(
-              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
-              mobileTab === "brief"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                : "text-muted hover:text-foreground"
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            Brief
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobileTab === "saved"}
-            onClick={() => setMobileTab("saved")}
-            className={cn(
-              "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition",
-              mobileTab === "saved"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                : "text-muted hover:text-foreground"
-            )}
-          >
-            <History className="h-3.5 w-3.5 shrink-0" />
-            Saved ({savedSummaries.length})
-          </button>
+        <div className="mb-2.5 shrink-0 lg:hidden">
+          <SlidingTabs<"source" | "brief" | "saved">
+            layoutId="summariser-mobile-tabs"
+            value={mobileTab}
+            onChange={setMobileTab}
+            size="sm"
+            ariaLabel="Summariser view"
+            className="w-full [&>button]:flex-1"
+            items={[
+              { value: "source", label: "Source", icon: FileText, testId: "summariser-tab-source" },
+              { value: "brief", label: "Brief", icon: Sparkles, testId: "summariser-tab-brief" },
+              {
+                value: "saved",
+                label: "Saved",
+                count: savedSummaries.length,
+                icon: History,
+                testId: "summariser-tab-saved",
+              },
+            ]}
+          />
         </div>
 
         <div
@@ -786,7 +766,7 @@ export default function SummariserPage() {
                     <button
                       type="button"
                       onClick={clearUpload}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
                       aria-label="Remove uploaded file"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -816,7 +796,7 @@ export default function SummariserPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    className="mt-2.5 h-9 px-3 sm:h-8"
+                    className="mt-2.5 h-11 px-4 sm:h-8 sm:px-3"
                     disabled={uploading}
                     onClick={() => inputRef.current?.click()}
                   >
@@ -912,7 +892,7 @@ export default function SummariserPage() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-8 gap-1.5 px-2.5 text-xs"
+                    className="h-11 gap-1.5 px-3 text-xs sm:h-8 sm:px-2.5"
                     onClick={() => void copySummary()}
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -931,7 +911,7 @@ export default function SummariserPage() {
                 <button
                   type="button"
                   onClick={() => setMobileTab("source")}
-                  className="shrink-0 text-xs font-semibold text-[var(--primary)]"
+                  className="inline-flex min-h-11 shrink-0 items-center px-2 text-xs font-semibold text-[var(--primary)]"
                 >
                   Source
                 </button>
@@ -1049,7 +1029,7 @@ export default function SummariserPage() {
                         type="button"
                         onClick={() => handleDeleteSaved(item.id)}
                         aria-label={`Delete ${item.title}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-500"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-500 sm:h-8 sm:w-8"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

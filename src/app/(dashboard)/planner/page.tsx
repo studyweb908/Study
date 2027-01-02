@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
@@ -19,13 +20,17 @@ import {
   weekDayBuckets,
 } from "@/components/planner/planner-utils";
 import { DailyGoalProgressBar } from "@/components/dashboard/daily-goal-progress-bar";
-import { ScrubbableFocusRing } from "@/components/focus/scrubbable-focus-ring";
 import { useFocusTimer } from "@/components/providers/focus-timer-provider";
 import { GlassCard } from "@/components/ui/glass-card";
 import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import { plannerApi, STUDYWEB_STREAK_EXTENDED_EVENT } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePlannerTasks } from "@/hooks/use-planner-tasks";
+
+const ScrubbableFocusRing = dynamic(
+  () => import("@/components/focus/scrubbable-focus-ring").then((m) => m.ScrubbableFocusRing),
+  { ssr: false }
+);
 
 const EMPTY_WEEK_PLACEHOLDERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
@@ -247,7 +252,7 @@ export default function PlannerPage() {
                   aria-label="Previous page"
                   disabled={currentPage <= 1}
                   onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -256,7 +261,7 @@ export default function PlannerPage() {
                   aria-label="Next page"
                   disabled={currentPage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>

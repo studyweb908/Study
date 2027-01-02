@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoldToCompleteButton } from "@/components/ui/hold-to-complete-button";
 import { Input } from "@/components/ui/input";
+import { MobileActionSheet, type MobileActionSheetItem } from "@/components/ui/mobile-action-sheet";
 import { PortalPopover } from "@/components/ui/portal-popover";
 import { resolveHoldCommitStatus } from "@/lib/phase1-motion";
 import type { PlannerTaskRecord } from "@/lib/api";
@@ -25,15 +26,18 @@ type PlannerTaskListProps = {
 };
 
 function TaskMenu({
+  taskTitle,
   onEdit,
   onDelete,
   disabled,
 }: {
+  taskTitle: string;
   onEdit: () => void;
   onDelete: () => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -42,17 +46,37 @@ function TaskMenu({
     setConfirming(false);
   };
 
+  const sheetItems: MobileActionSheetItem[] = [
+    {
+      id: "rename",
+      label: "Rename task",
+      icon: Pencil,
+      onSelect: onEdit,
+    },
+    {
+      id: "delete",
+      label: "Delete task",
+      icon: Trash2,
+      tone: "danger",
+      onSelect: onDelete,
+    },
+  ];
+
   return (
     <div className="relative shrink-0">
       <button
         ref={buttonRef}
         type="button"
         aria-label="Task options"
-        aria-expanded={open}
+        aria-expanded={open || mobileSheetOpen}
         aria-haspopup="menu"
         disabled={disabled}
         onClick={(e) => {
           e.stopPropagation();
+          if (typeof window !== "undefined" && window.innerWidth < 640) {
+            setMobileSheetOpen(true);
+            return;
+          }
           if (open) {
             closeMenu();
           } else {
@@ -60,7 +84,7 @@ function TaskMenu({
             setOpen(true);
           }
         }}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50 sm:h-8 sm:w-8"
+        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground disabled:opacity-50 sm:h-8 sm:w-8"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
@@ -107,6 +131,14 @@ function TaskMenu({
           {confirming ? "Confirm delete" : "Delete"}
         </button>
       </PortalPopover>
+      <MobileActionSheet
+        open={mobileSheetOpen}
+        title={taskTitle}
+        subtitle="Task actions"
+        items={sheetItems}
+        onClose={() => setMobileSheetOpen(false)}
+        testId="planner-task-action-sheet"
+      />
     </div>
   );
 }
@@ -164,7 +196,7 @@ export function PlannerTaskList({
                 }}
               >
                 <Input
-                  className="h-10 min-w-0 flex-1 text-base sm:h-8 sm:min-w-[10rem] sm:text-sm"
+                  className="h-11 min-w-0 flex-1 text-base sm:h-8 sm:min-w-[10rem] sm:text-sm"
                   value={editTitle}
                   autoFocus
                   disabled={busyId === task._id}
@@ -177,7 +209,7 @@ export function PlannerTaskList({
                   <Button
                     type="submit"
                     size="sm"
-                    className="h-10 shrink-0 px-3 sm:h-8"
+                    className="h-11 shrink-0 px-3 sm:h-8"
                     disabled={busyId === task._id || !editTitle.trim()}
                   >
                     Save
@@ -186,7 +218,7 @@ export function PlannerTaskList({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-10 shrink-0 px-3 sm:h-8"
+                    className="h-11 shrink-0 px-3 sm:h-8"
                     onClick={() => setEditingId(null)}
                   >
                     Cancel
@@ -224,13 +256,14 @@ export function PlannerTaskList({
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <button
                     type="button"
-                    className="inline-flex min-h-9 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 sm:min-h-0"
+                    className="inline-flex min-h-11 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 sm:min-h-0"
                     onClick={() => onCycleStatus(task)}
                   >
                     <Badge variant={statusVariant[task.status]}>{task.status}</Badge>
                   </button>
                   {onEdit || onDelete ? (
                     <TaskMenu
+                      taskTitle={task.title}
                       disabled={busyId === task._id}
                       onEdit={() => {
                         setEditingId(task._id);

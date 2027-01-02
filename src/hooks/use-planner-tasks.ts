@@ -4,11 +4,19 @@ import { useCallback, useEffect, useState } from "react";
 import { plannerApi, type PlannerTaskRecord } from "@/lib/api";
 
 export function usePlannerTasks() {
-  const [tasks, setTasks] = useState<PlannerTaskRecord[]>([]);
-  const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>([]);
+  const [tasks, setTasks] = useState<PlannerTaskRecord[]>(
+    () => plannerApi.peekToday()?.tasks ?? []
+  );
+  const [weekTasks, setWeekTasks] = useState<PlannerTaskRecord[]>(
+    () => plannerApi.peekWeek()?.tasks ?? []
+  );
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    const cachedToday = plannerApi.peekToday();
+    const cachedWeek = plannerApi.peekWeek();
+    if (cachedToday) setTasks(cachedToday.tasks);
+    if (cachedWeek) setWeekTasks(cachedWeek.tasks);
     const [today, week] = await Promise.all([
       plannerApi.listToday(),
       plannerApi.listWeek(),
