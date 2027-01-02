@@ -15,12 +15,16 @@ export default function MindMapDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
-  const [map, setMap] = useState<MindMapRecord | null>(null);
+  const [map, setMap] = useState<MindMapRecord | null>(
+    () => mindMapsApi.peekGet(id)?.map ?? null
+  );
   const [error, setError] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    const cached = mindMapsApi.peekGet(id)?.map;
+    if (cached) setMap(cached);
     mindMapsApi
       .get(id)
       .then(({ map: data }) => setMap(data))

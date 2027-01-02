@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Loader2, Mic, Sparkles, Volume2, Waves } from "lucide-react";
 import {
@@ -12,12 +12,24 @@ import { cn } from "@/lib/utils";
 type LiquidVoiceOrbProps = {
   mode: VoiceOrbPhase;
   /** Normalized audio RMS level (0..1). */
-  audioLevel: number;
+  audioLevel?: number;
+  /** Optional mutable ref updated at 60Hz to avoid parent React re-renders. */
+  audioLevelRef?: RefObject<number>;
+  size?: "default" | "compact";
   disabled?: boolean;
   onClick: () => void;
   ariaLabel: string;
   className?: string;
 };
+
+function isContinuousOrbPhase(phase: VoiceOrbPhase): boolean {
+  return (
+    phase === "listening" ||
+    phase === "transcribing" ||
+    phase === "thinking" ||
+    phase === "speaking"
+  );
+}
 
 function traceOrganicBlob(
   ctx: CanvasRenderingContext2D,
@@ -71,11 +83,13 @@ function hexToRgba(hex: string, alpha: number): string {
  * Fluid iridescent Voice Tutor Orb inspired by open-ui 1212481100 + 1369893032.
  * Uses high-DPI canvas harmonic metaball lobes, optical glass specular rims,
  * orbital energy filaments, and reactive audio-amplitude deformation with zero
- * 60Hz React state updates.
+ * 60Hz React state updates. Pauses requestAnimationFrame when idle or offscreen.
  */
 export function LiquidVoiceOrb({
   mode,
-  audioLevel,
+  audioLevel = 0,
+  audioLevelRef,
+  size = "default",
   disabled = false,
   onClick,
   ariaLabel,
@@ -85,6 +99,7 @@ export function LiquidVoiceOrb({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const modeRef = useRef<VoiceOrbPhase>(mode);
   const levelRef = useRef<number>(audioLevel);
+  const externalLevelRef = useRef<RefObject<number> | undefined>(audioLevelRef);
   const smoothLevelRef = useRef<number>(0);
   const pointerRef = useRef<{ tx: number; ty: number; x: number; y: number }>({
     tx: 0,
@@ -93,10 +108,17 @@ export function LiquidVoiceOrb({
     y: 0,
   });
   const isDarkRef = useRef<boolean>(false);
+  const inViewportRef = useRef<boolean>(true);
+  const scheduleDrawRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     modeRef.current = mode;
+    scheduleDrawRef.current?.();
   }, [mode]);
+
+  useEffect(() => {
+    externalLevelRef.current = audioLevelRef;
+  }, [audioLevelRef]);
 
   useEffect(() => {
     levelRef.current = Math.max(0, Math.min(1, audioLevel));
@@ -106,6 +128,7 @@ export function LiquidVoiceOrb({
     if (typeof document === "undefined") return;
     const syncTheme = () => {
       isDarkRef.current = document.documentElement.dataset.theme === "dark";
+      scheduleDrawRef.current?.();
     };
     syncTheme();
     const observer = new MutationObserver(syncTheme);
@@ -129,8 +152,8 @@ export function LiquidVoiceOrb({
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(120, Math.round(rect.width * dpr));
-      const h = Math.max(120, Math.round(rect.height * dpr));
+      const w = Math.max(100, Math.round(rect.width * dpr));
+      const h = Math.max(100, Math.round(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -138,13 +161,16 @@ export function LiquidVoiceOrb({
     };
 
     const drawFrame = (now: number) => {
+      rafId = 0;
       resize();
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
       lastTs = now;
 
       // Smooth incoming RMS level and pointer parallax
-      const targetLvl = levelRef.current;
-      smoothLevelRef.current += (targetLvl - smoothLevelRef.current) * 0.22;
+      const liveLevel = externalLevelRef.current
+        ? Math.max(0, Math.min(1, externalLevelRef.current.current || 0))
+        : levelRef.current;
+      smoothLevelRef.current += (liveLevel - smoothLevelRef.current) * 0.22;
       const p = pointerRef.current;
       p.x += (p.tx - p.x) * 0.12;
       p.y += (p.ty - p.y) * 0.12;
@@ -379,14 +405,65 @@ export function LiquidVoiceOrb({
         ctx.fill();
       }
 
-      if (!prefersReduced) {
+      const shouldKeepLooping =
+        !prefersReduced &&
+        inViewportRef.current &&
+        (typeof document === "undefined" || !document.hidden) &&
+        isContinuousOrbPhase(activeMode);
+
+      if (shouldKeepLooping) {
         rafId = requestAnimationFrame(drawFrame);
       }
     };
 
+    const scheduleDraw = () => {
+      if (rafId) return;
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(drawFrame);
+    };
+
+    scheduleDrawRef.current = scheduleDraw;
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          inViewportRef.current = Boolean(entry?.isIntersecting);
+          if (inViewportRef.current) {
+            scheduleDraw();
+          } else if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { threshold: 0.05 }
+      );
+      intersectionObserver.observe(canvas);
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (inViewportRef.current) {
+        scheduleDraw();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
     drawFrame(performance.now());
     return () => {
+      scheduleDrawRef.current = null;
       if (rafId) cancelAnimationFrame(rafId);
+      intersectionObserver?.disconnect();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, [prefersReduced]);
 
@@ -394,16 +471,24 @@ export function LiquidVoiceOrb({
     const rect = e.currentTarget.getBoundingClientRect();
     pointerRef.current.tx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
     pointerRef.current.ty = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    if (!isContinuousOrbPhase(modeRef.current)) {
+      scheduleDrawRef.current?.();
+    }
   }
 
   function handlePointerLeave() {
     pointerRef.current.tx = 0;
     pointerRef.current.ty = 0;
+    if (!isContinuousOrbPhase(modeRef.current)) {
+      scheduleDrawRef.current?.();
+    }
   }
 
   const isBusy = mode === "transcribing" || mode === "thinking";
   const isListening = mode === "listening";
   const isSpeaking = mode === "speaking";
+  const isCompact = size === "compact";
+  const iconClass = isCompact ? "h-4 w-4 sm:h-5 sm:w-5" : "h-5 w-5 sm:h-6 sm:w-6";
 
   return (
     <motion.button
@@ -417,7 +502,8 @@ export function LiquidVoiceOrb({
       data-orb-mode={mode}
       aria-label={ariaLabel}
       className={cn(
-        "group relative flex h-48 w-48 cursor-pointer items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-transparent disabled:cursor-wait sm:h-60 sm:w-60",
+        "group relative flex cursor-pointer items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-4 focus-visible:ring-offset-transparent disabled:cursor-wait",
+        isCompact ? "h-[104px] w-[104px] sm:h-40 sm:w-40" : "h-48 w-48 sm:h-60 sm:w-60",
         className
       )}
     >
@@ -431,21 +517,22 @@ export function LiquidVoiceOrb({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute flex h-12 w-12 items-center justify-center rounded-full border border-white/40 bg-slate-950/32 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_20px_rgba(0,0,0,0.22)] backdrop-blur-md transition-transform duration-200 group-hover:scale-105 sm:h-14 sm:w-14",
+          "pointer-events-none absolute flex items-center justify-center rounded-full border border-white/40 bg-slate-950/32 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_20px_rgba(0,0,0,0.22)] backdrop-blur-md transition-transform duration-200 group-hover:scale-105",
+          isCompact ? "h-9 w-9 sm:h-11 sm:w-11" : "h-12 w-12 sm:h-14 sm:w-14",
           isListening && "border-white/70 bg-rose-500/35",
           isSpeaking && "border-emerald-200/70 bg-emerald-500/28"
         )}
       >
         {isBusy ? (
-          <Loader2 className="h-5 w-5 animate-spin sm:h-6 sm:w-6" />
+          <Loader2 className={cn(iconClass, "animate-spin")} />
         ) : isListening ? (
-          <Waves className="h-5 w-5 sm:h-6 sm:w-6" />
+          <Waves className={iconClass} />
         ) : isSpeaking ? (
-          <Volume2 className="h-5 w-5 sm:h-6 sm:w-6" />
+          <Volume2 className={iconClass} />
         ) : mode === "done" ? (
-          <Sparkles className="h-5 w-5 sm:h-6 sm:w-6" />
+          <Sparkles className={iconClass} />
         ) : (
-          <Mic className="h-5 w-5 sm:h-6 sm:w-6" />
+          <Mic className={iconClass} />
         )}
       </span>
     </motion.button>

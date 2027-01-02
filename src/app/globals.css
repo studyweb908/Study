@@ -846,6 +846,13 @@ html[data-theme="dark"] [data-section="settings"] {
     font-size: var(--type-display);
     line-height: 1.15;
   }
+
+  @media (max-width: 639px) {
+    :is(input, textarea, select).text-base {
+      font-size: 16px;
+      line-height: 1.45;
+    }
+  }
 }
 
 html {

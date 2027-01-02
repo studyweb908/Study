@@ -1,16 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, BookOpen, GitBranch, Layers, Trash2 } from "lucide-react";
 import type { MindMapRecord } from "@/lib/api";
 import {
   MindMapCanvas,
   MindMapOutline,
-  buildMindMapTree,
 } from "@/components/mind-map/mind-map-canvas";
-import { MindMapNodeDetailModal } from "@/components/mind-map/mind-map-node-detail";
+import { buildRichMindMapTree } from "@/lib/mind-map-layout";
 import { cn } from "@/lib/utils";
+
+const MindMapNodeDetailModal = dynamic(
+  () =>
+    import("@/components/mind-map/mind-map-node-detail").then(
+      (m) => m.MindMapNodeDetailModal
+    ),
+  { ssr: false }
+);
 
 export { MindMapCardPreview } from "@/components/mind-map/mind-map-canvas";
 
@@ -29,7 +37,7 @@ export function MindMapViewer({
     setMap(initialMap);
   }, [initialMap]);
 
-  const root = useMemo(() => buildMindMapTree(map.nodes), [map.nodes]);
+  const root = useMemo(() => buildRichMindMapTree(map.nodes), [map.nodes]);
   const [selectedId, setSelectedId] = useState<string | null>(root?.id ?? null);
   const [modalNodeId, setModalNodeId] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<"map" | "outline">("map");
@@ -83,7 +91,7 @@ export function MindMapViewer({
             <Link
               href="/mind-maps"
               prefetch={false}
-              className="mb-1 inline-flex min-h-8 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
+              className="mb-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               All mind maps
@@ -92,7 +100,7 @@ export function MindMapViewer({
           <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-xl">
             {map.title}
           </h1>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-xs tabular-nums text-muted">
             <span className="inline-flex items-center gap-1">
               <GitBranch className="h-3 w-3" />
               {branchCount} branches
@@ -109,7 +117,7 @@ export function MindMapViewer({
             type="button"
             onClick={onRequestDelete}
             aria-label="Delete mind map"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] px-2.5 text-xs font-medium text-red-600 transition hover:border-red-500/40 hover:bg-red-500/10 sm:min-h-8 dark:text-red-400"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] px-3 text-xs font-medium text-red-600 transition hover:border-red-500/40 hover:bg-red-500/10 sm:min-h-8 sm:px-2.5 dark:text-red-400"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Delete
@@ -128,7 +136,7 @@ export function MindMapViewer({
           aria-selected={mobilePane === "map"}
           onClick={() => setMobilePane("map")}
           className={cn(
-            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
+            "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
             mobilePane === "map"
               ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
               : "text-muted hover:text-foreground"
@@ -143,7 +151,7 @@ export function MindMapViewer({
           aria-selected={mobilePane === "outline"}
           onClick={() => setMobilePane("outline")}
           className={cn(
-            "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
+            "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition",
             mobilePane === "outline"
               ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
               : "text-muted hover:text-foreground"
@@ -161,18 +169,19 @@ export function MindMapViewer({
             mobilePane === "map" ? "flex flex-1" : "hidden"
           )}
         >
-          <section className="glass-panel flex min-h-[290px] flex-1 flex-col overflow-hidden rounded-2xl sm:min-h-[380px] sm:rounded-3xl lg:min-h-0">
+          <section className="glass-panel flex min-h-[320px] flex-1 flex-col overflow-hidden rounded-2xl sm:min-h-[380px] sm:rounded-3xl lg:min-h-0">
             <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--panel-divider)] px-3 py-2 sm:px-4 sm:py-2.5">
               <p className="text-xs font-semibold text-foreground sm:text-sm">
                 Interactive concept map
               </p>
-              <p className="text-[11px] text-muted">
-                Tap any node for full study notes · +/− subtopics
+              <p className="text-xs text-muted">
+                Pinch or drag · Tap node for full guide
               </p>
             </div>
-            <div className="min-h-0 flex-1 p-2 sm:p-3">
+            <div className="min-h-0 flex-1 p-1.5 sm:p-3">
               <MindMapCanvas
                 map={map}
+                root={root}
                 selectedId={selectedId}
                 onSelect={handleInspectNode}
                 className="h-full"
@@ -188,7 +197,7 @@ export function MindMapViewer({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--primary)]">
+                  <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--primary)]">
                     {role}
                   </span>
                   <h2 className="truncate text-sm font-semibold text-foreground">
@@ -199,9 +208,9 @@ export function MindMapViewer({
                   type="button"
                   data-testid="mindmap-mobile-read-notes"
                   onClick={() => setModalNodeId(selected.id)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2.5 text-[11px] font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 text-xs font-semibold text-foreground transition hover:bg-[var(--panel-hover)]"
                 >
-                  <BookOpen className="h-3 w-3 text-[var(--primary)]" />
+                  <BookOpen className="h-3.5 w-3.5 text-[var(--primary)]" />
                   Read full notes
                 </button>
               </div>
@@ -211,7 +220,7 @@ export function MindMapViewer({
                 </p>
               ) : null}
               {selectedKeyPoints.length > 0 ? (
-                <ul className="space-y-1 border-t border-[var(--panel-divider)] pt-2 text-[11px] leading-snug text-foreground/85">
+                <ul className="space-y-1 border-t border-[var(--panel-divider)] pt-2 text-xs leading-snug text-foreground/85">
                   {selectedKeyPoints.slice(0, 2).map((pt, i) => (
                     <li key={i} className="flex items-start gap-1.5">
                       <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[var(--primary)]" />
@@ -221,7 +230,7 @@ export function MindMapViewer({
                 </ul>
               ) : null}
               {selectedExamples.length > 0 ? (
-                <p className="rounded-lg border border-amber-500/20 bg-amber-500/8 px-2.5 py-1.5 text-[11px] leading-snug text-foreground/90">
+                <p className="rounded-lg border border-amber-500/20 bg-amber-500/8 px-2.5 py-1.5 text-xs leading-snug text-foreground/90">
                   <span className="font-semibold">Example: </span>
                   {selectedExamples[0]}
                 </p>
@@ -236,19 +245,19 @@ export function MindMapViewer({
             mobilePane === "outline" ? "flex flex-1" : "hidden"
           )}
         >
-          <section className="glass-panel flex max-h-[300px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
+          <section className="glass-panel flex max-h-[340px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl lg:max-h-none lg:min-h-0 lg:flex-1">
             <div className="shrink-0 border-b border-[var(--panel-divider)] px-3.5 py-2.5">
               <p className="text-sm font-semibold text-foreground">Topics</p>
-              <p className="text-[11px] text-muted">Click any topic to read key points &amp; examples</p>
+              <p className="text-xs text-muted">Click any topic to read key points &amp; examples</p>
             </div>
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-2.5">
-              <MindMapOutline map={map} selectedId={selectedId} onSelect={handleInspectNode} />
+              <MindMapOutline map={map} root={root} selectedId={selectedId} onSelect={handleInspectNode} />
             </div>
           </section>
 
           <section className="glass-panel max-h-[340px] shrink-0 overflow-y-auto rounded-2xl p-3.5 scrollbar-thin sm:rounded-3xl">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">
                 Selected node
               </p>
               {selected ? (
@@ -256,9 +265,9 @@ export function MindMapViewer({
                   type="button"
                   data-testid="open-mindmap-guide-btn"
                   onClick={() => setModalNodeId(selected.id)}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-2 text-[11px] font-semibold text-foreground transition hover:border-[var(--primary)]/40 hover:bg-[var(--panel-hover)]"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3 text-xs font-semibold text-foreground transition hover:border-[var(--primary)]/40 hover:bg-[var(--panel-hover)] sm:min-h-8 sm:rounded-lg sm:px-2.5"
                 >
-                  <BookOpen className="h-3 w-3 text-[var(--primary)]" />
+                  <BookOpen className="h-3.5 w-3.5 text-[var(--primary)]" />
                   Full guide
                 </button>
               ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
 import {
   getChildNodes,
   getNodeBreadcrumbs,
@@ -21,6 +22,8 @@ import {
   type RawMindMapNodeInput,
 } from "@/lib/mind-map-layout";
 import { cn } from "@/lib/utils";
+
+const emptySubscribe = () => () => {};
 
 export function MindMapNodeDetailModal({
   open,
@@ -39,17 +42,26 @@ export function MindMapNodeDetailModal({
   onClose: () => void;
   onEditNode?: (id: string) => void;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
-  const breadcrumbs = nodeId ? getNodeBreadcrumbs(nodes, nodeId) : [];
+  const breadcrumbs = useMemo(
+    () => (nodeId ? getNodeBreadcrumbs(nodes, nodeId) : []),
+    [nodes, nodeId]
+  );
   const current: NormalizedMindMapNode | null =
     breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1] : null;
   const parent: NormalizedMindMapNode | null =
     breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
-  const children = current ? getChildNodes(nodes, current.id) : [];
+  const children = useMemo(
+    () => (current ? getChildNodes(nodes, current.id) : []),
+    [nodes, current]
+  );
+
+  useRegisterStackSheet(isClient && open && Boolean(current));
 
   useEffect(() => {
     if (!open) return;
@@ -60,7 +72,7 @@ export function MindMapNodeDetailModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  if (!mounted || !open || !current) return null;
+  if (!isClient || !open || !current) return null;
 
   const depth = Math.max(0, breadcrumbs.length - 1);
   const roleLabel =
@@ -89,7 +101,7 @@ export function MindMapNodeDetailModal({
   return createPortal(
     <div
       data-section="mind-maps"
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-2.5 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-[110] flex items-end justify-center bg-black/55 backdrop-blur-xs sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="mindmap-modal-title"
@@ -98,14 +110,19 @@ export function MindMapNodeDetailModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[var(--panel-border)] bg-[var(--surface-solid)] shadow-2xl sm:max-h-[88vh] sm:rounded-3xl"
       >
+        {/* Mobile Sheet Grabber */}
+        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-[var(--panel-border)]" />
+        </div>
+
         {/* Top Breadcrumb & Close Header */}
-        <header className="flex items-start justify-between gap-2.5 border-b border-[var(--panel-divider)] px-4 py-3 sm:px-6 sm:py-4">
+        <header className="flex items-start justify-between gap-2.5 border-b border-[var(--panel-divider)] px-4 pb-3 pt-2.5 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1 space-y-1.5">
             <nav
               aria-label="Concept hierarchy"
-              className="flex flex-wrap items-center gap-1 text-[11px] text-muted"
+              className="flex flex-wrap items-center gap-1 text-xs text-muted"
             >
               {breadcrumbs.map((crumb, idx) => {
                 const isLast = idx === breadcrumbs.length - 1;
@@ -118,7 +135,7 @@ export function MindMapNodeDetailModal({
                       <button
                         type="button"
                         onClick={() => onSelectNode(crumb.id)}
-                        className="rounded px-1 py-0.5 text-left transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                        className="inline-flex min-h-9 items-center rounded-lg px-1.5 py-1 text-left transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:min-h-0 sm:px-1 sm:py-0.5"
                       >
                         {crumb.label}
                       </button>
@@ -137,7 +154,7 @@ export function MindMapNodeDetailModal({
               </h2>
               <span
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--panel-border)] px-2 py-0.5 text-[10px] font-semibold",
+                  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--panel-border)] px-2.5 py-0.5 text-xs font-semibold sm:text-[10px]",
                   depth === 0
                     ? "bg-[var(--primary)] text-[var(--primary-fg)]"
                     : "bg-[var(--panel-subtle)] text-muted"
@@ -154,7 +171,7 @@ export function MindMapNodeDetailModal({
             onClick={onClose}
             aria-label="Close concept detail"
             data-testid="mindmap-modal-close"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-9 sm:w-9 sm:rounded-lg"
           >
             <X className="h-4 w-4" />
           </button>
@@ -181,7 +198,7 @@ export function MindMapNodeDetailModal({
                 <span>Key Points</span>
               </div>
               {keyPoints.length > 0 ? (
-                <span className="font-mono text-[11px] text-muted">
+                <span className="font-mono text-xs text-muted">
                   {keyPoints.length} point{keyPoints.length === 1 ? "" : "s"}
                 </span>
               ) : null}
@@ -194,7 +211,7 @@ export function MindMapNodeDetailModal({
                     key={idx}
                     className="flex items-start gap-3 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] px-3.5 py-2.5 text-sm leading-relaxed text-foreground"
                   >
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary)]/15 font-mono text-[11px] font-bold text-[var(--primary)]">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary)]/15 font-mono text-xs font-bold text-[var(--primary)]">
                       {idx + 1}
                     </span>
                     <span className="min-w-0 flex-1 break-words">{point}</span>
@@ -241,7 +258,7 @@ export function MindMapNodeDetailModal({
                     key={child.id}
                     type="button"
                     onClick={() => onSelectNode(child.id)}
-                    className="group flex flex-col items-start gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 text-left transition hover:border-[var(--primary)]/45 hover:bg-[var(--panel-hover)]"
+                    className="group flex min-h-12 flex-col items-start gap-1 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-3 text-left transition hover:border-[var(--primary)]/45 hover:bg-[var(--panel-hover)]"
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <span className="truncate text-sm font-semibold text-foreground group-hover:text-[var(--primary)]">
@@ -266,29 +283,31 @@ export function MindMapNodeDetailModal({
           ) : null}
         </div>
 
-        {/* Modal Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)]/50 px-4 py-2.5 sm:px-6 sm:py-3">
-          <div className="flex items-center gap-2">
+        {/* Modal / Sheet Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--panel-divider)] bg-[var(--panel-subtle)]/50 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-6 sm:py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {parent ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => onSelectNode(parent.id)}
+                className="min-h-11 max-w-full sm:min-h-9"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Up to {parent.label}
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Up to {parent.label}</span>
               </Button>
             ) : (
-              <span className="text-xs text-muted">{mapTitle}</span>
+              <span className="truncate text-xs text-muted">{mapTitle}</span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {onEditNode ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                className="min-h-11 sm:min-h-9"
                 onClick={() => {
                   onEditNode(current.id);
                   onClose();
@@ -298,7 +317,12 @@ export function MindMapNodeDetailModal({
                 Edit Node
               </Button>
             ) : null}
-            <Button type="button" size="sm" onClick={onClose}>
+            <Button
+              type="button"
+              size="sm"
+              className="min-h-11 px-5 sm:min-h-9"
+              onClick={onClose}
+            >
               Done
             </Button>
           </div>

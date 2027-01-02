@@ -178,7 +178,7 @@ export function SlidingTabContent({
   const custom = { dir: direction, reduced: prefersReduced };
 
   return (
-    <div className={cn("relative min-w-0 overflow-x-clip", className)}>
+    <div className={cn("relative w-full min-w-0 overflow-x-clip", className)}>
       <AnimatePresence mode="popLayout" initial={false} custom={custom}>
         <motion.div
           key={activeKey}
@@ -192,7 +192,7 @@ export function SlidingTabContent({
               ? { duration: 0.14, ease: "easeOut" }
               : MOTION_FEEL.springSnappy
           }
-          className="min-w-0"
+          className="w-full min-w-0"
         >
           {children}
         </motion.div>

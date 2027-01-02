@@ -139,13 +139,32 @@ function MindMapListCard({
 }
 
 export default function MindMapsPage() {
-  const [maps, setMaps] = useState<MindMapRecord[]>([]);
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
-  const [workspaceId, setWorkspaceId] = useState("");
+  const [maps, setMaps] = useState<MindMapRecord[]>(() => {
+    const cached = mindMapsApi.peekList()?.maps;
+    if (!cached) return [];
+    return [...cached].sort((a, b) => {
+      const ta = new Date(a.createdAt || a.updatedAt || 0).getTime();
+      const tb = new Date(b.createdAt || b.updatedAt || 0).getTime();
+      return tb - ta;
+    });
+  });
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(
+    () => workspacesApi.peekList({ archived: "active" })?.workspaces ?? []
+  );
+  const [workspaceId, setWorkspaceId] = useState(() => {
+    const list = workspacesApi.peekList({ archived: "active" })?.workspaces ?? [];
+    const preferred =
+      list.find((w) => (w.counts?.notes ?? 0) + (w.counts?.materials ?? 0) > 0) ??
+      list[0];
+    return preferred?.id ?? "";
+  });
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(false);
   const [showCustomSource, setShowCustomSource] = useState(false);
   const [focusTopic, setFocusTopic] = useState("");
   const [customText, setCustomText] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !mindMapsApi.peekList() && !workspacesApi.peekList({ archived: "active" })
+  );
   const [generating, setGenerating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -221,6 +240,7 @@ export default function MindMapsPage() {
       setPage(1);
       setFocusTopic("");
       setCustomText("");
+      setMobileCreateOpen(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Generation failed");
@@ -254,72 +274,99 @@ export default function MindMapsPage() {
     >
       <div className="mx-auto w-full max-w-[1600px] space-y-3.5 pb-3 sm:space-y-4 sm:pb-2">
         <GlassCard className="space-y-3 p-3 sm:p-4">
+          {/* Compact Search + Mobile New Mind Map toggle */}
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-end">
-              <div className="w-full sm:max-w-[220px]">
-                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                  Search maps
-                </label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-                  <input
-                    type="search"
-                    aria-label="Filter mind maps by title"
-                    placeholder="Filter by title…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] pl-8 pr-2.5 text-sm text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:rounded-xl"
-                  />
-                </div>
-              </div>
-
-              {workspaces.length > 0 ? (
-                <div className="w-full sm:max-w-xs sm:flex-1">
-                  <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Source workspace
+              <div className="flex w-full items-end gap-2 sm:max-w-[240px]">
+                <div className="min-w-0 flex-1">
+                  <label className="mb-1 block text-xs font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
+                    Search maps
                   </label>
-                  <WorkspaceSelect
-                    workspaces={workspaces}
-                    value={workspaceId}
-                    onChange={(next) => {
-                      setWorkspaceId(next);
-                      setError("");
-                    }}
-                    placeholder="Choose a workspace"
-                    testId="mindmaps-workspace-select"
-                  />
-                </div>
-              ) : loading ? (
-                <div className="w-full sm:max-w-xs sm:flex-1">
-                  <span className="mb-1 block text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-                    Source workspace
-                  </span>
-                  <div className="h-9 rounded-lg border border-[var(--panel-border)] px-3 py-2 text-xs text-muted">
-                    Loading workspaces…
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted sm:h-3.5 sm:w-3.5" />
+                    <input
+                      type="search"
+                      aria-label="Filter mind maps by title"
+                      placeholder="Filter by title…"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] pl-9 pr-3 text-base text-foreground backdrop-blur-md outline-none placeholder:text-muted focus-visible:border-[var(--foreground)]/35 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:text-sm"
+                    />
                   </div>
                 </div>
-              ) : (
-                <p className="text-xs text-muted sm:text-sm">
-                  Upload materials in a{" "}
-                  <Link
-                    href="/workspace"
-                    prefetch={false}
-                    className="font-medium text-[var(--primary)] hover:underline"
-                  >
-                    Workspace
-                  </Link>{" "}
-                  or paste study notes below.
-                </p>
-              )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  data-testid="mindmaps-mobile-new-toggle"
+                  aria-expanded={mobileCreateOpen}
+                  onClick={() => setMobileCreateOpen((v) => !v)}
+                  className="h-11 shrink-0 px-3.5 sm:hidden"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>New</span>
+                </Button>
+              </div>
+
+              <div
+                className={cn(
+                  "flex-col gap-2.5 sm:flex sm:flex-1 sm:flex-row sm:items-end",
+                  mobileCreateOpen ? "flex" : "hidden"
+                )}
+              >
+                {workspaces.length > 0 ? (
+                  <div className="w-full sm:max-w-xs sm:flex-1">
+                    <label className="mb-1 block text-xs font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
+                      Source workspace
+                    </label>
+                    <WorkspaceSelect
+                      workspaces={workspaces}
+                      value={workspaceId}
+                      onChange={(next) => {
+                        setWorkspaceId(next);
+                        setError("");
+                      }}
+                      placeholder="Choose a workspace"
+                      testId="mindmaps-workspace-select"
+                    />
+                  </div>
+                ) : loading ? (
+                  <div className="w-full sm:max-w-xs sm:flex-1">
+                    <span className="mb-1 block text-xs font-medium uppercase tracking-[0.12em] text-muted sm:text-[11px]">
+                      Source workspace
+                    </span>
+                    <div className="h-11 rounded-xl border border-[var(--panel-border)] px-3 py-2.5 text-xs text-muted sm:h-10 sm:py-2">
+                      Loading workspaces…
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted sm:text-sm">
+                    Upload materials in a{" "}
+                    <Link
+                      href="/workspace"
+                      prefetch={false}
+                      className="font-medium text-[var(--primary)] hover:underline"
+                    >
+                      Workspace
+                    </Link>{" "}
+                    or paste study notes below.
+                  </p>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={cn(
+                "flex-wrap items-center gap-2 sm:flex",
+                mobileCreateOpen ? "flex" : "hidden"
+              )}
+            >
               <button
                 type="button"
                 data-testid="mindmaps-custom-source-toggle"
                 aria-expanded={showCustomSource}
                 onClick={() => setShowCustomSource((v) => !v)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--panel-border)] bg-transparent px-2.5 text-xs font-medium text-muted transition hover:border-foreground/25 hover:text-foreground sm:rounded-xl"
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[var(--panel-border)] bg-transparent px-3 text-xs font-medium text-muted transition hover:border-foreground/25 hover:text-foreground sm:h-10"
               >
                 <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" />
                 <span>Focus or paste notes</span>
@@ -333,7 +380,7 @@ export default function MindMapsPage() {
 
               <Button
                 size="sm"
-                className="h-9 flex-1 shrink-0 sm:flex-none sm:px-3.5"
+                className="h-11 flex-1 shrink-0 sm:h-10 sm:flex-none sm:px-3.5"
                 data-testid="mindmaps-create-button"
                 onClick={() => void createMap()}
                 disabled={generating || !canCreate}
@@ -353,10 +400,15 @@ export default function MindMapsPage() {
             </div>
           </div>
 
-          {showCustomSource ? (
-            <div className="grid gap-2.5 border-t border-[var(--panel-divider)] pt-3 sm:grid-cols-2">
+          {showCustomSource && (mobileCreateOpen || true) ? (
+            <div
+              className={cn(
+                "grid gap-2.5 border-t border-[var(--panel-divider)] pt-3 sm:grid-cols-2",
+                mobileCreateOpen ? "grid" : "hidden sm:grid"
+              )}
+            >
               <div>
-                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                <label className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-muted sm:text-[11px]">
                   Focus Topic (optional)
                 </label>
                 <Input
@@ -364,10 +416,11 @@ export default function MindMapsPage() {
                   value={focusTopic}
                   onChange={(e) => setFocusTopic(e.target.value)}
                   placeholder="e.g. Glycolysis regulation steps or Chapter 4 theorems"
+                  className="text-base sm:text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
+                <label className="mb-1 block text-xs font-medium uppercase tracking-[0.1em] text-muted sm:text-[11px]">
                   Paste Study Notes (optional)
                 </label>
                 <Textarea
@@ -378,7 +431,7 @@ export default function MindMapsPage() {
                     setError("");
                   }}
                   placeholder="Paste key definitions, equations, dates, or lecture text here…"
-                  className="min-h-[76px]"
+                  className="min-h-[76px] text-base sm:text-sm"
                 />
               </div>
             </div>
@@ -402,7 +455,7 @@ export default function MindMapsPage() {
               </div>
               <p className="text-sm font-medium text-foreground">No mind maps yet</p>
               <p className="mt-1 text-xs text-muted">
-                Choose a workspace above and create your first interactive concept tree.
+                Tap New above to choose a workspace and create your first concept tree.
               </p>
             </GlassCard>
           ) : filteredMaps.length === 0 ? (
@@ -432,7 +485,7 @@ export default function MindMapsPage() {
                     aria-label="Previous page"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -441,7 +494,7 @@ export default function MindMapsPage() {
                     aria-label="Next page"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] disabled:pointer-events-none disabled:opacity-40 sm:h-8 sm:w-8"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>

@@ -1001,6 +1001,8 @@ export const notificationsApi = {
 };
 
 export const mindMapsApi = {
+  peekList: () => peekCachedApi<{ maps: MindMapRecord[] }>("/mind-maps"),
+  peekGet: (id: string) => peekCachedApi<{ map: MindMapRecord }>(`/mind-maps/${id}`),
   list: () => api<{ maps: MindMapRecord[] }>("/mind-maps"),
   get: (id: string) => api<{ map: MindMapRecord }>(`/mind-maps/${id}`),
   update: (id: string, body: { nodes?: MindMapRecord["nodes"]; title?: string }) =>
