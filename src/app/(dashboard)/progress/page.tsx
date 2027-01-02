@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, RotateCw } from "lucide-react";
@@ -7,8 +8,6 @@ import { TopBar } from "@/components/layout/top-bar";
 import { PageShell } from "@/components/layout/page-shell";
 import { ActivitySubNav } from "@/components/activity/activity-subnav";
 import { GlassCard } from "@/components/ui/glass-card";
-import { TapToUnlockMasteryGem } from "@/components/ui/mastery-gem";
-import { StaggeredFlipCard } from "@/components/ui/staggered-flip-card";
 import {
   ProgressRing,
   WeeklyActivityChart,
@@ -16,6 +15,15 @@ import {
 } from "@/components/charts/lazy-charts";
 import { progressApi } from "@/lib/api";
 import { computeMasteryGemTier } from "@/lib/phase2-motion";
+
+const TapToUnlockMasteryGem = dynamic(
+  () => import("@/components/ui/mastery-gem").then((m) => m.TapToUnlockMasteryGem),
+  { ssr: false }
+);
+const StaggeredFlipCard = dynamic(
+  () => import("@/components/ui/staggered-flip-card").then((m) => m.StaggeredFlipCard),
+  { ssr: false }
+);
 
 const GEM_MILESTONES = [
   { label: "Quartz", score: 0 },
@@ -32,10 +40,14 @@ function topicBarColor(score: number) {
 }
 
 export default function ProgressPage() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof progressApi.get>> | null>(null);
+  const [data, setData] = useState<Awaited<ReturnType<typeof progressApi.get>> | null>(
+    () => progressApi.peek() ?? null
+  );
   const [cascadeKey, setCascadeKey] = useState(0);
 
   useEffect(() => {
+    const cached = progressApi.peek();
+    if (cached) setData(cached);
     progressApi.get().then(setData).catch(() => {});
   }, []);
 
@@ -181,7 +193,7 @@ export default function ProgressPage() {
                 <button
                   type="button"
                   onClick={() => setCascadeKey((k) => k + 1)}
-                  className="inline-flex items-center gap-1.5 font-medium text-[var(--primary)] transition hover:underline"
+                  className="inline-flex min-h-11 items-center gap-1.5 font-medium text-[var(--primary)] transition hover:underline sm:min-h-0"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
                   Replay card cascade
@@ -280,7 +292,7 @@ export default function ProgressPage() {
             <Link
               href="/progress/weak-topics"
               prefetch={false}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground sm:h-8 sm:w-8"
               aria-label="View all weak topics"
               title="View all weak topics"
             >
@@ -308,7 +320,7 @@ export default function ProgressPage() {
                       <Link
                         href="/progress/weak-topics"
                         prefetch={false}
-                        className="inline-flex min-h-9 items-center px-1 text-xs font-medium text-[var(--primary)] hover:underline sm:min-h-0 sm:px-0"
+                        className="inline-flex min-h-11 items-center px-1.5 text-xs font-medium text-[var(--primary)] hover:underline sm:min-h-0 sm:px-0"
                       >
                         Practice
                       </Link>

@@ -23,7 +23,7 @@ export default function GroupDetailPage() {
             <Link
               href="/groups"
               prefetch={false}
-              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted transition hover:text-foreground sm:min-h-9"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>

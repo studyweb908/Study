@@ -51,7 +51,7 @@ export function GroupChallengesPanel({
           size="sm"
           data-testid="empty-launch-challenge-btn"
           onClick={onLaunchChallenge}
-          className="mt-4"
+          className="mt-4 h-11 sm:h-9"
         >
           <Plus className="h-3.5 w-3.5" />
           Launch challenge
@@ -96,7 +96,7 @@ export function GroupChallengesPanel({
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <Button asChild size="sm" className="h-9 px-3.5">
+                <Button asChild size="sm" className="h-11 px-3.5 sm:h-9">
                   <Link
                     href={`/groups/${groupId}/challenge/${challenge.id}`}
                     prefetch={false}
@@ -113,7 +113,7 @@ export function GroupChallengesPanel({
                     data-testid={`delete-challenge-${challenge.id}`}
                     disabled={deletingChallengeId === challenge.id}
                     onClick={() => onRequestDeleteChallenge(challenge)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--panel-border)] text-muted transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] text-muted transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-500 sm:h-9 sm:w-9"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

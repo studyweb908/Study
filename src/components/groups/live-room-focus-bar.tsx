@@ -185,7 +185,7 @@ export function LiveRoomFocusBar({
                         })
                       }
                       className={cn(
-                        "min-h-8 rounded-lg px-2.5 py-1 font-medium transition",
+                        "min-h-11 rounded-lg px-2.5 py-1 font-medium transition sm:min-h-8",
                         active
                           ? "bg-[var(--primary)] text-[var(--primary-fg)]"
                           : "text-muted hover:text-foreground"
@@ -212,7 +212,7 @@ export function LiveRoomFocusBar({
                     durationMinutes: session.durationMinutes,
                   })
                 }
-                className="h-9 px-4"
+                className="h-11 px-4 sm:h-9"
               >
                 <Play className="h-3.5 w-3.5" />
                 Start Sprint
@@ -228,7 +228,7 @@ export function LiveRoomFocusBar({
                   data-testid={isJoined ? "leave-sprint-btn" : "join-sprint-btn"}
                   disabled={isBusy}
                   onClick={() => onAction(isJoined ? "leave" : "join")}
-                  className="h-9 px-3.5"
+                  className="h-11 px-3.5 sm:h-9"
                 >
                   {isJoined ? "Step Out" : "Join Sprint"}
                 </Button>
@@ -239,7 +239,7 @@ export function LiveRoomFocusBar({
                   data-testid="pause-sprint-btn"
                   disabled={isBusy}
                   onClick={() => onAction("pause")}
-                  className="h-9 px-3"
+                  className="h-11 px-3 sm:h-9"
                 >
                   <Pause className="h-3.5 w-3.5" />
                   Pause
@@ -251,7 +251,7 @@ export function LiveRoomFocusBar({
                   data-testid="reset-sprint-btn"
                   disabled={isBusy}
                   onClick={() => onAction("reset")}
-                  className="h-9 px-2.5 text-muted hover:text-foreground"
+                  className="h-11 px-3 text-muted hover:text-foreground sm:h-9 sm:px-2.5"
                   aria-label="Reset sprint timer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -267,7 +267,7 @@ export function LiveRoomFocusBar({
                   data-testid="resume-sprint-btn"
                   disabled={isBusy}
                   onClick={() => onAction("resume")}
-                  className="h-9 px-4"
+                  className="h-11 px-4 sm:h-9"
                 >
                   <Play className="h-3.5 w-3.5" />
                   Resume
@@ -279,7 +279,7 @@ export function LiveRoomFocusBar({
                   data-testid="reset-sprint-btn"
                   disabled={isBusy}
                   onClick={() => onAction("reset")}
-                  className="h-9 px-3"
+                  className="h-11 px-3 sm:h-9"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset

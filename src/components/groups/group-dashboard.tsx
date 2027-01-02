@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import {
   FileText,
   LogOut,
   Megaphone,
+  MoreHorizontal,
   Plus,
   Send,
   Trash2,
@@ -22,6 +24,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { MobileActionSheet, type MobileActionSheetItem } from "@/components/ui/mobile-action-sheet";
 import { SlidingTabs } from "@/components/ui/sliding-tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -30,7 +33,14 @@ import {
 } from "@/components/groups/live-room-focus-bar";
 import { RoomPresenceBar } from "@/components/groups/room-presence-bar";
 import { GroupChallengesPanel } from "@/components/groups/group-challenges-panel";
-import { ChallengeLauncherModal } from "@/components/groups/challenge-launcher-modal";
+
+const ChallengeLauncherModal = dynamic(
+  () =>
+    import("@/components/groups/challenge-launcher-modal").then(
+      (m) => m.ChallengeLauncherModal
+    ),
+  { ssr: false }
+);
 import {
   groupsApi,
   type GroupDetail,
@@ -43,6 +53,7 @@ import { buildInviteJoinUrl } from "@/lib/auth-redirect";
 import { cn } from "@/lib/utils";
 
 type RoomTab = "challenges" | "tasks" | "notes";
+type MobileRoomPane = "study" | "chat";
 
 function memberInitials(name: string) {
   return name
@@ -94,6 +105,8 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [streamStatus, setStreamStatus] = useState<StreamConnectionState>("connecting");
   const [activeTab, setActiveTab] = useState<RoomTab>("challenges");
+  const [mobileRoomPane, setMobileRoomPane] = useState<MobileRoomPane>("study");
+  const [roomActionSheetOpen, setRoomActionSheetOpen] = useState(false);
   const [error, setError] = useState("");
 
   const [chat, setChat] = useState("");
@@ -615,7 +628,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             variant="outline"
             size="sm"
             data-testid="copy-invite-btn"
-            className="h-9 px-3.5"
+            className="hidden h-9 px-3.5 sm:inline-flex"
             onClick={() => void copyInvite()}
           >
             <Users className="h-3.5 w-3.5" />
@@ -625,23 +638,32 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             type="button"
             size="sm"
             data-testid="launch-challenge-btn"
-            className="h-9 px-4"
+            className="h-11 flex-1 px-4 sm:h-9 sm:flex-none"
             onClick={() => setLauncherOpen(true)}
           >
             <Trophy className="h-3.5 w-3.5" />
             Launch challenge
           </Button>
+          <button
+            type="button"
+            aria-label="Room actions"
+            data-testid="group-room-actions-trigger"
+            onClick={() => setRoomActionSheetOpen(true)}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] sm:hidden"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
           <Button
             type="button"
             variant="outline"
             size="sm"
             data-testid="group-leave-delete-btn"
-            className="h-9 px-3 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400"
+            className="hidden h-9 px-3 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:text-red-400 sm:inline-flex"
             onClick={() => setConfirmGroupDeleteOpen(true)}
             aria-label={isAdmin ? "Delete group" : "Leave group"}
           >
             {isAdmin ? <Trash2 className="h-3.5 w-3.5" /> : <LogOut className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{isAdmin ? "Delete" : "Leave"}</span>
+            <span>{isAdmin ? "Delete" : "Leave"}</span>
           </Button>
         </div>
       </header>
@@ -663,8 +685,35 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-8">
+      {/* < 1024px Room Switcher: Study & Quests vs Chat & Members */}
+      <div className="lg:hidden">
+        <SlidingTabs<MobileRoomPane>
+          layoutId="group-room-mobile-pane"
+          value={mobileRoomPane}
+          onChange={setMobileRoomPane}
+          size="sm"
+          ariaLabel="Group room view"
+          className="w-full [&>button]:flex-1"
+          items={[
+            { value: "study", label: "Study & Quests", testId: "group-mobile-pane-study" },
+            {
+              value: "chat",
+              label: "Chat & Members",
+              count: g.messages.length,
+              testId: "group-mobile-pane-chat",
+            },
+          ]}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div
+          data-testid="group-study-pane"
+          className={cn(
+            "min-w-0 flex-col gap-4 lg:col-span-7 xl:col-span-8",
+            mobileRoomPane === "chat" ? "hidden lg:flex" : "flex"
+          )}
+        >
           <section className="glass-panel overflow-hidden rounded-2xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--panel-divider)] px-4 py-3">
               <SlidingTabs<RoomTab>
@@ -698,7 +747,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   size="sm"
                   variant="secondary"
                   onClick={() => setLauncherOpen(true)}
-                  className="h-8 text-xs"
+                  className="h-11 text-xs sm:h-8"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   New Challenge
@@ -711,7 +760,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                     variant="outline"
                     data-testid="toggle-share-note-btn"
                     onClick={() => setShowNoteComposer((v) => !v)}
-                    className="h-8 text-xs"
+                    className="h-11 text-xs sm:h-8"
                   >
                     <FileText className="h-3.5 w-3.5" />
                     Write Note
@@ -722,7 +771,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                     variant="secondary"
                     disabled={uploadingFile}
                     onClick={() => fileRef.current?.click()}
-                    className="h-8 text-xs"
+                    className="h-11 text-xs sm:h-8"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     {uploadingFile ? "Uploading…" : "Upload File"}
@@ -806,7 +855,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                             aria-label={`Toggle ${t.title}`}
                             data-testid={`group-task-toggle-${t._id}`}
                             onClick={() => void handleToggleTask(t._id, t.status)}
-                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition hover:bg-[var(--panel-hover)]"
+                            className="-ml-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition hover:bg-[var(--panel-hover)] sm:ml-0 sm:mt-0.5 sm:h-6 sm:w-6 sm:rounded-lg"
                           >
                             <span
                               className={cn(
@@ -890,7 +939,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                         size="sm"
                         data-testid="group-add-task-btn"
                         disabled={!taskTitle.trim()}
-                        className="shrink-0"
+                        className="h-11 shrink-0 sm:h-9"
                       >
                         Add
                       </Button>
@@ -952,7 +1001,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                               setPlannerWhen("");
                             })
                         }
-                        className="shrink-0"
+                        className="h-11 shrink-0 sm:h-9"
                       >
                         Schedule
                       </Button>
@@ -990,6 +1039,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="h-11 sm:h-9"
                         onClick={() => setShowNoteComposer(false)}
                       >
                         Cancel
@@ -998,6 +1048,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                         type="button"
                         size="sm"
                         data-testid="submit-share-note-btn"
+                        className="h-11 sm:h-9"
                         disabled={
                           sharingNote || !noteTitle.trim() || !noteContent.trim()
                         }
@@ -1047,7 +1098,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                                 ) : null}
                               </div>
                             </div>
-                            <Button asChild size="sm" variant="outline" className="h-8 shrink-0 text-xs">
+                            <Button asChild size="sm" variant="outline" className="h-11 shrink-0 text-xs sm:h-8">
                               <a href={downloadHref} download={f.name}>
                                 Download
                               </a>
@@ -1112,7 +1163,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                                 setAnnounceBody("");
                               })
                           }
-                          className="shrink-0"
+                          className="h-11 shrink-0 sm:h-9"
                         >
                           Post
                         </Button>
@@ -1125,7 +1176,13 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </section>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4 xl:col-span-4">
+        <aside
+          data-testid="group-chat-pane"
+          className={cn(
+            "min-w-0 flex-col gap-4 lg:col-span-5 xl:col-span-4",
+            mobileRoomPane === "study" ? "hidden lg:flex" : "flex"
+          )}
+        >
           <section className="glass-panel flex flex-col overflow-hidden rounded-2xl">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--panel-divider)] px-4 py-3">
               <div>
@@ -1193,7 +1250,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
             <div className="flex shrink-0 gap-2 border-t border-[var(--panel-divider)] p-3">
               <Input
                 data-testid="room-chat-input"
-                className="h-10 text-sm"
+                className="h-11 text-base sm:h-10 sm:text-sm"
                 placeholder="Write a message…"
                 value={chat}
                 onChange={(e) => setChat(e.target.value)}
@@ -1205,7 +1262,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                 data-testid="room-chat-send-btn"
                 aria-label="Send message"
                 disabled={sendingChat || !chat.trim()}
-                className="h-10 w-10 shrink-0"
+                className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
                 onClick={() => void sendChat()}
               >
                 <Send className="h-4 w-4" />
@@ -1221,7 +1278,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
               <Link
                 href={`/quizzes?group=${groupId}`}
                 prefetch={false}
-                className="text-xs font-medium text-muted underline-offset-4 hover:text-foreground hover:underline"
+                className="inline-flex min-h-11 items-center text-xs font-medium text-muted underline-offset-4 hover:text-foreground hover:underline sm:min-h-0"
               >
                 Practice solo
               </Link>
@@ -1268,7 +1325,7 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
                   type="button"
                   onClick={() => setShowAllActivity((v) => !v)}
                   aria-label={showAllActivity ? "Show less activity" : "Show all activity"}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--panel-border)] text-muted transition hover:text-foreground"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--panel-border)] text-muted transition hover:text-foreground sm:h-8 sm:w-8 sm:rounded-lg"
                 >
                   <ArrowUpRight
                     className={cn("h-4 w-4 transition", showAllActivity && "rotate-90")}
@@ -1297,6 +1354,40 @@ export function GroupDashboard({ groupId }: { groupId: string }) {
           </GlassCard>
         </aside>
       </div>
+
+      <MobileActionSheet
+        open={roomActionSheetOpen}
+        title={g.name}
+        subtitle={`${g.stats.members} ${g.stats.members === 1 ? "member" : "members"} · Study room`}
+        onClose={() => setRoomActionSheetOpen(false)}
+        testId="group-room-action-sheet"
+        items={
+          [
+            {
+              id: "copy-invite",
+              label: inviteCopied ? "Invite link copied" : "Copy invite link",
+              description: "Share room link with classmates",
+              icon: Users,
+              onSelect: () => void copyInvite(),
+            },
+            {
+              id: "launch-challenge",
+              label: "Launch challenge",
+              description: "Create a cohort leaderboard quiz",
+              icon: Trophy,
+              tone: "primary",
+              onSelect: () => setLauncherOpen(true),
+            },
+            {
+              id: "leave-or-delete",
+              label: isAdmin ? "Delete study group" : "Leave study group",
+              icon: isAdmin ? Trash2 : LogOut,
+              tone: "danger",
+              onSelect: () => setConfirmGroupDeleteOpen(true),
+            },
+          ] satisfies MobileActionSheetItem[]
+        }
+      />
 
       <ChallengeLauncherModal
         open={launcherOpen}

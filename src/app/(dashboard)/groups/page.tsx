@@ -215,7 +215,7 @@ export default function GroupsPage() {
                 data-testid="create-group-submit-btn"
                 onClick={() => void createGroup()}
                 disabled={creating || !name.trim()}
-                className="h-10 w-full sm:w-auto"
+                className="h-11 w-full sm:h-10 sm:w-auto"
               >
                 {creating ? (
                   <>
@@ -251,7 +251,7 @@ export default function GroupsPage() {
                 </label>
                 <Input
                   data-testid="join-group-code-input"
-                  className="font-mono uppercase tracking-widest"
+                  className="font-mono text-base uppercase tracking-widest sm:text-sm"
                   placeholder="E.G. A9B2C3D4"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
@@ -266,7 +266,7 @@ export default function GroupsPage() {
               data-testid="join-group-code-btn"
               disabled={joiningCode || !inviteCode.trim()}
               onClick={() => void joinViaCode()}
-              className="mt-4 h-10 w-full"
+              className="mt-4 h-11 w-full sm:h-10"
             >
               {joiningCode ? (
                 <>

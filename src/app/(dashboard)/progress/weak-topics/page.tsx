@@ -31,22 +31,35 @@ function topicBarColor(score: number) {
 
 export default function WeakTopicsPage() {
   const router = useRouter();
-  const [topics, setTopics] = useState<WeakTopicItem[]>([]);
-  const [quizzesCompleted, setQuizzesCompleted] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const initialProgress = progressApi.peek();
+  const [topics, setTopics] = useState<WeakTopicItem[]>(
+    () => initialProgress?.weakTopicDetails ?? []
+  );
+  const [quizzesCompleted, setQuizzesCompleted] = useState(
+    () => initialProgress?.stats?.quizzesCompleted ?? 0
+  );
+  const [loading, setLoading] = useState(() => !initialProgress);
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const cached = progressApi.peek();
+    if (cached) {
+      setTopics(cached.weakTopicDetails || []);
+      setQuizzesCompleted(cached.stats?.quizzesCompleted ?? 0);
+      setLoading(false);
+    }
     progressApi
       .get()
       .then((data) => {
         setTopics(data.weakTopicDetails || []);
         setQuizzesCompleted(data.stats?.quizzesCompleted ?? 0);
       })
-      .catch((e) =>
-        setError(e instanceof Error ? e.message : "Failed to load weak topics")
-      )
+      .catch((e) => {
+        if (!cached) {
+          setError(e instanceof Error ? e.message : "Failed to load weak topics");
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
