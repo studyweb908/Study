@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -26,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { DetailPanelSkeleton } from "@/components/ui/skeleton-handoff";
-import { QuizPerformanceOverlay } from "@/components/quizzes/quiz-performance-overlay";
 import { aiApi, groupsApi, quizzesApi, type QuizQuestion, type QuizRecord } from "@/lib/api";
 import { buildMistakeExplanationSummary, extractMissedQuizItems } from "@/lib/quiz-retest";
 import { gradeQuizAnswer } from "@/lib/study-validation";
@@ -46,11 +46,33 @@ import {
   StudyMomentumMeter,
   SessionXpRecapStrip,
 } from "@/components/study/study-momentum-meter";
-import { ExplainBottomSheet } from "@/components/study/explain-bottom-sheet";
-import { MilestoneShareCard } from "@/components/study/milestone-share-card";
 import type { ExplainConceptInput } from "@/lib/study-engagement";
 import { computeQuizSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
+
+const QuizPerformanceOverlay = dynamic(
+  () =>
+    import("@/components/quizzes/quiz-performance-overlay").then(
+      (m) => m.QuizPerformanceOverlay
+    ),
+  { ssr: false }
+);
+
+const ExplainBottomSheet = dynamic(
+  () =>
+    import("@/components/study/explain-bottom-sheet").then(
+      (m) => m.ExplainBottomSheet
+    ),
+  { ssr: false }
+);
+
+const MilestoneShareCard = dynamic(
+  () =>
+    import("@/components/study/milestone-share-card").then(
+      (m) => m.MilestoneShareCard
+    ),
+  { ssr: false }
+);
 
 type QuestionResult = {
   index: number;
@@ -315,8 +337,11 @@ function QuizAttemptContent() {
   const groupId = searchParams.get("group");
   const id = params.id as string;
 
-  const [quiz, setQuiz] = useState<QuizRecord | null>(null);
-  const [answers, setAnswers] = useState<string[]>([]);
+  const cachedQuiz = quizzesApi.peekGet(id)?.quiz ?? null;
+  const [quiz, setQuiz] = useState<QuizRecord | null>(cachedQuiz);
+  const [answers, setAnswers] = useState<string[]>(() =>
+    cachedQuiz ? cachedQuiz.questions.map(() => "") : []
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
   const [score, setScore] = useState<number | null>(null);
@@ -363,8 +388,9 @@ function QuizAttemptContent() {
       .get(id)
       .then(({ quiz: data }) => {
         setQuiz(data);
-        setAnswers(data.questions.map(() => ""));
-        setCurrentIndex(0);
+        setAnswers((prev) =>
+          prev.length === data.questions.length ? prev : data.questions.map(() => "")
+        );
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load quiz"));
   }, [id]);
@@ -586,7 +612,7 @@ function QuizAttemptContent() {
                   onChange={(e) =>
                     handleMatchSelect(index, pair.left, e.target.value, q.matchPairs!)
                   }
-                  className="h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-sm font-medium text-foreground disabled:opacity-75 sm:h-10 sm:text-xs"
+                  className="h-11 w-full min-w-0 max-w-full rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base font-medium text-foreground disabled:opacity-75 sm:h-10 sm:text-xs"
                 >
                   <option value="">Choose match…</option>
                   {rightOptions.map((r) => (
@@ -607,7 +633,7 @@ function QuizAttemptContent() {
           <Input
             data-testid="quiz-fill-blank-input"
             disabled={Boolean(checked)}
-            className="h-12 rounded-2xl px-4 text-sm sm:text-base"
+            className="h-12 rounded-2xl px-4 text-base"
             placeholder="Type the missing word or phrase…"
             value={answers[index] ?? ""}
             onChange={(e) => setAnswer(index, e.target.value)}
@@ -620,7 +646,7 @@ function QuizAttemptContent() {
         <Textarea
           data-testid="quiz-written-textarea"
           disabled={Boolean(checked)}
-          className="min-h-[120px] rounded-2xl p-3.5 text-sm leading-relaxed sm:text-base"
+          className="min-h-[120px] rounded-2xl p-3.5 text-base leading-relaxed"
           placeholder="Write your response clearly, then click Check answer…"
           value={answers[index] ?? ""}
           onChange={(e) => setAnswer(index, e.target.value)}
@@ -940,9 +966,9 @@ function QuizAttemptContent() {
                   aria-label="Delete quiz"
                   data-testid="delete-quiz-detail-button"
                   onClick={() => setDeleteOpen(true)}
-                  className="min-h-9 px-2.5 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:min-h-8 sm:px-3 dark:text-red-400 dark:hover:text-red-300"
+                  className="min-h-11 px-3 text-red-600 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:min-h-8 dark:text-red-400 dark:hover:text-red-300"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   <span className="hidden sm:inline">Delete</span>
                 </Button>
               ) : null}
@@ -979,7 +1005,7 @@ function QuizAttemptContent() {
                       aria-label={`Go to question ${idx + 1}`}
                       aria-current={isCurrent ? "step" : undefined}
                       className={cn(
-                        "flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition sm:h-8 sm:min-w-8",
+                        "flex h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border px-2 font-mono text-xs font-semibold tabular-nums transition sm:h-8 sm:min-w-8 sm:rounded-lg",
                         isCurrent
                           ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)]"
                           : checkedStep
@@ -1234,7 +1260,7 @@ function QuizAttemptContent() {
               {missedItems.length > 0 || score < 70 ? (
                 <Button
                   size="sm"
-                  className="col-span-2 h-10 w-full sm:col-span-1 sm:h-9 sm:w-auto"
+                  className="col-span-2 h-11 w-full sm:col-span-1 sm:h-9 sm:w-auto"
                   data-testid="quiz-retest-missed-button"
                   disabled={practicingDrill || retrying}
                   onClick={() => void startPracticeDrill()}
@@ -1264,7 +1290,7 @@ function QuizAttemptContent() {
               ) : null}
               <Button
                 size="sm"
-                className="h-10 w-full sm:h-9 sm:w-auto"
+                className="h-11 w-full sm:h-9 sm:w-auto"
                 variant={score < 70 ? "outline" : "default"}
                 data-testid="quiz-retake-button"
                 onClick={retakeSameQuiz}
@@ -1275,7 +1301,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="inline-flex h-10 w-full sm:h-9 sm:w-auto"
+                className="inline-flex h-11 w-full sm:h-9 sm:w-auto"
                 variant="outline"
                 onClick={() => setShowPerformanceOverlay(true)}
               >
@@ -1284,7 +1310,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="h-10 w-full sm:h-9 sm:w-auto"
+                className="h-11 w-full sm:h-9 sm:w-auto"
                 variant="outline"
                 disabled={retrying || practicingDrill}
                 onClick={() => void tryAgainWithNewQuestions()}
@@ -1303,7 +1329,7 @@ function QuizAttemptContent() {
               </Button>
               <Button
                 size="sm"
-                className="col-span-2 h-9 w-full sm:col-span-1 sm:ml-auto sm:w-auto"
+                className="col-span-2 h-11 w-full sm:col-span-1 sm:ml-auto sm:h-9 sm:w-auto"
                 variant="secondary"
                 onClick={() => router.push("/quizzes")}
               >

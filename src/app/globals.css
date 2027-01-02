@@ -848,7 +848,11 @@ html[data-theme="dark"] [data-section="settings"] {
   }
 
   @media (max-width: 639px) {
-    :is(input, textarea, select).text-base {
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+      textarea,
+      select
+    ) {
       font-size: 16px;
       line-height: 1.45;
     }

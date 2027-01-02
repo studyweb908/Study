@@ -163,7 +163,7 @@ export function TodaysPlanSection({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Add a study session for today..."
             disabled={submitting}
-            className="type-body h-10 w-full flex-1"
+            className="h-11 w-full flex-1 text-base xl:h-10 xl:text-sm"
           />
 
           <div className="grid grid-cols-2 gap-2 xl:flex xl:items-center">

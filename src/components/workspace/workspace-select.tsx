@@ -46,7 +46,7 @@ export function WorkspaceSelect({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex h-10 w-full max-w-full items-center justify-between gap-2 truncate rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 text-left text-xs backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:max-w-md sm:rounded-xl sm:px-3 sm:text-sm",
+          "flex h-11 w-full max-w-full items-center justify-between gap-2 truncate rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-left text-base backdrop-blur-md outline-none transition hover:border-foreground/30 focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-foreground/15 sm:h-10 sm:max-w-md sm:text-sm",
           triggerClassName
         )}
       >
@@ -86,7 +86,7 @@ export function WorkspaceSelect({
                 role="option"
                 aria-selected={!value}
                 className={cn(
-                  "dropdown-item flex min-h-10 w-full items-center px-3 py-2 text-left text-sm",
+                  "dropdown-item flex min-h-11 w-full items-center px-3 py-2 text-left text-sm sm:min-h-10",
                   !value ? "font-medium text-foreground" : "text-muted"
                 )}
                 onClick={() => {
@@ -108,7 +108,7 @@ export function WorkspaceSelect({
                   role="option"
                   aria-selected={isSelected}
                   className={cn(
-                    "dropdown-item flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm",
+                    "dropdown-item flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm sm:min-h-10",
                     isSelected
                       ? "bg-[var(--primary)] font-medium text-[var(--primary-fg)] hover:bg-[var(--primary)]"
                       : "text-foreground"

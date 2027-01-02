@@ -228,7 +228,7 @@ export function WeakTopicsPractice({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-10 flex-1 gap-1.5 px-3 text-xs sm:h-8"
+                    className="h-11 flex-1 gap-1.5 px-3 text-xs sm:h-8"
                     disabled={Boolean(launchingQuizId) || launchingQuickQuiz}
                     onClick={() => void handlePracticeDrill(item)}
                     data-testid={`practice-drill-${item.quizId}`}
@@ -245,13 +245,13 @@ export function WeakTopicsPractice({
                       </>
                     )}
                   </Button>
-                  <Button asChild type="button" size="sm" variant="outline" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
+                  <Button asChild type="button" size="sm" variant="outline" className="h-11 w-11 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
                     <Link href={`/quizzes/${item.quizId}`} prefetch={false} title="Retake original quiz">
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span className="sr-only sm:not-sr-only">Retake</span>
                     </Link>
                   </Button>
-                  <Button asChild type="button" size="sm" variant="ghost" className="h-10 w-10 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
+                  <Button asChild type="button" size="sm" variant="ghost" className="h-11 w-11 px-0 text-xs sm:h-8 sm:w-auto sm:px-2.5">
                     <Link
                       href={buildWeakTopicTutorHref(item)}
                       prefetch={false}
@@ -293,7 +293,7 @@ export function WeakTopicsPractice({
               <Button
                 type="button"
                 size="sm"
-                className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto"
+                className="h-11 w-full gap-1.5 sm:h-8 sm:w-auto"
                 disabled={launchingQuickQuiz}
                 onClick={() => void handleQuickWorkspaceQuiz()}
                 data-testid="dashboard-quick-quiz-button"
@@ -311,14 +311,14 @@ export function WeakTopicsPractice({
                 )}
               </Button>
             ) : (
-              <Button asChild size="sm" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
+              <Button asChild size="sm" className="h-11 w-full gap-1.5 sm:h-8 sm:w-auto">
                 <Link href="/workspace" prefetch={false}>
                   <FolderKanban className="h-3.5 w-3.5" />
                   Open workspaces
                 </Link>
               </Button>
             )}
-            <Button asChild size="sm" variant="outline" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto">
+            <Button asChild size="sm" variant="outline" className="h-11 w-full gap-1.5 sm:h-8 sm:w-auto">
               <Link href="/flashcards?mode=due" prefetch={false}>
                 <Layers className="h-3.5 w-3.5" />
                 {dueFlashcardCount > 0

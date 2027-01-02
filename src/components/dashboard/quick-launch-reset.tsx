@@ -39,7 +39,7 @@ const QUICK_LAUNCH_ITEMS: QuickLaunchItem[] = [
   {
     title: "Voice Tutor",
     description: "Spoken study practice",
-    href: "/voice-tutor",
+    href: "/assistant?mode=voice",
     icon: Mic,
     sectionId: "voice-tutor",
   },
@@ -133,14 +133,14 @@ export function QuickLaunchReset({
           <Link
             href="/summariser"
             prefetch={false}
-            className="type-caption inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-2 font-semibold text-teal-700 transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] dark:text-teal-300"
+            className="type-caption inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2 font-semibold text-teal-700 transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:min-h-10 dark:text-teal-300"
           >
             <BookOpen className="h-4 w-4" />
             Summariser
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3">
           {QUICK_LAUNCH_ITEMS.map((item) => {
             const Icon = item.icon;
             const theme = SECTION_THEMES[item.sectionId];
@@ -149,7 +149,7 @@ export function QuickLaunchReset({
                 key={item.href}
                 href={item.href}
                 prefetch={false}
-                className="glass-layer-1 group flex min-h-24 min-w-0 flex-col justify-between rounded-2xl p-4 transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[var(--glass-specular)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="glass-layer-1 group flex min-h-24 min-w-0 flex-col justify-between rounded-2xl p-3.5 transition-[transform,border-color,box-shadow] duration-150 active:scale-[0.98] hover:-translate-y-0.5 hover:border-[var(--glass-specular)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:p-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="glass-layer-2 flex h-8 w-8 items-center justify-center rounded-lg">
@@ -157,7 +157,7 @@ export function QuickLaunchReset({
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-muted opacity-65 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground group-hover:opacity-100" />
                 </div>
-                <div className="mt-4 min-w-0">
+                <div className="mt-3 min-w-0 sm:mt-4">
                   <p className="type-body truncate font-semibold text-foreground">{item.title}</p>
                   <p className="type-caption mt-1 line-clamp-1 text-muted">
                     {item.description}

@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Bot,
@@ -13,6 +14,8 @@ import {
   History,
   Loader2,
   MessageSquareText,
+  MoreHorizontal,
+  Plus,
   Share2,
   Sparkles,
   Trash2,
@@ -25,6 +28,8 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LiquidHeartButton } from "@/components/ui/liquid-heart-button";
+import { MobileActionSheet } from "@/components/ui/mobile-action-sheet";
+import { useRegisterStackSheet } from "@/components/ui/stack-recede-provider";
 import {
   QuizRowSkeletonList,
   SkeletonHandoff,
@@ -54,10 +59,14 @@ import {
   type QuizChatContextSummary,
 } from "@/lib/quiz-chat-context";
 import { QuizOptionsControls } from "@/components/quizzes/quiz-options-controls";
-import { QuizShareModal } from "@/components/quizzes/quiz-share-modal";
 import { WorkspaceSelect } from "@/components/workspace/workspace-select";
 import { summarizeQuizAttempts } from "@/lib/quiz-performance";
 import { cn } from "@/lib/utils";
+
+const QuizShareModal = dynamic(
+  () => import("@/components/quizzes/quiz-share-modal").then((m) => m.QuizShareModal),
+  { ssr: false }
+);
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 type QuizFilter = "all" | "completed" | "pending";
@@ -85,9 +94,13 @@ function formatAttemptDateTime(iso: string) {
 export default function QuizzesPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const [quizzes, setQuizzes] = useState<QuizRecord[]>([]);
+  const [quizzes, setQuizzes] = useState<QuizRecord[]>(
+    () => quizzesApi.peekList()?.quizzes ?? []
+  );
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(
+    () => workspacesApi.peekList({ archived: "active" })?.workspaces ?? []
+  );
   const [workspaceId, setWorkspaceId] = useState("");
   const [chatOptions, setChatOptions] = useState<QuizChatContextSummary[]>([]);
   const [selectedChatId, setSelectedChatId] = useState("");
@@ -104,15 +117,24 @@ export default function QuizzesPage() {
     "all",
     ["all", "pending", "completed"]
   );
-  const [mobileQuizTab, setMobileQuizTab] = useState<"create" | "saved">("create");
-  const [loading, setLoading] = useState(true);
+  const mobileCreateInteractedRef = useRef(false);
+  const [mobileCreateOpen, setMobileCreateOpen] = useState(() => {
+    const cached = quizzesApi.peekList();
+    return cached ? cached.quizzes.length === 0 : false;
+  });
+  const [actionQuiz, setActionQuiz] = useState<QuizRecord | null>(null);
+  const [loading, setLoading] = useState(() => !quizzesApi.peekList());
   const [generating, setGenerating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<QuizRecord | null>(null);
   const [shareTarget, setShareTarget] = useState<QuizRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [avgScore, setAvgScore] = useState(0);
+  const [avgScore, setAvgScore] = useState(
+    () => progressApi.peek()?.stats?.averageScore ?? 0
+  );
   const [likedQuizIds, setLikedQuizIds] = useState<Record<string, boolean>>({});
+
+  useRegisterStackSheet(chatModalOpen);
 
   useEffect(() => {
     try {
@@ -190,6 +212,9 @@ export default function QuizzesPage() {
         progressApi.get(),
       ]);
       setQuizzes(quizRes.quizzes);
+      if (!mobileCreateInteractedRef.current) {
+        setMobileCreateOpen(quizRes.quizzes.length === 0);
+      }
       setWorkspaces(wsRes.workspaces);
       setAvgScore(progressRes.stats.averageScore);
       if (wsRes.workspaces.length > 0) {
@@ -326,33 +351,25 @@ export default function QuizzesPage() {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--surface-solid)] p-1 lg:hidden">
-          <button
+        <div className="flex items-center justify-between gap-2 lg:hidden">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted">
+            {quizzes.length} {quizzes.length === 1 ? "saved quiz" : "saved quizzes"}
+          </p>
+          <Button
             type="button"
-            data-testid="quizzes-mobile-tab-create"
-            onClick={() => setMobileQuizTab("create")}
-            className={cn(
-              "min-h-9 rounded-lg text-xs font-semibold transition",
-              mobileQuizTab === "create"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
-                : "text-muted hover:text-foreground"
-            )}
+            size="sm"
+            variant={mobileCreateOpen ? "secondary" : "default"}
+            data-testid="quizzes-mobile-new-toggle"
+            aria-expanded={mobileCreateOpen}
+            onClick={() => {
+              mobileCreateInteractedRef.current = true;
+              setMobileCreateOpen((v) => !v);
+            }}
+            className="h-11 gap-1.5 rounded-xl px-4 text-xs font-semibold"
           >
-            Create Quiz
-          </button>
-          <button
-            type="button"
-            data-testid="quizzes-mobile-tab-saved"
-            onClick={() => setMobileQuizTab("saved")}
-            className={cn(
-              "min-h-9 rounded-lg text-xs font-semibold transition",
-              mobileQuizTab === "saved"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
-                : "text-muted hover:text-foreground"
-            )}
-          >
-            My Quizzes ({quizzes.length})
-          </button>
+            {mobileCreateOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            <span>{mobileCreateOpen ? "Close builder" : "New quiz"}</span>
+          </Button>
         </div>
 
         <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12 lg:items-start">
@@ -360,7 +377,7 @@ export default function QuizzesPage() {
           <GlassCard
             className={cn(
               "divide-y divide-[var(--panel-divider)] p-3.5 sm:p-6 lg:col-span-7",
-              mobileQuizTab === "create" ? "block" : "hidden lg:block"
+              mobileCreateOpen ? "block" : "hidden lg:block"
             )}
           >
             <div className="space-y-3.5 pb-4 sm:space-y-4">
@@ -427,7 +444,7 @@ export default function QuizzesPage() {
                         type="button"
                         data-testid="quiz-check-chat-button"
                         onClick={() => setChatModalOpen(true)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--accent-soft)]"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--accent-soft)] sm:min-h-8 sm:px-2"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Check chat
@@ -446,7 +463,7 @@ export default function QuizzesPage() {
                           setSelectedChatId(e.target.value);
                           setError("");
                         }}
-                        className="h-11 w-full min-w-0 max-w-full flex-1 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-sm font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:h-10 sm:text-sm"
+                        className="h-11 w-full min-w-0 max-w-full flex-1 rounded-xl border border-[var(--panel-border)] bg-[var(--input-bg)] px-3 text-base font-medium text-foreground outline-none transition focus-visible:border-[var(--foreground)]/35 sm:h-10 sm:text-sm"
                       >
                         <option value="">None (workspace notes only)</option>
                         {chatOptions.map((item) => (
@@ -550,12 +567,7 @@ export default function QuizzesPage() {
           </GlassCard>
 
           {/* Right Column: Readiness Summary + Quiz Library */}
-          <div
-            className={cn(
-              "min-w-0 space-y-3.5 sm:space-y-4 lg:col-span-5",
-              mobileQuizTab === "saved" ? "block" : "hidden lg:block"
-            )}
-          >
+          <div className="min-w-0 space-y-3.5 sm:space-y-4 lg:col-span-5">
             <GlassCard className="p-3.5 sm:p-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2">
@@ -682,10 +694,38 @@ export default function QuizzesPage() {
                               </div>
                             </div>
 
+                            <div className="flex w-full min-w-0 shrink-0 items-center gap-1.5 sm:hidden">
+                              <Button
+                                size="sm"
+                                className="h-11 flex-1 rounded-xl px-4 text-xs font-semibold"
+                                asChild
+                              >
+                                <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
+                                  {hasScore ? "Retake" : "Start"}
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </Button>
+                              <LiquidHeartButton
+                                size="sm"
+                                liked={Boolean(likedQuizIds[quiz._id])}
+                                onToggle={(next) => toggleQuizLike(quiz._id, next)}
+                                ariaLabel={`Favorite ${quiz.title}`}
+                                data-testid={`quiz-heart-mobile-${quiz._id}`}
+                              />
+                              <button
+                                type="button"
+                                data-testid={`quiz-actions-trigger-${quiz._id}`}
+                                aria-label={`More actions for ${quiz.title}`}
+                                onClick={() => setActionQuiz(quiz)}
+                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:bg-[var(--panel-hover)] hover:text-foreground"
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </button>
+                            </div>
+
                             <div
                               className={cn(
-                                "w-full min-w-0 shrink-0 gap-1.5 sm:flex sm:flex-wrap sm:items-center",
-                                hasScore ? "grid grid-cols-2" : "flex flex-wrap items-center"
+                                "hidden w-full min-w-0 shrink-0 gap-1.5 sm:flex sm:flex-wrap sm:items-center"
                               )}
                             >
                               {hasScore ? (
@@ -696,7 +736,7 @@ export default function QuizzesPage() {
                                     variant="outline"
                                     data-testid={`quiz-share-button-${quiz._id}`}
                                     onClick={() => setShareTarget(quiz)}
-                                    className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
+                                    className="min-h-9 w-auto gap-1 rounded-xl px-2.5 text-xs font-medium"
                                   >
                                     <Share2 className="h-3.5 w-3.5 text-[var(--primary)]" />
                                     Share
@@ -713,7 +753,7 @@ export default function QuizzesPage() {
                                         [quiz._id]: !prev[quiz._id],
                                       }))
                                     }
-                                    className="min-h-10 w-full gap-1 rounded-xl px-2.5 text-xs font-medium sm:min-h-9 sm:w-auto"
+                                    className="min-h-9 w-auto gap-1 rounded-xl px-2.5 text-xs font-medium"
                                   >
                                     <History className="h-3.5 w-3.5" />
                                     History
@@ -726,15 +766,10 @@ export default function QuizzesPage() {
                                   </Button>
                                 </>
                               ) : null}
-                              <div
-                                className={cn(
-                                  "flex items-center gap-1.5",
-                                  hasScore ? "col-span-2 sm:col-span-1" : "w-full sm:w-auto"
-                                )}
-                              >
+                              <div className="flex items-center gap-1.5">
                                 <Button
                                   size="sm"
-                                  className="min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold sm:min-h-9 sm:flex-none"
+                                  className="min-h-9 rounded-xl px-3.5 text-xs font-semibold"
                                   asChild
                                 >
                                   <Link href={`/quizzes/${quiz._id}`} prefetch={false}>
@@ -757,7 +792,7 @@ export default function QuizzesPage() {
                                   aria-label={`Delete ${quiz.title}`}
                                   title="Delete quiz"
                                   onClick={() => setDeleteTarget(quiz)}
-                                  className="min-h-10 min-w-10 shrink-0 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 sm:min-h-9 sm:min-w-9 dark:hover:text-red-400"
+                                  className="min-h-9 min-w-9 shrink-0 rounded-xl p-0 text-muted hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -970,6 +1005,63 @@ export default function QuizzesPage() {
         onConfirm={() => void confirmDeleteQuiz()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {actionQuiz ? (() => {
+        const stats = summarizeQuizAttempts(actionQuiz.attempts);
+        const hasAttempt = stats.lastScore !== null;
+        const isHistoryOpen = Boolean(expandedHistoryIds[actionQuiz._id]);
+        return (
+          <MobileActionSheet
+            open={true}
+            title={actionQuiz.title}
+            subtitle={`${actionQuiz.difficulty || "Medium"} · ${actionQuiz.questions?.length || 0} questions`}
+            testId="quiz-row-action-sheet"
+            onClose={() => setActionQuiz(null)}
+            items={[
+              {
+                id: "start",
+                label: hasAttempt ? "Retake quiz" : "Start quiz",
+                description: hasAttempt
+                  ? `Last score ${stats.lastScore}%`
+                  : "Begin interactive practice",
+                icon: ArrowRight,
+                tone: "primary",
+                onSelect: () => router.push(`/quizzes/${actionQuiz._id}`),
+              },
+              ...(hasAttempt
+                ? [
+                    {
+                      id: "share",
+                      label: "Share result card",
+                      description: `Best ${stats.bestScore ?? stats.lastScore}%`,
+                      icon: Share2,
+                      onSelect: () => setShareTarget(actionQuiz),
+                    },
+                    {
+                      id: "history",
+                      label: isHistoryOpen ? "Hide attempt history" : "View attempt history",
+                      description: `${stats.attemptCount} saved ${stats.attemptCount === 1 ? "attempt" : "attempts"}`,
+                      icon: History,
+                      onSelect: () =>
+                        setExpandedHistoryIds((prev) => ({
+                          ...prev,
+                          [actionQuiz._id]: !prev[actionQuiz._id],
+                        })),
+                    },
+                  ]
+                : []),
+              {
+                id: "delete",
+                label: "Delete quiz",
+                description: "Remove quiz and recorded attempts",
+                icon: Trash2,
+                tone: "danger",
+                onSelect: () => setDeleteTarget(actionQuiz),
+              },
+            ]}
+          />
+        );
+      })() : null}
     </PageShell>
   );
 }

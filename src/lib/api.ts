@@ -843,6 +843,8 @@ export const quizzesApi = {
 };
 
 export const flashcardsApi = {
+  peekList: () => peekCachedApi<{ sets: FlashcardSetRecord[] }>("/flashcards"),
+  peekGet: (id: string) => peekCachedApi<{ set: FlashcardSetRecord }>(`/flashcards/${id}`),
   list: () => api<{ sets: FlashcardSetRecord[] }>("/flashcards"),
   get: (id: string) => api<{ set: FlashcardSetRecord }>(`/flashcards/${id}`),
   delete: (id: string) =>

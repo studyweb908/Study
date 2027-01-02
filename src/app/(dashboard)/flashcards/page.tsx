@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import {
   Layers,
   Lightbulb,
   Loader2,
+  MoreHorizontal,
   RefreshCw,
   RotateCw,
   Shuffle,
@@ -29,12 +31,13 @@ import { PageShell } from "@/components/layout/page-shell";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
+import { MobileActionSheet } from "@/components/ui/mobile-action-sheet";
 import {
-  CircularMilestoneRing,
-  FannedRecapEmblem,
-  StaggeredRecapStatsGrid,
-} from "@/components/ui/circular-milestone-ring";
+  SlidingTabContent,
+  SlidingTabs,
+  useSlidingTabState,
+} from "@/components/ui/sliding-tabs";
+import { SplitFlapCounter } from "@/components/ui/split-flap-counter";
 import {
   SwipeableFlashcardStack,
   type SwipeableFlashcardStackHandle,
@@ -70,11 +73,51 @@ import {
   StudyMomentumMeter,
   SessionXpRecapStrip,
 } from "@/components/study/study-momentum-meter";
-import { ExplainBottomSheet } from "@/components/study/explain-bottom-sheet";
-import { MilestoneShareCard } from "@/components/study/milestone-share-card";
 import type { ExplainConceptInput } from "@/lib/study-engagement";
 import { computeFlashcardSessionXp } from "@/lib/study-momentum";
 import { cn } from "@/lib/utils";
+
+const CircularMilestoneRing = dynamic(
+  () =>
+    import("@/components/ui/circular-milestone-ring").then(
+      (m) => m.CircularMilestoneRing
+    ),
+  { ssr: false }
+);
+
+const FannedRecapEmblem = dynamic(
+  () =>
+    import("@/components/ui/circular-milestone-ring").then(
+      (m) => m.FannedRecapEmblem
+    ),
+  { ssr: false }
+);
+
+const StaggeredRecapStatsGrid = dynamic(
+  () =>
+    import("@/components/ui/circular-milestone-ring").then(
+      (m) => m.StaggeredRecapStatsGrid
+    ),
+  { ssr: false }
+);
+
+const ExplainBottomSheet = dynamic(
+  () =>
+    import("@/components/study/explain-bottom-sheet").then(
+      (m) => m.ExplainBottomSheet
+    ),
+  { ssr: false }
+);
+
+const MilestoneShareCard = dynamic(
+  () =>
+    import("@/components/study/milestone-share-card").then(
+      (m) => m.MilestoneShareCard
+    ),
+  { ssr: false }
+);
+
+const FLASHCARD_MODES = ["due", "decks"] as const;
 
 function formatNextDueLabel(iso: string | null): string {
   if (!iso) return "No upcoming reviews scheduled";
@@ -91,10 +134,19 @@ function formatNextDueLabel(iso: string | null): string {
 export default function FlashcardsPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>([]);
-  const [sets, setSets] = useState<FlashcardSetRecord[]>([]);
-  const [queue, setQueue] = useState<UnifiedStudyQueue | null>(null);
-  const [viewMode, setViewMode] = useState<"due" | "decks">("due");
+  const initialWorkspaces = workspacesApi.peekList({ archived: "active" })?.workspaces ?? [];
+  const initialSets = flashcardsApi.peekList()?.sets ?? [];
+  const initialQueue = studyQueueApi.peek() ?? null;
+  const initialMode: "due" | "decks" =
+    initialQueue && initialQueue.dueCount === 0 && initialSets.length > 0 ? "decks" : "due";
+
+  const [workspaces, setWorkspaces] = useState<WorkspaceCardSummary[]>(initialWorkspaces);
+  const [sets, setSets] = useState<FlashcardSetRecord[]>(initialSets);
+  const [queue, setQueue] = useState<UnifiedStudyQueue | null>(initialQueue);
+  const [viewMode, viewDirection, setViewMode] = useSlidingTabState<"due" | "decks">(
+    initialMode,
+    FLASHCARD_MODES
+  );
   const [dueIndex, setDueIndex] = useState(0);
   const [dueFlipped, setDueFlipped] = useState(false);
   const [ratingLoading, setRatingLoading] = useState(false);
@@ -103,6 +155,7 @@ export default function FlashcardsPage() {
   const [knownStreak, setKnownStreak] = useState(0);
   const [bestKnownStreak, setBestKnownStreak] = useState(0);
   const [showMobileGenerator, setShowMobileGenerator] = useState(false);
+  const [deckSheetOpen, setDeckSheetOpen] = useState(false);
   const [explainConcept, setExplainConcept] = useState<ExplainConceptInput | null>(
     null
   );
@@ -115,14 +168,16 @@ export default function FlashcardsPage() {
   const [drillingQuizId, setDrillingQuizId] = useState<string | null>(null);
 
   const [workspaceId, setWorkspaceId] = useState("");
-  const [activeSet, setActiveSet] = useState<FlashcardSetRecord | null>(null);
+  const [activeSet, setActiveSet] = useState<FlashcardSetRecord | null>(
+    () => initialSets[0] ?? null
+  );
   const [index, setIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
   const [shuffleKey, setShuffleKey] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FlashcardSetRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialSets.length && !initialQueue);
   const [error, setError] = useState("");
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -174,7 +229,7 @@ export default function FlashcardsPage() {
         setWorkspaceId((prev) => prev || preferred.id);
       }
     },
-    []
+    [setViewMode]
   );
 
   const refreshQueue = useCallback(async () => {
@@ -719,39 +774,42 @@ export default function FlashcardsPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-3 pb-2">
         <GlassCard className="p-3 sm:p-4">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <div className="grid flex-1 grid-cols-2 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] p-0.5 sm:inline-flex sm:w-auto sm:flex-none">
+            <div className="flex w-full items-center gap-1.5 sm:w-auto sm:gap-2">
+              <SlidingTabs<"due" | "decks">
+                layoutId="flashcards-mode-pill"
+                value={viewMode}
+                onChange={setViewMode}
+                size="sm"
+                ariaLabel="Flashcards view mode"
+                className="flex-1 sm:flex-none"
+                items={[
+                  {
+                    value: "due",
+                    label: "Due Queue",
+                    icon: CalendarClock,
+                    count: queue?.dueCount ?? 0,
+                    testId: "flashcards-mode-due",
+                  },
+                  {
+                    value: "decks",
+                    label: "Decks",
+                    icon: Layers,
+                    count: sets.length,
+                    testId: "flashcards-mode-decks",
+                  },
+                ]}
+              />
+              {sets.length > 0 ? (
                 <button
                   type="button"
-                  data-testid="flashcards-mode-due"
-                  onClick={() => setViewMode("due")}
-                  className={cn(
-                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs",
-                    viewMode === "due"
-                      ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
+                  data-testid="flashcards-mobile-decks-sheet-trigger"
+                  aria-label="Manage or switch flashcard decks"
+                  onClick={() => setDeckSheetOpen(true)}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground transition hover:bg-[var(--panel-hover)] sm:hidden"
                 >
-                  <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate sm:hidden">Due ({queue?.dueCount ?? 0})</span>
-                  <span className="hidden truncate sm:inline">Due Queue ({queue?.dueCount ?? 0})</span>
+                  <MoreHorizontal className="h-4 w-4" />
                 </button>
-                <button
-                  type="button"
-                  data-testid="flashcards-mode-decks"
-                  onClick={() => setViewMode("decks")}
-                  className={cn(
-                    "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition sm:px-2.5 sm:text-xs",
-                    viewMode === "decks"
-                      ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
-                      : "text-muted hover:text-foreground"
-                  )}
-                >
-                  <Layers className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate sm:hidden">Decks ({sets.length})</span>
-                  <span className="hidden truncate sm:inline">My Decks ({sets.length})</span>
-                </button>
-              </div>
+              ) : null}
               {dueCards.length + sets.length > 0 ? (
                 <button
                   type="button"
@@ -759,7 +817,7 @@ export default function FlashcardsPage() {
                   aria-expanded={showMobileGenerator}
                   onClick={() => setShowMobileGenerator((prev) => !prev)}
                   className={cn(
-                    "inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold transition sm:hidden",
+                    "inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-xl border px-3 text-xs font-semibold transition sm:hidden",
                     showMobileGenerator
                       ? "border-[var(--primary)]/50 bg-[var(--primary-soft)] text-[var(--primary)]"
                       : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground"
@@ -796,7 +854,7 @@ export default function FlashcardsPage() {
               ) : null}
               <Button
                 size="sm"
-                className="h-9 w-full whitespace-nowrap px-3.5 text-xs sm:w-auto"
+                className="h-11 w-full whitespace-nowrap px-4 text-xs sm:h-10 sm:w-auto sm:px-3.5"
                 onClick={() => void generate()}
                 disabled={generating || !workspaceId}
               >
@@ -842,7 +900,7 @@ export default function FlashcardsPage() {
                     data-testid="flashcards-sync-now"
                     disabled={syncingQueue}
                     onClick={() => void flushPendingReviews()}
-                    className="h-7 rounded-full px-2.5 text-[11px] font-semibold"
+                    className="h-11 rounded-full px-3.5 text-xs font-semibold sm:h-8 sm:px-3 sm:text-[11px]"
                   >
                     <RefreshCw
                       className={cn("h-3 w-3", syncingQueue && "animate-spin")}
@@ -876,6 +934,11 @@ export default function FlashcardsPage() {
 
         <div className="grid min-w-0 gap-5 lg:grid-cols-12 lg:items-start">
           <div className="flex min-w-0 flex-col items-center gap-4 lg:col-span-8">
+            <SlidingTabContent
+              activeKey={viewMode}
+              direction={viewDirection}
+              className="w-full [&>div]:flex [&>div]:w-full [&>div]:flex-col [&>div]:items-center [&>div]:gap-4"
+            >
             {viewMode === "due" ? (
               activeDueCard ? (
                 <>
@@ -976,7 +1039,7 @@ export default function FlashcardsPage() {
                           size="sm"
                           onClick={goPrevAnimated}
                           disabled={safeDueIndex === 0}
-                          className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
+                          className="h-11 rounded-xl px-2.5 text-xs sm:h-9 sm:rounded-full sm:px-3"
                           aria-label="Previous due card"
                         >
                           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -986,7 +1049,7 @@ export default function FlashcardsPage() {
                           variant="secondary"
                           size="sm"
                           onClick={toggleFlip}
-                          className="h-9 rounded-xl px-3 text-xs sm:rounded-full sm:px-3.5"
+                          className="h-11 rounded-xl px-3 text-xs sm:h-9 sm:rounded-full sm:px-3.5"
                         >
                           <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                           {dueFlipped ? "Question" : "Flip"}
@@ -996,7 +1059,7 @@ export default function FlashcardsPage() {
                           size="sm"
                           onClick={goNextAnimated}
                           disabled={safeDueIndex >= dueCards.length - 1}
-                          className="h-9 rounded-xl px-2.5 text-xs sm:rounded-full sm:px-3"
+                          className="h-11 rounded-xl px-2.5 text-xs sm:h-9 sm:rounded-full sm:px-3"
                           aria-label="Next due card"
                         >
                           Next
@@ -1020,7 +1083,7 @@ export default function FlashcardsPage() {
                               void handleRateDueCard("difficult");
                             }
                           }}
-                          className="h-9 rounded-xl border-amber-500/40 px-3 text-xs text-amber-800 hover:bg-amber-500/10 sm:rounded-full sm:px-3.5 dark:text-amber-300"
+                          className="h-11 rounded-xl border-amber-500/40 px-3 text-xs text-amber-800 hover:bg-amber-500/10 sm:h-9 sm:rounded-full sm:px-3.5 dark:text-amber-300"
                         >
                           <Clock className="h-3.5 w-3.5 shrink-0" />
                           <span>Review (12h)</span>
@@ -1039,7 +1102,7 @@ export default function FlashcardsPage() {
                               void handleRateDueCard("known");
                             }
                           }}
-                          className="h-9 rounded-xl px-3 text-xs shadow-sm sm:rounded-full sm:px-4"
+                          className="h-11 rounded-xl px-3 text-xs shadow-sm sm:h-9 sm:rounded-full sm:px-4"
                         >
                           {ratingLoading ? (
                             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -1053,7 +1116,7 @@ export default function FlashcardsPage() {
                   </GlassCard>
 
                   <div
-                    className="flex flex-wrap items-center justify-center gap-1.5"
+                    className="grid w-full max-w-xl grid-cols-4 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-center"
                     role="group"
                     aria-label="SM-2 Recall Rating"
                   >
@@ -1102,7 +1165,7 @@ export default function FlashcardsPage() {
                           }
                         }}
                         className={cn(
-                          "inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition disabled:opacity-50",
+                          "inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-1 text-xs font-semibold transition disabled:opacity-50 sm:min-h-8 sm:flex-row sm:gap-1 sm:rounded-full sm:px-3 sm:py-0 sm:text-[11px]",
                           opt.tone
                         )}
                       >
@@ -1137,9 +1200,9 @@ export default function FlashcardsPage() {
                             });
                           }
                         }}
-                        className="inline-flex min-h-7 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/18 dark:text-amber-300"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/18 sm:min-h-8 sm:px-2.5 sm:text-[11px] dark:text-amber-300"
                       >
-                        <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                        <Lightbulb className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                         {dueFlipped ? "Tell Me More" : "Explain missed card"}
                       </button>
                     ) : null}
@@ -1298,7 +1361,7 @@ export default function FlashcardsPage() {
                           type="button"
                           onClick={() => selectSet(set)}
                           className={cn(
-                            "inline-flex min-h-9 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition",
+                            "inline-flex min-h-11 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition",
                             isCurrent
                               ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] shadow-xs"
                               : "border-[var(--panel-border)] bg-[var(--panel-subtle)] text-foreground hover:bg-[var(--panel-hover)]"
@@ -1338,9 +1401,9 @@ export default function FlashcardsPage() {
                           aria-label={`Delete deck ${activeSet.name}`}
                           title="Delete deck"
                           onClick={() => setDeleteTarget(activeSet)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 sm:h-7 sm:w-7"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-muted transition hover:bg-red-500/10 hover:text-red-600 sm:h-8 sm:w-8 sm:rounded-lg dark:hover:text-red-400"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       ) : null}
                     </div>
@@ -1381,7 +1444,7 @@ export default function FlashcardsPage() {
                       size="sm"
                       onClick={goPrevAnimated}
                       disabled={index === 0}
-                      className="h-9 rounded-xl whitespace-nowrap px-3 text-xs sm:rounded-full"
+                      className="h-11 rounded-xl whitespace-nowrap px-3 text-xs sm:h-9 sm:rounded-full"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       Prev
@@ -1391,7 +1454,7 @@ export default function FlashcardsPage() {
                       variant="secondary"
                       size="sm"
                       onClick={toggleFlip}
-                      className="h-9 rounded-xl whitespace-nowrap px-3.5 text-xs sm:rounded-full"
+                      className="h-11 rounded-xl whitespace-nowrap px-3.5 text-xs sm:h-9 sm:rounded-full"
                     >
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                       {showAnswer ? "Question" : "Flip"}
@@ -1402,7 +1465,7 @@ export default function FlashcardsPage() {
                       size="sm"
                       onClick={shuffle}
                       disabled={cards.length < 2}
-                      className="h-9 rounded-xl whitespace-nowrap px-3 text-xs sm:rounded-full"
+                      className="h-11 rounded-xl whitespace-nowrap px-3 text-xs sm:h-9 sm:rounded-full"
                     >
                       <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
                       Shuffle
@@ -1413,7 +1476,7 @@ export default function FlashcardsPage() {
                       size="sm"
                       onClick={goNextAnimated}
                       disabled={index >= cards.length - 1}
-                      className="h-9 rounded-xl whitespace-nowrap px-3.5 text-xs sm:rounded-full"
+                      className="h-11 rounded-xl whitespace-nowrap px-3.5 text-xs sm:h-9 sm:rounded-full"
                     >
                       Next
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -1437,9 +1500,9 @@ export default function FlashcardsPage() {
                           sourceTitle: activeSet?.name,
                         })
                       }
-                      className="inline-flex min-h-7 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/18 dark:text-amber-300"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/18 sm:min-h-8 sm:px-2.5 sm:text-[11px] dark:text-amber-300"
                     >
-                      <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                      <Lightbulb className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                       Tell Me More
                     </button>
                   ) : null}
@@ -1458,6 +1521,7 @@ export default function FlashcardsPage() {
                 </div>
               </GlassCard>
             )}
+            </SlidingTabContent>
           </div>
 
           <div className="min-w-0 space-y-3 lg:col-span-4">
@@ -1526,7 +1590,7 @@ export default function FlashcardsPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-10 flex-1 gap-1 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
+                          className="h-11 flex-1 gap-1 px-2.5 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
                           disabled={drillingQuizId !== null}
                           onClick={() => void handlePracticeWeakTopic(topic)}
                         >
@@ -1547,7 +1611,7 @@ export default function FlashcardsPage() {
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-10 w-10 px-0 text-xs sm:h-7 sm:w-auto sm:px-2 sm:text-[11px]"
+                          className="h-11 w-11 px-0 text-xs sm:h-7 sm:w-auto sm:px-2 sm:text-[11px]"
                         >
                           <Link
                             href={buildWeakTopicTutorHref(topic)}
@@ -1610,9 +1674,9 @@ export default function FlashcardsPage() {
                           aria-label={`Delete deck ${set.name}`}
                           title="Delete deck"
                           onClick={() => setDeleteTarget(set)}
-                          className="inline-flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 sm:h-10 sm:w-9"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--panel-border)] bg-[var(--panel-subtle)] text-muted transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 sm:h-10 sm:w-9 dark:hover:text-red-400"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                         </button>
                       </div>
                     );
@@ -1684,6 +1748,38 @@ export default function FlashcardsPage() {
         confirming={deleting}
         onConfirm={() => void confirmDeleteDeck()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <MobileActionSheet
+        open={deckSheetOpen}
+        title="Flashcard Decks"
+        subtitle={`${sets.length} saved ${sets.length === 1 ? "deck" : "decks"}`}
+        testId="flashcards-decks-action-sheet"
+        onClose={() => setDeckSheetOpen(false)}
+        items={[
+          ...sets.map((set) => ({
+            id: `select-${set._id}`,
+            label: set.name,
+            description: `${set.cards.length} ${set.cards.length === 1 ? "card" : "cards"}`,
+            icon: Layers,
+            tone: (viewMode === "decks" && activeSet?._id === set._id
+              ? "primary"
+              : "default") as "primary" | "default",
+            onSelect: () => selectSet(set),
+          })),
+          ...(activeSet
+            ? [
+                {
+                  id: "delete-active-deck",
+                  label: `Delete "${activeSet.name}"`,
+                  description: "Permanently remove this flashcard deck",
+                  icon: Trash2,
+                  tone: "danger" as const,
+                  onSelect: () => setDeleteTarget(activeSet),
+                },
+              ]
+            : []),
+        ]}
       />
     </PageShell>
   );

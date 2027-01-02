@@ -186,7 +186,7 @@ export function LearningCalendarStreak({
               <button
                 type="button"
                 onClick={onResetToToday}
-                className="type-caption glass-layer-1 inline-flex h-10 items-center gap-1 rounded-xl px-3 font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8"
+                className="type-caption glass-layer-1 inline-flex h-11 items-center gap-1 rounded-xl px-3.5 font-medium text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] sm:h-8 sm:px-3"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Today
@@ -199,7 +199,7 @@ export function LearningCalendarStreak({
                 onClick={goPrevMonth}
                 disabled={!isReady}
                 aria-label="Previous month"
-                className="glass-layer-1 inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
+                className="glass-layer-1 inline-flex h-11 w-11 items-center justify-center rounded-xl text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -216,7 +216,7 @@ export function LearningCalendarStreak({
                 onClick={goNextMonth}
                 disabled={!isReady}
                 aria-label="Next month"
-                className="glass-layer-1 inline-flex h-10 w-10 items-center justify-center rounded-xl text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
+                className="glass-layer-1 inline-flex h-11 w-11 items-center justify-center rounded-xl text-foreground transition hover:bg-[var(--panel-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 sm:h-8 sm:w-8"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
